@@ -76,3 +76,12 @@ de la page de connexion rappelle le rebond sans `auto`.
 | Iframe : jamais de rebond (POST : le rebond n'existe que dans la SPA en navigation GET, le Hub répond 204 hors navigation) | `RootLayout.veridian_bounce.test.tsx` (« dans une iframe »), `veridian_auto_bounce.test.ts` |
 | `issue-magic-link` avec `next` d'une autre origine : ignoré | `internal/domain/veridian_test.go` `TestConsoleNextPath`, `internal/service` `TestIssueMagicLinkForHub_NextOnlyOnAppOrigin`, `internal/http` `TestVeridianAutoLogin_Next` |
 | `revoke_sessions` : jeton déjà en `localStorage` -> 401 | `internal/veridian/hubusers` `TestSync_RevokeSessions_CoupeSansToucherAuCompte` + `TestSQLStore_RevokeSessions_NeTouchePasLeCompte` (suppression des `user_sessions`) et `internal/service/auth_service_test.go` (session absente -> `ErrSessionExpired`, donc 401 à la requête suivante) |
+
+## Connexion par le Hub seul (CONTRAT-HUB §6bis.8.0.1, 29/11/2026)
+- `internal/veridian/hubsignin` : `POST /api/user.signin` et `/api/user.verify` répondent 403 `connexion_par_le_hub` à un compte
+  relié, avant le handler d'origine (aucun code lu ni envoyé). Non relié : inchangé. Base illisible : 503. `VERIDIAN_HUB_ONLY_SIGNIN=off`.
+- `POST /api/hub/users/local-access {email, enabled, reason}` (HMAC, CLI `hub:users-local-access`) : ferme ou rouvre un compte
+  NON relié, trouvé par adresse (relié : 409, passer par sync). Fermer = sessions coupées + `hub_deleted_at`, rien d'effacé ; motif
+  obligatoire, une ligne d'audit `audit=acces_local` par appel.
+- Pas de rebond silencieux maison : Robert a décidé le 29/11 que le Hub devient fournisseur OIDC (`prompt=none` avec go-oidc, après
+  Analytics) ; la page finira avec un seul bouton « Se connecter ».

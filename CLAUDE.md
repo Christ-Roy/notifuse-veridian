@@ -96,7 +96,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `72` commandes de vérité (relever plutôt que croire)
 - `49` commandes tests (Makefile, PostgreSQL `testpg`)
 - `41` sync upstream
-- `42` déploiement GitOps Nomad · `101` **deux exemplaires, un seul leader** ; routes Traefik : nom neuf, jamais modifiées · `102` **réconciliateur auto** (leader, horaire, écarts déterministes seuls ; `VERIDIAN_RECONCILE_AUTO=off`)
+- `42` déploiement GitOps Nomad · `101` **deux exemplaires, un seul leader** ; Traefik : nom neuf · `103` **écarts réparés seuls**
 - `43` tests E2E Veridian
 
 **Sécurité & API**
@@ -108,10 +108,10 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `99` **« Mon IA »** : fils `/api/hub/ia/fils`, état au Hub, marques `data-mon-ia`
 - `61` nœud webhook des automations : garde SSRF, secret chiffré, HMAC
 - `75` lot L4 : aperçu e-mail en bac à sable, Liquid des contacts, mutants
-- `80` identité : Hub source des utilisateurs, `hub_user_id`, lien à usage unique, routes `/api/hub/*`
+- `80` identité : Hub source, `hub_user_id`, lien unique, `/api/hub/*`, code local fermé si relié
 - `82` essai du Hub (jamais appliqué), signal d'activité ; `90` Réglages > Plan
 - `83` MCP derrière la porte du Hub (JWT ES256, outils filtrés), installation dans la carte `99`
-- `84` **standard des boîtes louées** : une porte, Notifuse (IMAP, SMTP, API, webhook), aucun tiers dans le chemin
+- `84` **boîtes louées** : une porte, Notifuse, aucun tiers
 - `97` **domaines d'envoi** : DKIM d=<domaine du client>, SPF `_spf-envoi.veridian.site`, `sendingDomains.*`
 - `81` capacité base : connexions, incident du 07/11
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
@@ -134,7 +134,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `19` classification destinataire par MX réel
 - `21` follow-up prioritaire · `22` multi-SMTP round-robin · `23` fenêtre d'envoi · `25` jitter du throttle
 - `27` exclusion de classes · `28` cap par SENDER · `29`-`30` warmup (rampe, cap total par infra)
-- `31` V55 réservation atomique des quotas · `32` V56 profils multi-intégrations · `38` cap par classe et infra
+- `31` réservation atomique des quotas · `32` profils multi-intégrations · `38` cap par classe et infra
 
 **Cold outbound — contenu & tracking**
 - `05` open tracking — pixel par classe
@@ -157,13 +157,13 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 
 **Console assumée, vérité d'un profil**
 - `53`-`56` console assumée : profils d'envoi (vérité, page, assistant), transactionnel / commercial (V61)
-- `102` **modes d'un modèle** : Texte / Visuel / Code MJML changeables sur un modèle existant (import MJML, confirmations)
+- `102` **modes d'un modèle** changeables : Texte, Visuel, Code MJML (import MJML, confirmations)
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
 - `59` automations observables (conception seule)
 - `60` capacité d'un profil (lot 6), CLI agent
 - `62` « pourquoi ça n'envoie pas » (V62) : raison de report, `queue.explain`
-- `100` **étalement** des envois commerciaux d'un profil sur sa fenêtre (porte `pacing`, `VERIDIAN_PACING=off`)
+- `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`)
 - `67` liste blanche IMAP/SMTP `NOTIFUSE_TRUSTED_INTERNAL_HOSTS`, owner-only invitations
