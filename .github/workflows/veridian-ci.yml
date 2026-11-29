@@ -176,6 +176,10 @@ jobs:
             echo "console/ absent ou sans lockfile — skip"
             exit 0
           fi
+      # 29/11/2026 : le `tsc` du build ne vérifiait aucun fichier (tsconfig à références) ; deux plantages en prod
+      # (props, friendlyError). Vrai typecheck en cliquet : nom introuvable ou erreur neuve = refus.
+      - name: Typecheck console (cliquet, console-typecheck-cliquet.py)
+        run: python3 scripts/ci/console-typecheck-cliquet.py
       - name: Build console + check intégrité (check-console-build.sh)
         run: |
           chmod +x scripts/ci/check-console-build.sh

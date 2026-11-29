@@ -286,10 +286,12 @@ const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
   automation,
   nodeStats,
   loading,
-  onHeightCalculated
+  onHeightCalculated,
+  workspace,
+  templates = NO_TEMPLATES,
+  canEditTemplates = false
 }) => {
   const { t } = useLingui()
-  const { workspace, templates = NO_TEMPLATES, canEditTemplates = false } = props
   const [openNodeId, setOpenNodeId] = useState<string | null>(null)
 
   // Stats de séquence (étapes, réponses par étape) : nécessaires au libellé et aux réponses.

@@ -263,6 +263,8 @@ const BroadcastCard: React.FC<BroadcastCardProps> = ({
   pageSize
 }) => {
   const { t } = useLingui()
+  // Erreur de tâche traduite (29/11/2026 : l'appel existait sans le hook, la carte plantait sur une tâche en erreur).
+  const friendlyError = useFriendlyServerError()
   const [showDetails, setShowDetails] = useState(isFirst)
   const queryClient = useQueryClient()
   const { message } = App.useApp()

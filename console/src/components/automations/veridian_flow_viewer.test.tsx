@@ -1,0 +1,56 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { i18n } from '@lingui/core'
+import { I18nProvider } from '@lingui/react'
+
+import { AutomationFlowViewer } from './AutomationFlowViewer'
+
+// 29/11/2026 : « Voir les statistiques du flux » plantait sur toutes les automations (props is not defined),
+// et rien ne rendait le visualiseur : ce test le rend, avec et sans espace, comme le tiroir de la carte.
+i18n.loadAndActivate({ locale: 'en', messages: {} })
+
+// jsdom n'a pas ResizeObserver, dont React Flow a besoin pour mesurer le panneau.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
+vi.mock('../../services/api/veridian_prospection', () => ({
+  prospectionStatsService: { get: vi.fn().mockResolvedValue({ sequences: [] }) }
+}))
+
+const automation = {
+  id: 'a1',
+  name: 'Séquence test',
+  status: 'live',
+  root_node_id: 'n1',
+  nodes: [
+    { id: 'n1', type: 'trigger', config: {}, next_node_id: 'n2', position: { x: 0, y: 0 } },
+    { id: 'n2', type: 'delay', config: { duration: 2, unit: 'days' }, position: { x: 0, y: 100 } }
+  ]
+} as never
+
+const renderViewer = (props: Partial<React.ComponentProps<typeof AutomationFlowViewer>> = {}) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <I18nProvider i18n={i18n}>
+        <AutomationFlowViewer automation={automation} nodeStats={null} {...props} />
+      </I18nProvider>
+    </QueryClientProvider>
+  )
+}
+
+describe('AutomationFlowViewer (statistiques du flux)', () => {
+  it('se rend sans espace ni modèles', () => {
+    expect(() => renderViewer()).not.toThrow()
+    expect(screen.queryByText('Something went wrong!')).toBeNull()
+  })
+
+  it('se rend avec un espace et des modèles, comme depuis la carte', () => {
+    const workspace = { id: 'ws1', name: 'animalsd', settings: { timezone: 'Europe/Paris' } } as never
+    expect(() => renderViewer({ workspace, templates: [], canEditTemplates: true })).not.toThrow()
+  })
+})

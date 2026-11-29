@@ -1,0 +1,342 @@
+OK : liste réécrite, 340 erreur(s) connue(s) (avant : 0)
+# Erreurs de types connues de la console (scripts/ci/console-typecheck-cliquet.py). Ne fait que maigrir.
+src/App.tsx	TS2739	Type '{ en: Locale; fr: Locale; es: Locale; de: Locale; ca: Locale; }' is missing the following properties from type 'Record<Locale, Locale>': "pt-BR", ja, it
+src/__tests__/setup.tsx	TS18046	'acc' is of type 'unknown'.
+src/__tests__/setup.tsx	TS2345	Argument of type 'unknown' is not assignable to parameter of type 'Values | undefined'.
+src/__tests__/setup.tsx	TS2683	'this' implicitly has type 'any' because it does not have a type annotation.
+src/__tests__/setup.tsx	TS2683	'this' implicitly has type 'any' because it does not have a type annotation.
+src/components/ai-assistant/AIAssistantChat.tsx	TS2322	Type 'RefObject<HTMLDivElement | null>' is not assignable to type 'LegacyRef<HTMLDivElement> | undefined'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type '(_: React.MouseEvent, node: Node<AutomationNodeData>) => void' is not assignable to type 'NodeMouseHandler<Node | { data: { isOrphan: boolean; onDelete: () => void; nodeType: NodeType; config: Record<string, unknown>; label: string; }; id: string; position: XYPosition; ... 28 more ...; domAttributes?: Omit<...> | undefined; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type '(changes: NodeChange<Node<AutomationNodeData>>[]) => void' is not assignable to type 'OnNodesChange<Node | { data: { isOrphan: boolean; onDelete: () => void; nodeType: NodeType; config: Record<string, unknown>; label: string; }; id: string; position: XYPosition; ... 28 more ...; domAttributes?: Omit<...> | undefined; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type '({ zIndex: number; data: AutomationEdgeData; id: string; type?: string | undefined; source: string; target: string; sourceHandle?: string | null | undefined; targetHandle?: string | ... 1 more ... | undefined; ... 20 more ...; domAttributes?: Omit<...> | undefined; } | { ...; })[]' is not assignable to type 'Edge[]'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<ABTestNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<AddToListNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<BranchNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<DelayNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<EdgeProps<AddNodeEdgeData>>' is not assignable to type 'ComponentType<Pick<Edge<Record<string, unknown>, string | undefined>, "id" | "target" | "type" | "style" | "data" | "source" | "selected" | "selectable" | "animated" | "deletable"> & EdgePosition & EdgeLabelOptions & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<EdgeProps<AutomationEdgeData>>' is not assignable to type 'ComponentType<Pick<Edge<Record<string, unknown>, string | undefined>, "id" | "target" | "type" | "style" | "data" | "source" | "selected" | "selectable" | "animated" | "deletable"> & EdgePosition & EdgeLabelOptions & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<EdgeProps<AutomationEdgeData>>' is not assignable to type 'ComponentType<Pick<Edge<Record<string, unknown>, string | undefined>, "id" | "target" | "type" | "style" | "data" | "source" | "selected" | "selectable" | "animated" | "deletable"> & EdgePosition & EdgeLabelOptions & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<EmailNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<FilterNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<ListStatusBranchNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<RemoveFromListNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<ReplyBranchNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<TriggerNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2322	Type 'FC<WebhookNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowEditor.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'FC<StatNodeProps>' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "id" | "height" | "width" | "data" | "parentId" | "sourcePosition" | "targetPosition" | "dragHandle"> & Required<...> & { ...; } & { ...; }>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2322	Type 'Node<StatNodeData>[]' is not assignable to type 'Node[]'.
+src/components/automations/AutomationFlowViewer.tsx	TS2344	Type 'StatNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2344	Type 'StatNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/AutomationFlowViewer.tsx	TS2345	Argument of type 'Edge[]' is not assignable to parameter of type '{ source: string; target: string; sourceHandle?: string | undefined; }[]'.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'DelayNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'DelayNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'EmailNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'EmailNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/AutomationFlowViewer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'ReplyBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: ABTestNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: AddToListNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: BranchNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: DelayNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: EmailNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: FilterNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: ListStatusBranchNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: RemoveFromListNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: ReplyBranchNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: TriggerConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2322	Type '(newConfig: Record<string, unknown>) => void' is not assignable to type '(config: WebhookNodeConfig) => void'.
+src/components/automations/NodeConfigPanel.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'AddToListNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'DelayNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'EmailNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'RemoveFromListNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'ReplyBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/NodeConfigPanel.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'WebhookNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/config/AddToListConfigForm.tsx	TS2322	Type '"pending" | "active"' is not assignable to type '"pending" | "subscribed" | null | undefined'.
+src/components/automations/config/AddToListConfigForm.tsx	TS2322	Type '"pending" | "subscribed"' is not assignable to type '"pending" | "active"'.
+src/components/automations/context/AutomationContext.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/context/AutomationContext.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/context/AutomationContext.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/context/AutomationContext.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/context/AutomationContext.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/context/AutomationContext.tsx	TS2345	Argument of type 'Edge[]' is not assignable to parameter of type '{ source: string; target: string; sourceHandle?: string | undefined; }[]'.
+src/components/automations/edges/AddNodeEdge.tsx	TS2339	Property 'color' does not exist on type '{}'.
+src/components/automations/edges/AddNodeEdge.tsx	TS2339	Property 'label' does not exist on type '{}'.
+src/components/automations/edges/AddNodeEdge.tsx	TS2339	Property 'label' does not exist on type '{}'.
+src/components/automations/edges/AddNodeEdge.tsx	TS2344	Type 'AddNodeEdgeData' does not satisfy the constraint 'Edge<Record<string, unknown>, string | undefined>'.
+src/components/automations/edges/AutomationEdge.tsx	TS2322	Type 'unknown' is not assignable to type 'CSSProperties | undefined'.
+src/components/automations/edges/AutomationEdge.tsx	TS2322	Type '{ id: string; target: string; type?: string | undefined; style?: CSSProperties | undefined; data?: Record<string, unknown> | undefined; source: string; selected?: boolean | undefined; ... 20 more ...; interactionWidth?: number | undefined; }' is not assignable to type 'Pick<AutomationEdgeData, "id" | "target" | "type" | "style" | "data" | "source" | "selected" | "selectable" | "animated" | "deletable">'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'hasListSelected' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'onDelete' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'onDelete' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'onDelete' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'onInsert' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'onInsert' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2339	Property 'onInsert' does not exist on type '{}'.
+src/components/automations/edges/AutomationEdge.tsx	TS2344	Type 'AutomationEdgeData' does not satisfy the constraint 'Edge<Record<string, unknown>, string | undefined>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'Node<AutomationNodeData>' does not satisfy the constraint 'NodeBase'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2344	Type 'Node<AutomationNodeData>' does not satisfy the constraint 'NodeBase'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2345	Argument of type '(nds: Node<AutomationNodeData>[]) => Node[]' is not assignable to parameter of type 'SetStateAction<Node<AutomationNodeData>[]>'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2345	Argument of type 'Edge[]' is not assignable to parameter of type '{ source: string; target: string; sourceHandle?: string | undefined; }[]'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2345	Argument of type 'NodeChange<Node<AutomationNodeData>>[]' is not assignable to parameter of type 'NodeChange<Node>[]'.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ReplyBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ReplyBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useAutomationCanvas.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ReplyBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/hooks/useUndoRedo.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/nodes/ABTestNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ABTestNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ABTestNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ABTestNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ABTestNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ABTestNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/ABTestNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/AddToListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/AddToListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/AddToListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/AddToListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/AddToListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/AddToListNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/AddToListNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/AddToListNode.tsx	TS2367	This comparison appears to be unintentional because the types '"pending" | "active"' and '"subscribed"' have no overlap.
+src/components/automations/nodes/BranchNode.test.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/BranchNode.test.tsx	TS2352	Conversion of type '{ nodeType: "branch"; config: BranchNodeConfig; label: string; }' to type 'AutomationNodeData' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/nodes/BranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/BranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/BranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/BranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/BranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/BranchNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/BranchNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/DelayNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/DelayNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/DelayNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/DelayNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/DelayNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/DelayNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/DelayNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/EmailNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/EmailNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/EmailNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/EmailNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/EmailNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/EmailNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/EmailNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/FilterNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/FilterNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/FilterNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/FilterNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/FilterNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/FilterNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/ListStatusBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ListStatusBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ListStatusBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ListStatusBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ListStatusBranchNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/ListStatusBranchNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/RemoveFromListNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/ReplyBranchNode.test.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/ReplyBranchNode.test.tsx	TS2352	Conversion of type '{ nodeType: "reply_branch"; config: ReplyBranchNodeConfig; label: string; }' to type 'AutomationNodeData' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/nodes/ReplyBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ReplyBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ReplyBranchNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/ReplyBranchNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/ReplyBranchNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/StatNode.test.tsx	TS2344	Type 'StatNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'config' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'label' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'nodeType' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'onOpen' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'openLabel' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'repliesHuman' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'replyRate' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'stats' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'stats' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'stats' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2339	Property 'subtitle' does not exist on type 'unknown'.
+src/components/automations/nodes/StatNode.tsx	TS2344	Type 'StatNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/StatNode.tsx	TS2741	Property 'list_status_branch' is missing in type '{ trigger: JSX.Element; delay: JSX.Element; email: JSX.Element; branch: JSX.Element; filter: JSX.Element; add_to_list: JSX.Element; remove_from_list: JSX.Element; ab_test: JSX.Element; webhook: JSX.Element; reply_branch: JSX.Element; }' but required in type 'Record<NodeType, ReactNode>'.
+src/components/automations/nodes/StatNode.tsx	TS2741	Property 'list_status_branch' is missing in type '{ trigger: string; delay: string; email: string; branch: string; filter: string; add_to_list: string; remove_from_list: string; ab_test: string; webhook: string; reply_branch: string; }' but required in type 'Record<NodeType, string>'.
+src/components/automations/nodes/StatNode.tsx	TS6133	'_completedRate' is declared but its value is never read.
+src/components/automations/nodes/StatNode.tsx	TS6133	'_failedRate' is declared but its value is never read.
+src/components/automations/nodes/StatNode.tsx	TS7053	Element implicitly has an 'any' type because expression of type 'any' can't be used to index type 'Record<NodeType, ReactNode>'.
+src/components/automations/nodes/StatNode.tsx	TS7053	Element implicitly has an 'any' type because expression of type 'any' can't be used to index type 'Record<NodeType, string>'.
+src/components/automations/nodes/StatNode.tsx	TS7053	Element implicitly has an 'any' type because expression of type 'any' can't be used to index type 'Record<NodeType, string>'.
+src/components/automations/nodes/TriggerNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/TriggerNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/TriggerNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/nodes/WebhookNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/WebhookNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/WebhookNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/WebhookNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/WebhookNode.tsx	TS18046	'data' is of type 'unknown'.
+src/components/automations/nodes/WebhookNode.tsx	TS2322	Type 'unknown' is not assignable to type 'boolean | undefined'.
+src/components/automations/nodes/WebhookNode.tsx	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2344	Type 'AutomationNodeData' does not satisfy the constraint 'Record<string, unknown>'.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ABTestNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'AddToListNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'BranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'FilterNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ListStatusBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'RemoveFromListNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS2352	Conversion of type 'Record<string, unknown>' to type 'ReplyBranchNodeConfig' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/automations/utils/flowConverter.ts	TS6133	'sourceNodeType' is declared but its value is never read.
+src/components/broadcasts/GlobalFeedSettings.tsx	TS2322	Type 'string | undefined' is not assignable to type 'string'.
+src/components/broadcasts/RecipientFeedSettings.tsx	TS2322	Type 'string | undefined' is not assignable to type 'string'.
+src/components/broadcasts/SendingProgress.tsx	TS6133	'React' is declared but its value is never read.
+src/components/contacts/ContactsCsvUploadDrawer.tsx	TS2345	Argument of type 'unknown[]' is not assignable to parameter of type 'string[]'.
+src/components/contacts/ExportContactsModal.tsx	TS6133	'React' is declared but its value is never read.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2322	Type 'EmailBlock' is not assignable to type 'BaseBlock'.
+src/components/email_builder/EmailBlockClass.tsx	TS2638	Type '{}' may represent a primitive value, which is not permitted as the right operand of the 'in' operator.
+src/components/email_builder/EmailBlockClass.tsx	TS2638	Type '{}' may represent a primitive value, which is not permitted as the right operand of the 'in' operator.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/EmailBlockClass.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/MjmlCodeEditor.tsx	TS7006	Parameter 'model' implicitly has an 'any' type.
+src/components/email_builder/MjmlCodeEditor.tsx	TS7006	Parameter 'model' implicitly has an 'any' type.
+src/components/email_builder/MjmlCodeEditor.tsx	TS7006	Parameter 'position' implicitly has an 'any' type.
+src/components/email_builder/MjmlCodeEditor.tsx	TS7006	Parameter 'position' implicitly has an 'any' type.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2322	Type '{ id: string; type: "mj-body"; children: { id: string; type: "mj-text"; content: string; attributes: {}; }[]; }' is not assignable to type 'MJHeadBlock | MJAttributesBlock | MJBreakpointBlock | MJFontBlock | MJHtmlAttributesBlock | ... 17 more ... | MJLiquidBlock'.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2339	Property 'color' does not exist on type '{}'.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2339	Property 'color' does not exist on type '{}'.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2339	Property 'fontSize' does not exist on type '{}'.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2339	Property 'fontSize' does not exist on type '{}'.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/__tests__/EmailAIAssistant.test.tsx	TS2698	Spread types may only be created from object types.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2322	Type '{ id: string; type: "mj-section"; attributes: { backgroundColor: string; color: string; width: string; }; children: never[]; }' is not assignable to type 'EmailBlock'.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2339	Property 'properties' does not exist on type 'object'.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2339	Property 'properties' does not exist on type 'object'.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2339	Property 'required' does not exist on type 'object'.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2339	Property 'required' does not exist on type 'object'.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2339	Property 'required' does not exist on type 'object'.
+src/components/email_builder/__tests__/email-ai-tools.test.ts	TS2339	Property 'type' does not exist on type 'object'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'backgroundColor' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'backgroundColor' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'color' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'color' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'href' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'href' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'src' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'width' does not exist on type '{}'.
+src/components/email_builder/email-ai-tools.ts	TS2339	Property 'width' does not exist on type '{}'.
+src/components/email_builder/mjml-defaults.ts	TS2739	Type '{ mjml: {}; 'mj-body': { width: string; backgroundColor: string; }; 'mj-wrapper': { backgroundColor: string; fullWidthBackgroundColor: string; backgroundUrl: string; backgroundRepeat: string; backgroundSize: string; ... 14 more ...; cssClass: string; }; ... 19 more ...; 'mj-social-element': { ...; }; }' is missing the following properties from type 'Record<MJMLComponentType, Record<string, unknown>>': "mj-all", "mj-class"
+src/components/email_builder/types.ts	TS2430	Interface 'MJAttributeElementBlock<T>' incorrectly extends interface 'BaseBlock'.
+src/components/email_builder/types.ts	TS2430	Interface 'MJAttributesBlock' incorrectly extends interface 'BaseBlock'.
+src/components/email_builder/types.ts	TS2430	Interface 'MJHeadBlock' incorrectly extends interface 'BaseBlock'.
+src/components/email_builder/types.ts	TS2430	Interface 'MJMLBlock' incorrectly extends interface 'BaseBlock'.
+src/components/email_builder/types.ts	TS2536	Type 'T' cannot be used to index type 'ComponentAttributesMap'.
+src/components/email_builder/ui/tiptap/shared/extensions.ts	TS6133	'pos' is declared but its value is never read.
+src/components/prospection/veridian_prospection_dashboard.test.tsx	TS2739	Type '{ stage: number; label: string; node_ids: string[]; sent: number; queued: number; waiting: number; exited_after: number; }' is missing the following properties from type 'ProspectionStage': template_ids, replies_human, exited_replied, exited_unsubscribed, exited_rejected
+src/components/prospection/veridian_prospection_dashboard.test.tsx	TS2739	Type '{ stage: number; label: string; node_ids: string[]; sent: number; queued: number; waiting: number; exited_after: number; }' is missing the following properties from type 'ProspectionStage': template_ids, replies_human, exited_replied, exited_unsubscribed, exited_rejected
+src/components/prospection/veridian_prospection_dashboard.test.tsx	TS2739	Type '{ stage: number; label: string; node_ids: string[]; sent: number; queued: number; waiting: number; exited_after: number; }' is missing the following properties from type 'ProspectionStage': template_ids, replies_human, exited_replied, exited_unsubscribed, exited_rejected
+src/components/segment/button_upsert.tsx	TS2345	Argument of type 'TreeNode | undefined' is not assignable to parameter of type 'TreeNode'.
+src/components/settings/veridian_cold_outreach_settings.limits.test.tsx	TS2740	Type '{ google: number; microsoft: number; yahoo_aol: number; freemail_fr: number; corporate: number; }' is missing the following properties from type 'Record<VeridianProviderClass, number>': orange, ovh, ionos, apple_icloud, and 16 more.
+src/components/settings/veridian_cold_outreach_settings.tsx	TS2724	'"../../services/api/types"' has no exported member named 'IMAPSettings'. Did you mean 'SMTPSettings'?
+src/components/settings/veridian_email_profiles.test.ts	TS2740	Type '{ google: number; }' is missing the following properties from type 'Record<VeridianProviderClass, number>': orange, microsoft, yahoo_aol, freemail_fr, and 20 more.
+src/components/templates/CreateTemplateDrawer.tsx	TS2352	Conversion of type 'Record<string, unknown>' to type 'EmailTemplate' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/components/templates/CreateTemplateDrawer.tsx	TS2698	Spread types may only be created from object types.
+src/components/templates/CreateTemplateDrawer.tsx	TS2698	Spread types may only be created from object types.
+src/contexts/AuthContext.tsx	TS2345	Argument of type '{ contacts: { read: false; write: false; }; lists: { read: false; write: false; }; templates: { read: false; write: false; }; broadcasts: { read: false; write: false; }; transactional: { read: false; write: false; }; workspace: { ...; }; message_history: { ...; }; blog: { ...; }; automations: { ...; }; }' is not assignable to parameter of type 'SetStateAction<UserPermissions | null>'.
+src/contexts/AuthContext.tsx	TS2345	Argument of type '{ contacts: { read: false; write: false; }; lists: { read: false; write: false; }; templates: { read: false; write: false; }; broadcasts: { read: false; write: false; }; transactional: { read: false; write: false; }; workspace: { ...; }; message_history: { ...; }; blog: { ...; }; automations: { ...; }; }' is not assignable to parameter of type 'SetStateAction<UserPermissions | null>'.
+src/contexts/AuthContext.tsx	TS2345	Argument of type '{ contacts: { read: true; write: true; }; lists: { read: true; write: true; }; templates: { read: true; write: true; }; broadcasts: { read: true; write: true; }; transactional: { read: true; write: true; }; workspace: { ...; }; message_history: { ...; }; blog: { ...; }; automations: { ...; }; }' is not assignable to parameter of type 'SetStateAction<UserPermissions | null>'.
+src/layouts/WorkspaceLayout.tsx	TS2345	Argument of type '{ contacts: { read: false; write: false; }; lists: { read: false; write: false; }; templates: { read: false; write: false; }; broadcasts: { read: false; write: false; }; transactional: { read: false; write: false; }; workspace: { ...; }; message_history: { ...; }; blog: { ...; }; automations: { ...; }; }' is not assignable to parameter of type 'SetStateAction<UserPermissions | null>'.
+src/layouts/WorkspaceLayout.tsx	TS2345	Argument of type '{ contacts: { read: false; write: false; }; lists: { read: false; write: false; }; templates: { read: false; write: false; }; broadcasts: { read: false; write: false; }; transactional: { read: false; write: false; }; workspace: { ...; }; message_history: { ...; }; blog: { ...; }; automations: { ...; }; }' is not assignable to parameter of type 'SetStateAction<UserPermissions | null>'.
+src/layouts/WorkspaceLayout.tsx	TS2345	Argument of type '{ contacts: { read: true; write: true; }; lists: { read: true; write: true; }; templates: { read: true; write: true; }; broadcasts: { read: true; write: true; }; transactional: { read: true; write: true; }; workspace: { ...; }; message_history: { ...; }; blog: { ...; }; automations: { ...; }; }' is not assignable to parameter of type 'SetStateAction<UserPermissions | null>'.
+src/pages/TransactionalNotificationsPage.tsx	TS2322	Type 'UserPermissions | null' is not assignable to type 'UserPermissions | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/router.tsx	TS2322	Type 'ComponentType' is not assignable to type 'RouteComponent | undefined'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type 'string' is not assignable to type 'ReadableStream<Uint8Array<ArrayBuffer>>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type 'string' is not assignable to type 'ReadableStream<Uint8Array<ArrayBuffer>>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type 'string' is not assignable to type 'ReadableStream<Uint8Array<ArrayBuffer>>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type 'string' is not assignable to type 'ReadableStream<Uint8Array<ArrayBuffer>>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type 'string' is not assignable to type 'ReadableStream<Uint8Array<ArrayBuffer>>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type 'string' is not assignable to type 'ReadableStream<Uint8Array<ArrayBuffer>>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type '{ 'Retry-After': string; }' is not assignable to type 'Headers & Record<string, string>'.
+src/services/api/veridian_402_interceptor.test.ts	TS2322	Type '{ 'X-Tenant-Soft-Deleted': string; 'X-Tenant-Deleted-At': string; 'X-Tenant-Purge-At': string; }' is not assignable to type 'Headers & Record<string, string>'.
