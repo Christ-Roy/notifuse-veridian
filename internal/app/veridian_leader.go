@@ -28,6 +28,7 @@ func (a *App) veridianFollowLeader() leader.Gate {
 	if a.veridianRelayCertManager != nil {
 		a.veridianRelayCertManager.FollowLeader(g.Leads)
 	}
+	a.veridianLeaderGate = g
 	if e, ok := g.(*leader.Elector); ok {
 		go e.Run(a.GetShutdownContext())
 	}

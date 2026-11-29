@@ -53,3 +53,13 @@ export function evidenceLines(evidence: Record<string, unknown>): EvidenceLine[]
 export function canApply(f: ReconcileFinding): boolean {
   return !f.resolved_at && !!f.proposed_action
 }
+
+/** Vrai quand le passage automatique (serveur, horaire) a réparé cet écart et l'a clos. */
+export function isAutoApplied(f: ReconcileFinding): boolean {
+  return !!f.resolved_at && f.resolved_by === 'auto' && f.resolution?.how === 'applied_auto'
+}
+
+/** Les écarts réparés automatiquement, les plus récemment réparés d'abord. */
+export function autoApplied(findings: ReconcileFinding[]): ReconcileFinding[] {
+  return findings.filter(isAutoApplied).sort((a, b) => (b.resolved_at ?? '').localeCompare(a.resolved_at ?? ''))
+}

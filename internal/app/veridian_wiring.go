@@ -27,6 +27,7 @@ import (
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
 	"github.com/Notifuse/notifuse/internal/veridian/iafils"
+	"github.com/Notifuse/notifuse/internal/veridian/leader"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 	"github.com/Notifuse/notifuse/internal/veridian/relaycert"
 	"github.com/Notifuse/notifuse/internal/veridian/relaysettings"
@@ -217,6 +218,11 @@ func (h *veridianHost) IMAPPoller() *queue.VeridianIMAPPollerService      { retu
 func (h *veridianHost) EmailQueueWorker() *queue.EmailQueueWorker         { return h.a.emailQueueWorker }
 func (h *veridianHost) ShutdownContext() context.Context                  { return h.a.GetShutdownContext() }
 
+// IsLeader : vrai si cet exemplaire mène (posé par veridianFollowLeader). Sans porte posée : faux.
+func (h *veridianHost) IsLeader() bool {
+	return h.a.veridianLeaderGate != nil && h.a.veridianLeaderGate.Leads()
+}
+
 // InboundWebhookEventService et AutomationRepository : la chaîne des rebonds (internal/veridian/bounces).
 func (h *veridianHost) InboundWebhookEventService() *service.InboundWebhookEventService {
 	return h.a.inboundWebhookEventService
@@ -249,6 +255,7 @@ func (h *veridianHost) RelayTLSConfig() (*tls.Config, error) {
 // fonctionner, aucun appelant à modifier.
 type veridianState struct {
 	veridianMockDB             bool // posé par WithMockDB : assemblage de test, les migrations Veridian ne sont pas jouées
+	veridianLeaderGate         leader.Gate // porte « cet exemplaire mène » (veridianFollowLeader), lue par les travaux de fond
 	veridianPlanRepo           domain.VeridianPlanRepository
 	veridianIdempotencyRepo    domain.VeridianIdempotencyRepository
 	veridianAPIKeyGraceRepo    domain.VeridianAPIKeyGraceRepository  // Lot K — grace period rotate-api-key

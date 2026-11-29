@@ -15,7 +15,7 @@ import {
 import { formatDateTime } from '../send_queue/veridian_queue_labels'
 import { formatNumber } from '../sending_profiles/veridian_profile_labels'
 import { VeridianReconcileFindingCard } from './veridian_reconcile_finding_card'
-import { countBySeverity, notReached, sortFindings } from './veridian_reconcile_rules'
+import { autoApplied, countBySeverity, notReached, sortFindings } from './veridian_reconcile_rules'
 
 const { Title, Text } = Typography
 
@@ -47,7 +47,7 @@ export function ReconcilePage() {
     if (!workspaceId) return
     setLoading(true)
     try {
-      setReport(await reconcileService.report(workspaceId))
+      setReport(await reconcileService.report(workspaceId, true))
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : t`Could not load the discrepancies`)
@@ -105,6 +105,8 @@ export function ReconcilePage() {
 
   const findings = sortFindings(report?.findings ?? []).filter((f) => !f.resolved_at)
   const counts = countBySeverity(findings)
+  // Ce que le passage automatique a réparé sans personne : visible, daté, sans bouton.
+  const applied = autoApplied(report?.findings ?? []).slice(0, 50)
   const unreached = notReached(checks)
 
   const checkIcon = (c: ReconcileCheck) =>
@@ -193,6 +195,17 @@ export function ReconcilePage() {
                 />
               ))}
             </div>
+          )}
+
+          {applied.length > 0 && (
+            <Card size="small" title={t`Applied automatically`} data-testid="reconcile-auto-section">
+              <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                {t`Safe repairs made by the hourly pass, each one checked again by the check itself.`}
+              </Text>
+              {applied.map((f) => (
+                <VeridianReconcileFindingCard key={f.id} finding={f} canWrite={false} busy={false} onAct={() => undefined} />
+              ))}
+            </Card>
           )}
 
           {(report.definitions?.length ?? 0) > 0 && (

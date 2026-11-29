@@ -8,7 +8,7 @@ import type {
   ReconcileResolveResult
 } from '../../services/api/veridian_reconcile'
 import { formatDateTime } from '../send_queue/veridian_queue_labels'
-import { canApply, evidenceLines } from './veridian_reconcile_rules'
+import { canApply, evidenceLines, isAutoApplied } from './veridian_reconcile_rules'
 
 const { Text, Paragraph } = Typography
 
@@ -77,6 +77,15 @@ export function VeridianReconcileFindingCard({ finding, canWrite, busy, lastResu
         <Text type="secondary" style={{ fontSize: 12 }}>
           {t`First seen`} {formatDateTime(finding.first_seen_at)}
         </Text>
+
+        {isAutoApplied(finding) && (
+          <Alert
+            type="success"
+            showIcon
+            message={t`Applied automatically on ${formatDateTime(finding.resolved_at)}`}
+            data-testid="reconcile-auto-applied"
+          />
+        )}
 
         {lastResult && (
           <Alert

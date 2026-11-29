@@ -42,6 +42,9 @@ type Host interface {
 
 	// ShutdownContext est annulé à l'arrêt de l'application : toute boucle de fond s'y arrête.
 	ShutdownContext() context.Context
+	// IsLeader : cet exemplaire mène le travail de fond unique (VER-270, internal/veridian/leader). Un
+	// travail de fond qui ne doit tourner qu'une fois (passage automatique, envoi) le teste à chaque tour.
+	IsLeader() bool
 }
 
 // Capability : une capacité Veridian.

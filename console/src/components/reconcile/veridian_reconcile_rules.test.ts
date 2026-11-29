@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canApply, countBySeverity, evidenceLines, notReached, sortFindings } from './veridian_reconcile_rules'
+import { autoApplied, canApply, countBySeverity, evidenceLines, isAutoApplied, notReached, sortFindings } from './veridian_reconcile_rules'
 import { finding } from './veridian_reconcile_fixtures'
 
 describe('veridian_reconcile_rules', () => {
@@ -42,5 +42,20 @@ describe('veridian_reconcile_rules', () => {
     expect(canApply(finding())).toBe(true)
     expect(canApply(finding({ proposed_action: null }))).toBe(false)
     expect(canApply(finding({ resolved_at: '2026-10-29T13:00:00Z' }))).toBe(false)
+  })
+
+  it('reconnaît un écart réparé par le passage automatique, et lui seul', () => {
+    const at = '2026-11-29T01:00:00Z'
+    expect(isAutoApplied(finding({ resolved_at: at, resolved_by: 'auto', resolution: { how: 'applied_auto' } }))).toBe(true)
+    expect(isAutoApplied(finding({ resolved_at: at, resolved_by: 'auto', resolution: { how: 'disappeared' } }))).toBe(false)
+    expect(isAutoApplied(finding({ resolved_at: at, resolved_by: 'alice@x.fr', resolution: { how: 'applied_auto' } }))).toBe(false)
+    expect(isAutoApplied(finding())).toBe(false)
+  })
+
+  it('liste les réparations automatiques, la plus récente d’abord', () => {
+    const old = finding({ id: 'old', resolved_at: '2026-11-28T01:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
+    const recent = finding({ id: 'recent', resolved_at: '2026-11-29T01:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
+    const manual = finding({ id: 'manual', resolved_at: '2026-11-29T02:00:00Z', resolved_by: 'alice@x.fr', resolution: { how: 'applied' } })
+    expect(autoApplied([old, manual, recent]).map((f) => f.id)).toEqual(['recent', 'old'])
   })
 })

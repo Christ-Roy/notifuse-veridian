@@ -96,7 +96,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `72` commandes de vérité (relever plutôt que croire)
 - `49` commandes tests (Makefile, PostgreSQL `testpg`)
 - `41` sync upstream
-- `42` déploiement GitOps Nomad · `101` **deux exemplaires, un seul leader** ; routes Traefik : nom neuf, jamais modifiées
+- `42` déploiement GitOps Nomad · `101` **deux exemplaires, un seul leader** ; routes Traefik : nom neuf, jamais modifiées · `102` **réconciliateur auto** (leader, horaire, écarts déterministes seuls ; `VERIDIAN_RECONCILE_AUTO=off`)
 - `43` tests E2E Veridian
 
 **Sécurité & API**

@@ -1,8 +1,10 @@
 package reconcile
 
 import (
+	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service"
@@ -40,7 +42,21 @@ func TestWire_IncompleteHostRegistersNothingAndDoesNotFail(t *testing.T) {
 
 func TestWire_CapabilityIsNamedReconcile(t *testing.T) {
 	assert.Equal(t, "reconcile", capability(t).Name)
-	assert.Nil(t, capability(t).Start, "aucune boucle de fond ni tâche planifiée")
+	assert.NotNil(t, capability(t).Start, "boucle de fond : passage automatique par le leader (102)")
+}
+
+// Un hôte incomplet n'a pas de Service : la boucle ne démarre pas et rend tout de suite.
+func TestWire_StartWithoutServiceReturnsAtOnce(t *testing.T) {
+	mux := http.NewServeMux()
+	require.NoError(t, capability(t).Wire(incompleteHost{mux: mux}))
+	done := make(chan error, 1)
+	go func() { done <- capability(t).Start(context.Background(), incompleteHost{mux: mux}) }()
+	select {
+	case err := <-done:
+		assert.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Start bloque sans service")
+	}
 }
 
 func newRecorder(mux *http.ServeMux, method, path string) int {

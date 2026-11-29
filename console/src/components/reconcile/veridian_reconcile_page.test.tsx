@@ -69,6 +69,23 @@ describe('ReconcilePage', () => {
     expect(card).toHaveAttribute('data-severity', 'warning')
   })
 
+  it('montre ce que le passage automatique a réparé : daté, sans bouton, et hors des écarts ouverts', async () => {
+    vi.mocked(reconcileService.report).mockResolvedValue(
+      report({
+        findings: [
+          finding({ id: 'auto1', resolved_at: '2026-11-29T01:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto', action: 'reclassify_contacts' } })
+        ]
+      })
+    )
+    renderPage()
+    const section = await screen.findByTestId('reconcile-auto-section')
+    const card = within(section).getByTestId('reconcile-finding')
+    expect(within(card).getByTestId('reconcile-auto-applied')).toHaveTextContent('Applied automatically on')
+    expect(within(card).queryByTestId('reconcile-apply')).toBeNull()
+    expect(screen.queryByTestId('reconcile-findings')).toBeNull()
+    expect(reconcileService.report).toHaveBeenCalledWith('ws-1', true)
+  })
+
   it('lance une vérification, affiche les trois états des contrôles et ne prend pas un non abouti pour un succès', async () => {
     vi.mocked(reconcileService.run).mockResolvedValue(
       report({

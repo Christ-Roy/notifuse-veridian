@@ -1469,6 +1469,15 @@ msgstr "Apple iCloud (résolu par MX)"
 msgid "Applications send mail through this server with SMTP STARTTLS (port 587), using the transactional profile of the workspace. Requires the bridge and TLS."
 msgstr "Les applications envoient leurs e-mails par ce serveur en SMTP STARTTLS (port 587), avec le profil transactionnel du workspace. Exige le bridge et le TLS."
 
+#: src/components/reconcile/veridian_reconcile_page.tsx
+msgid "Applied automatically"
+msgstr "Appliqué automatiquement"
+
+#. placeholder {0}: formatDateTime(finding.resolved_at)
+#: src/components/reconcile/veridian_reconcile_finding_card.tsx
+msgid "Applied automatically on {0}"
+msgstr "Appliqué automatiquement le {0}"
+
 #: src/components/messages/MessageHistoryTab.tsx
 #: src/components/reconcile/veridian_reconcile_finding_card.tsx
 #: src/components/settings/veridian_cold_outreach_settings.tsx
@@ -11229,6 +11238,10 @@ msgstr "Région S3"
 #: src/components/file_manager/buttonSettings.tsx
 msgid "S3 secret key"
 msgstr "Clé secrète S3"
+
+#: src/components/reconcile/veridian_reconcile_page.tsx
+msgid "Safe repairs made by the hourly pass, each one checked again by the check itself."
+msgstr "Réparations sûres faites par le passage horaire, chacune revérifiée par son propre contrôle."
 
 #: src/components/send_queue/veridian_queue_labels.ts
 msgid "Safety check, retrying"
