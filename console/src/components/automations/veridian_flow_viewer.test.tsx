@@ -5,7 +5,7 @@ import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 
 import { AutomationFlowViewer } from './AutomationFlowViewer'
-import { spreadRows } from './veridian_flow_labels'
+import { spreadRows, stackRows } from './veridian_flow_labels'
 
 // 29/11/2026 : « Voir les statistiques du flux » plantait sur toutes les automations (props is not defined),
 // et rien ne rendait le visualiseur : ce test le rend, avec et sans espace, comme le tiroir de la carte.
@@ -67,5 +67,26 @@ describe('spreadRows (rangées du visualiseur)', () => {
     const out = spreadRows(nodes, 300)
     expect(out.map((n) => n.position.y)).toEqual([50, 350, 350, 650])
     expect(out.map((n) => n.position.x)).toEqual([10, 10, 90, 10])
+  })
+})
+
+describe('stackRows (rangées selon la hauteur mesurée)', () => {
+  it('chaque rangée commence sous la plus haute de la précédente, plus la marge ; x gardés', () => {
+    // Capture prod 29/11, 23:49 : un mail avec ses réponses (~300) touchait le délai suivant avec un écart uniforme.
+    const nodes = [
+      { id: 'mail', position: { x: 10, y: 0 } },
+      { id: 'delai', position: { x: 10, y: 300 } },
+      { id: 'mail2', position: { x: 10, y: 600 } },
+      { id: 'branche', position: { x: 90, y: 600 } }
+    ]
+    const h: Record<string, number> = { mail: 310, delai: 170, mail2: 250, branche: 120 }
+    const out = stackRows(nodes, (id) => h[id], 50, 200)
+    expect(out.map((n) => n.position.y)).toEqual([0, 360, 580, 580])
+    expect(out.map((n) => n.position.x)).toEqual([10, 10, 10, 90])
+  })
+
+  it('hauteur inconnue : la valeur de repli', () => {
+    const out = stackRows([{ id: 'a', position: { x: 0, y: 5 } }, { id: 'b', position: { x: 0, y: 9 } }], () => undefined, 10, 100)
+    expect(out.map((n) => n.position.y)).toEqual([5, 115])
   })
 })

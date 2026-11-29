@@ -5,6 +5,8 @@ import {
   Background,
   Controls,
   ReactFlowProvider,
+  useReactFlow,
+  useStore,
   type Node,
   type Edge,
   type NodeTypes,
@@ -14,7 +16,7 @@ import { Spin } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { StatNode, FilterStatNode, ABTestStatNode, type StatNodeData } from './nodes/StatNode'
 import { VeridianFlowNodeDrawer } from './veridian_flow_node_drawer'
-import { delayLabel, emailNodeTitle, readableSubject, replyRatePercent, spreadRows, stageForNode } from './veridian_flow_labels'
+import { delayLabel, emailNodeTitle, readableSubject, replyRatePercent, spreadRows, stackRows, stageForNode } from './veridian_flow_labels'
 import { prospectionStatsService, type ProspectionSequence } from '../../services/api/veridian_prospection'
 import type { Template } from '../../services/api/template'
 import type { Workspace } from '../../services/api/types'
@@ -75,6 +77,8 @@ const STATS_NODE_WIDTH = 240
 // Un nœud e-mail du visualiseur (titre, objet, compteurs en 2×2, réponses, bouton) mesure ~250 px : à 200 (défaut), chaque nœud
 // recouvrait le bas du précédent (29/11/2026).
 const STATS_VERTICAL_SPACING = 300
+// Marge entre deux rangées une fois les hauteurs réelles mesurées (stackRows).
+const STATS_ROW_GAP = 56
 
 // Données d'un nœud du flux : un email porte « J+5 · Relance 1 », son objet et les réponses de
 // son étape ; un délai porte sa durée ; les autres types gardent leurs compteurs seuls.
@@ -322,6 +326,29 @@ const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
       }),
     [automation, nodeStats, sequence, templates, workspace, t, i18n.locale]
   )
+  // Hauteurs réelles : React Flow mesure les nœuds au premier rendu ; on empile alors les rangées selon ces hauteurs,
+  // puis on recadre. Sans mesure (rendu de test), le placement de spreadRows reste.
+  // Clé stable (une chaîne) : elle ne change que si une hauteur mesurée change, jamais à chaque rendu.
+  const measuredKey = useStore((st) =>
+    [...st.nodeLookup.values()].map((n) => `${n.id}:${n.measured?.height ?? ''}`).join('|')
+  )
+  const { fitView } = useReactFlow()
+  const placedNodes = useMemo(() => {
+    const heights = new Map<string, number>()
+    for (const part of measuredKey.split('|')) {
+      const i = part.lastIndexOf(':')
+      const h = Number(part.slice(i + 1))
+      if (i > 0 && h > 0) heights.set(part.slice(0, i), h)
+    }
+    return heights.size === nodes.length && nodes.length > 0
+      ? stackRows(nodes, (id) => heights.get(id), STATS_ROW_GAP, STATS_VERTICAL_SPACING)
+      : nodes
+  }, [nodes, measuredKey])
+  useEffect(() => {
+    if (placedNodes === nodes) return
+    const id = requestAnimationFrame(() => void fitView({ padding: 0.2, maxZoom: 1.5 }))
+    return () => cancelAnimationFrame(id)
+  }, [placedNodes, nodes, fitView])
   const openNode = openNodeId ? automation.nodes.find((n) => n.id === openNodeId) : undefined
   const openDelay = openNode?.type === 'delay' ? (openNode.config as DelayNodeConfig | undefined) : undefined
 
@@ -354,7 +381,7 @@ const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
   return (
     <>
       <ReactFlow
-        nodes={nodes}
+        nodes={placedNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         onNodeClick={(_, node) => {
