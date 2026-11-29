@@ -20,16 +20,22 @@ func init() {
 			if h.Mux() == nil {
 				return fmt.Errorf("hubusers: mux absent")
 			}
-			Mount(h.Mux(), &Handler{Store: &SQLStore{DB: h.DB()}}, h.Config().HubAPISecret)
+			store := &SQLStore{DB: h.DB()}
+			log := h.Logger()
+			Mount(h.Mux(), &Handler{Store: store, Local: store, Audit: func(email string, enabled, changed bool, reason string) {
+				log.WithFields(map[string]interface{}{"audit": "acces_local", "email": email, "enabled": enabled,
+					"changed": changed, "reason": reason}).Info("hubusers : accès local d'un compte non relié")
+			}}, h.Config().HubAPISecret)
 			return nil
 		},
 	})
 }
 
-// Mount pose les trois routes sous HMAC Hub. Sans secret configuré le middleware répond 503.
+// Mount pose les quatre routes sous HMAC Hub. Sans secret configuré le middleware répond 503.
 func Mount(mux *http.ServeMux, h *Handler, hubSecret string) {
 	hmac := middleware.VeridianHMACMiddleware(hubSecret)
 	mux.Handle("GET /api/hub/users", hmac(http.HandlerFunc(h.List)))
 	mux.Handle("POST /api/hub/users/sync", hmac(http.HandlerFunc(h.Sync)))
+	mux.Handle("POST /api/hub/users/local-access", hmac(http.HandlerFunc(h.LocalAccess)))
 	mux.Handle("GET /api/veridian/membres", hmac(http.HandlerFunc(h.Members)))
 }

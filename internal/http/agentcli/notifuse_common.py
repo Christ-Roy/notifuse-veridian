@@ -4776,6 +4776,7 @@ RAW_ROUTES = [
     ("plan:get", "GET", "/api/veridian/me/workspace-plan", "owner", []),
     ("hub:membres", "GET", "/api/veridian/membres", "hmac", []),
     ("hub:users-sync", "POST", "/api/hub/users/sync", "hmac", []),
+    ("hub:users-local-access", "POST", "/api/hub/users/local-access", "hmac", []),
     ("veridian:mode", "GET", "/api/veridian/mode", "none", []),
     ("veridian:hub-discovery-me", "GET", "/api/veridian/hub-discovery/me", "hmac", []),
     ("version", "GET", "/api/version", "none", []),

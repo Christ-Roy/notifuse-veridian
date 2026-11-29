@@ -137,7 +137,13 @@ func (s *SQLStore) Revoke(ctx context.Context, userID string) error {
 }
 
 // Handler : les trois routes. Le middleware HMAC est posé par l'appelant (wire.go).
-type Handler struct{ Store Store }
+type Handler struct {
+	Store Store
+	// Local : accès local d'un compte non relié (local.go). Nil : la route répond 503.
+	Local LocalStore
+	// Audit : une ligne par décision d'accès local (adresse, état demandé, changement effectif, motif).
+	Audit func(email string, enabled, changed bool, reason string)
+}
 
 type listResponse struct {
 	Users []userJSON `json:"users"`
