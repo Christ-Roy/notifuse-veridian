@@ -6,7 +6,7 @@
 //   scripts/e2e/csp-parcours-prod.py <espace> --parcours modeles-modes.mjs [--env LARGEUR=1440]
 // Sortie : « CAPTURE nom base64 » (JPEG) et « RESULTAT {...} ».
 // Code : 0 = selecteur actif, bascule faite dans l'editeur, aucune ecriture ; 1 = selecteur verrouille ou
-// bascule refusee ; 2 = non abouti (connexion, espace sans modele en code, liste absente).
+// bascule refusee ; 2 = non abouti (connexion, aucun modele ouvrable, liste absente). Part du mode du premier modele.
 import { chromium } from '@playwright/test'
 
 const WS = process.argv[2]
@@ -35,34 +35,33 @@ const mode = page.getByTestId('template-editor-mode')
 const fermerTiroir = async () => {
   await page.locator('.ant-drawer-open .ant-drawer-close').first().click({ timeout: 5000 }).catch(() => {})
   await page.locator('.ant-drawer-open').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
-  // Un tiroir qui demande « quitter sans enregistrer » : on quitte sans enregistrer.
   await page.getByRole('button', { name: /^(Discard|Quitter sans enregistrer|Ignorer|Leave)$/ }).click({ timeout: 2000 }).catch(() => {})
 }
-const res = { largeur: LARGEUR, modeles_essayes: 0, modele_en_code: false, selecteur_actif: false, bascule: false, ecritures: 0 }
+await page.waitForTimeout(1500)
 const lignes = await page.locator('.ant-table-tbody tr.ant-table-row').count()
-let trouve = false
-for (let i = 0; i < Math.min(lignes, 25) && !trouve; i++) {
+const res = { largeur: LARGEUR, lignes, modeles_essayes: 0, mode_initial: null, mode_cible: null, selecteur_actif: false, bascule: false, ecritures: 0 }
+// Le premier modèle qui s'ouvre, quel que soit son mode : on bascule vers un autre mode, sans enregistrer.
+// Cible : code -> visuel (import MJML) ; visuel -> code (MJML généré) ; texte -> visuel (texte enveloppé).
+const CIBLE = { code: 'visual', visual: 'code', text: 'visual' }
+for (let i = 0; i < Math.min(lignes, 10) && !res.mode_initial; i++) {
   res.modeles_essayes++
   const ouvert = await page.locator('.ant-table-tbody tr.ant-table-row').nth(i).locator('button').first()
     .click({ timeout: 15000 }).then(() => true).catch(() => false)
   if (!ouvert) continue
   await mode.waitFor({ timeout: 20000 }).catch(() => {})
-  const actif = await mode.locator('input:checked').getAttribute('value').catch(() => null)
-  if (actif === 'code') { trouve = true; break }
-  // Échap ne ferme pas le tiroir de l'éditeur (29/11/2026 : le tiroir restait et interceptait le clic suivant).
-  await fermerTiroir()
+  res.mode_initial = await mode.locator('input:checked').getAttribute('value').catch(() => null)
+  if (!res.mode_initial) await fermerTiroir()
 }
-if (!trouve) {
+if (!res.mode_initial) {
   console.log('RESULTAT ' + JSON.stringify(res))
-  console.log('NON ABOUTI : aucun modele en code MJML parmi les premiers modeles de l\'espace')
+  console.log('NON ABOUTI : aucun modele ouvert avec un selecteur de mode')
   await browser.close()
   process.exit(2)
 }
-res.modele_en_code = true
-
-const visuel = mode.locator('input[value="visual"]')
-res.selecteur_actif = !(await visuel.isDisabled())
-await mode.locator('label', { hasText: 'Visual' }).click()
+res.mode_cible = CIBLE[res.mode_initial] ?? 'visual'
+const cible = mode.locator(`input[value="${res.mode_cible}"]`)
+res.selecteur_actif = !(await cible.isDisabled())
+await mode.locator(`label:has(input[value="${res.mode_cible}"])`).click()
 await page.waitForTimeout(1200)
 
 const confirmation = page.locator('.ant-modal-confirm')
@@ -70,13 +69,13 @@ if (await confirmation.isVisible().catch(() => false)) {
   res.confirmation = (await confirmation.innerText().catch(() => '')).slice(0, 200)
   const b = await page.screenshot({ type: 'jpeg', quality: 70 })
   console.log(`CAPTURE confirmation_${LARGEUR} ${b.toString('base64')}`)
-  await confirmation.getByRole('button', { name: /^Switch to Visual$|^Passer en visuel$/ }).click()
+  await confirmation.locator('.ant-btn-primary').first().click()
   await page.waitForTimeout(1200)
 }
 
-res.bascule = await visuel.isChecked().catch(() => false)
+res.bascule = await cible.isChecked().catch(() => false)
 const capture = await page.screenshot({ type: 'jpeg', quality: 70 })
-console.log(`CAPTURE visuel_${LARGEUR} ${capture.toString('base64')}`)
+console.log(`CAPTURE apres_bascule_${LARGEUR} ${capture.toString('base64')}`)
 
 // Fermer sans enregistrer : aucune ecriture n'est envoyee.
 await fermerTiroir()
