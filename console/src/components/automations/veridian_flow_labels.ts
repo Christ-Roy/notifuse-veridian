@@ -55,3 +55,13 @@ export function formatCount(value: number | string | undefined, locale: string):
     return String(n)
   }
 }
+
+// Rangées espacées d'au moins `gap` : chaque hauteur distincte devient une rangée, dans le même ordre, x inchangés.
+// layoutNodes peut garder les hauteurs d'origine (nœuds hors arbre) : sur un flux réel, les nœuds se recouvraient
+// encore avec un espacement de 300 demandé (capture prod, 29/11/2026).
+export function spreadRows<T extends { position: { x: number; y: number } }>(nodes: T[], gap: number): T[] {
+  const ys = [...new Set(nodes.map((n) => n.position.y))].sort((a, b) => a - b)
+  if (ys.length === 0) return nodes
+  const row = new Map(ys.map((y, i) => [y, ys[0] + i * gap]))
+  return nodes.map((n) => ({ ...n, position: { x: n.position.x, y: row.get(n.position.y) ?? n.position.y } }))
+}

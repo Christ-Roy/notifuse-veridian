@@ -14,7 +14,7 @@ import { Spin } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { StatNode, FilterStatNode, ABTestStatNode, type StatNodeData } from './nodes/StatNode'
 import { VeridianFlowNodeDrawer } from './veridian_flow_node_drawer'
-import { delayLabel, emailNodeTitle, readableSubject, replyRatePercent, stageForNode } from './veridian_flow_labels'
+import { delayLabel, emailNodeTitle, readableSubject, replyRatePercent, spreadRows, stageForNode } from './veridian_flow_labels'
 import { prospectionStatsService, type ProspectionSequence } from '../../services/api/veridian_prospection'
 import type { Template } from '../../services/api/template'
 import type { Workspace } from '../../services/api/types'
@@ -283,8 +283,9 @@ function automationToViewerFlow(
   // Apply hierarchical layout to nodes
   const layoutedNodes = layoutNodes(nodes, edges, { nodeWidth: STATS_NODE_WIDTH, verticalSpacing: STATS_VERTICAL_SPACING })
 
-  return { nodes: layoutedNodes, edges }
+  return { nodes: spreadRows(layoutedNodes, STATS_VERTICAL_SPACING), edges }
 }
+
 
 const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
   automation,

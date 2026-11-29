@@ -5,6 +5,7 @@ import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 
 import { AutomationFlowViewer } from './AutomationFlowViewer'
+import { spreadRows } from './veridian_flow_labels'
 
 // 29/11/2026 : « Voir les statistiques du flux » plantait sur toutes les automations (props is not defined),
 // et rien ne rendait le visualiseur : ce test le rend, avec et sans espace, comme le tiroir de la carte.
@@ -52,5 +53,19 @@ describe('AutomationFlowViewer (statistiques du flux)', () => {
   it('se rend avec un espace et des modèles, comme depuis la carte', () => {
     const workspace = { id: 'ws1', name: 'animalsd', settings: { timezone: 'Europe/Paris' } } as never
     expect(() => renderViewer({ workspace, templates: [], canEditTemplates: true })).not.toThrow()
+  })
+})
+
+describe('spreadRows (rangées du visualiseur)', () => {
+  it('espace chaque rangée distincte de l\'écart demandé, ordre et x gardés', () => {
+    const nodes = [
+      { id: 'a', position: { x: 10, y: 50 } },
+      { id: 'b', position: { x: 10, y: 136 } },
+      { id: 'c', position: { x: 90, y: 136 } },
+      { id: 'd', position: { x: 10, y: 222 } }
+    ]
+    const out = spreadRows(nodes, 300)
+    expect(out.map((n) => n.position.y)).toEqual([50, 350, 350, 650])
+    expect(out.map((n) => n.position.x)).toEqual([10, 10, 90, 10])
   })
 })

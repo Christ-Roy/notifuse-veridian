@@ -96,3 +96,15 @@ func TestClassKnownDomains(t *testing.T) {
 	assert.NotContains(t, ds, "dartybox.com")
 	assert.True(t, strings.Compare(ds[0], ds[len(ds)-1]) < 0, "trié, déterministe")
 }
+
+// 29/11/2026 (prod, celinegaetan et guilhemjacquet) : custom_string_5 porte une donnée métier, pas une classe de
+// messagerie. Ce n'est pas un écart : le juger donnait une réparation refusée à chaque passage horaire.
+func TestJudgeClasses_ChampUtiliseAutrementNestPasUnEcart(t *testing.T) {
+	rows := []classRow{
+		{Domain: "gmail.com", Tag: "rénovation et dépannage : réseau d’artisans à lyon", Count: 12},
+		{Domain: "yahoo.fr", Tag: "Plombier Chauffagiste", Count: 3},
+		{Domain: "gmail.com", Tag: "orange", Count: 2}, // vraie classe, mauvaise : reste un écart
+	}
+	got := judgeClasses(rows)
+	assert.Len(t, got, 1)
+}

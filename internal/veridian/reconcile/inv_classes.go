@@ -109,6 +109,12 @@ func judgeClasses(rows []classRow) []Finding {
 		if want == "" || r.Tag == want {
 			continue
 		}
+		// Une valeur qui n'a pas la forme d'une classe (« rénovation et dépannage : réseau d'artisans à Lyon ») dit que
+		// l'espace se sert de custom_string_5 pour autre chose : ce n'est pas un écart, et la réparation la refuserait
+		// (même motif, actions.go). 29/11/2026 : 278 réparations refusées par heure sur celinegaetan et guilhemjacquet.
+		if !classTagPattern.MatchString(r.Tag) {
+			continue
+		}
 		k := key{r.Tag, want}
 		g := groups[k]
 		if g == nil {
