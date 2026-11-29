@@ -286,6 +286,9 @@ VERIDIAN_IMAP_ENABLED=true
 # Un compte supprimé au Hub à partir de cette date n'ouvre plus rien (fiche 91). Reculer la date ferme ceux d'avant (décision de Robert). Absente ou
 # illisible : l'application refuse de démarrer.
 VERIDIAN_ACCOUNT_GATE_SINCE=2026-11-25T00:00:00Z
+# VER-264 (29/11/2026) : signature Hub v1 refusée. Mesure : 0 ligne veridian_hmac_v1_accepted sur 48 h dans Loki, témoin v1
+# vu par la même mesure (22:28Z). Retour arrière : retirer la ligne (la v1 repasse, tracée).
+VERIDIAN_HMAC_REQUIRE_V2=true
 VERIDIAN_IMAP_PORT=1993
 VERIDIAN_IMAP_BEHIND_TLS_PROXY=true
 VERIDIAN_IMAP_PROXY_PROTOCOL=true

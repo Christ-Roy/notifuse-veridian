@@ -240,6 +240,8 @@ SMTP_BRIDGE_DOMAIN=relais-smtp.veridian.site
 VERIDIAN_IMAP_ENABLED=true
 # Même garde qu'en prod (fiche 91) ; date plus tardive, pour éprouver les deux sens sur des comptes de test.
 VERIDIAN_ACCOUNT_GATE_SINCE=2026-11-25T16:15:00Z
+# VER-264 (29/11/2026) : signature Hub v1 refusée, comme en prod (l'E2E le vérifie ici d'abord).
+VERIDIAN_HMAC_REQUIRE_V2=true
 VERIDIAN_IMAP_PORT=1993
 # Récepteur : adresses de profil de ces domaines seulement. Aucun MX ne pointe ici sans l'oui de Robert.
 VERIDIAN_MX_DOMAINS=boites-test.veridian.site

@@ -14,8 +14,8 @@ import crypto from 'node:crypto'
 
 export type HubHeaders = Record<string, string>
 
-/** Tant que VERIDIAN_HMAC_REQUIRE_V2 est absent en prod, la v1 passe encore. Passer à false à la bascule. */
-export const HUB_V1_STILL_ACCEPTED = true
+/** VERIDIAN_HMAC_REQUIRE_V2=true posé le 29/11/2026 (VER-264) : la v1 est refusée (401). */
+export const HUB_V1_STILL_ACCEPTED = false
 
 let lastTimestamp = 0
 /** Horodatage ms STRICTEMENT croissant dans le processus : deux requêtes identiques lancées dans la même milliseconde
