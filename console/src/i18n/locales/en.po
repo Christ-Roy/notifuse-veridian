@@ -60,38 +60,6 @@ msgstr "(original: {0})"
 msgid "(unknown date)"
 msgstr "(unknown date)"
 
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
-msgstr "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "Liquid kept as code blocks"
-msgstr "Liquid kept as code blocks"
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "Switch this model to Text?"
-msgstr "Switch this model to Text?"
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "Switch to Text"
-msgstr "Switch to Text"
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "Switch to Visual"
-msgstr "Switch to Visual"
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "The MJML could not be generated from the visual model"
-msgstr "The MJML could not be generated from the visual model"
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
-msgstr "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
-
-#: src/components/templates/CreateTemplateDrawer.tsx
-msgid "This MJML cannot be opened in the visual editor"
-msgstr "This MJML cannot be opened in the visual editor"
-
 #. placeholder {0}: progress.total
 #: src/components/contacts/BulkActionProgressModal.tsx
 msgid "{0, plural, one {# contact} other {# contacts}}"
@@ -2266,6 +2234,8 @@ msgstr "Campaign performance"
 #: src/components/settings/WebhooksSettings.tsx
 #: src/components/settings/WorkspaceMembers.tsx
 #: src/components/settings/WorkspaceMembers.tsx
+#: src/components/templates/CreateTemplateDrawer.tsx
+#: src/components/templates/CreateTemplateDrawer.tsx
 #: src/components/templates/CreateTemplateDrawer.tsx
 #: src/components/templates/SendTemplateModal.tsx
 #: src/components/templates/TemplateTranslationsTab.tsx
@@ -7289,6 +7259,10 @@ msgstr "Its content is not deleted: it moves up one level."
 msgid "Its key is deleted: emails from this domain will no longer be signed by us."
 msgstr "Its key is deleted: emails from this domain will no longer be signed by us."
 
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
+msgstr "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
+
 #: src/components/sending_profiles/veridian_profile_advanced.tsx
 msgid "Jitter (random spread of the pacing)"
 msgstr "Jitter (random spread of the pacing)"
@@ -7629,6 +7603,10 @@ msgstr "Liquid Block"
 #: src/components/email_builder/blocks/MjLiquidBlock.tsx
 msgid "Liquid block - Click to add MJML + Liquid content"
 msgstr "Liquid block - Click to add MJML + Liquid content"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Liquid kept as code blocks"
+msgstr "Liquid kept as code blocks"
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/automations/config/AddToListConfigForm.tsx
@@ -13036,12 +13014,24 @@ msgid "Supports reply_to, cc, bcc, and attachments"
 msgstr "Supports reply_to, cc, bcc, and attachments"
 
 #: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch this model to Text?"
+msgstr "Switch this model to Text?"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Switch to Preview mode to see how your email will look to recipients. This shows the final rendered version with all styling applied."
 msgstr "Switch to Preview mode to see how your email will look to recipients. This shows the final rendered version with all styling applied."
 
 #: src/components/email_builder/blocks/MjBreakpointBlock.tsx
 msgid "Switch to Preview mode to see the breakpoint effects. The edit mode shows the raw structure, but only preview mode compiles the MJML template and renders the responsive behavior properly."
 msgstr "Switch to Preview mode to see the breakpoint effects. The edit mode shows the raw structure, but only preview mode compiles the MJML template and renders the responsive behavior properly."
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch to Text"
+msgstr "Switch to Text"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch to Visual"
+msgstr "Switch to Visual"
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Switched off. Nothing can connect with it until you re-enable it."
@@ -13515,6 +13505,11 @@ msgstr "The measure could not be made. Nothing is blocked."
 msgid "The message was not sent"
 msgstr "The message was not sent"
 
+#: src/components/templates/CreateTemplateDrawer.tsx
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "The MJML could not be generated from the visual model"
+msgstr "The MJML could not be generated from the visual model"
+
 #: src/components/veridian_organisation.tsx
 msgid "The name and logo come from your Veridian organization and are changed there."
 msgstr "The name and logo come from your Veridian organization and are changed there."
@@ -13749,6 +13744,10 @@ msgstr "These emails are subject to no cap: a transactional email always goes ou
 msgid "These parameters are automatically added to the URL of the broadcast. They are used by web analytics tools to analyze the performance of your campaign."
 msgstr "These parameters are automatically added to the URL of the broadcast. They are used by web analytics tools to analyze the performance of your campaign."
 
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
+msgstr "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
+
 #: src/components/mail/veridian_mail_message_view.tsx
 msgid "This .eml was reconstructed from the stored rendering: it is not the message byte for byte."
 msgstr "This .eml was reconstructed from the stored rendering: it is not the message byte for byte."
@@ -13918,6 +13917,10 @@ msgstr "This message has no content."
 
 #~ msgid "This method does not use Google Cloud OAuth, so no test-user configuration is required."
 #~ msgstr "This method does not use Google Cloud OAuth, so no test-user configuration is required."
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "This MJML cannot be opened in the visual editor"
+msgstr "This MJML cannot be opened in the visual editor"
 
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx
 msgid "This notification is managed by an integration and cannot be renamed"
@@ -15671,4 +15674,3 @@ msgstr "Zip"
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Zoho Mail"
 msgstr "Zoho Mail"
-
