@@ -12410,6 +12410,10 @@ msgstr "Iniciar sessió"
 msgid "Sign in again to read your mail."
 msgstr ""
 
+#: src/pages/SignInPage.tsx
+msgid "Sign in with a code sent by email (account without Veridian)"
+msgstr ""
+
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Sign in with Google, without any password. Not available yet."
 msgstr ""
@@ -13744,6 +13748,10 @@ msgstr "Aquest accés ja no existeix. Actualitzeu la pàgina."
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "This access works: apps can connect with it."
 msgstr "Aquest accés funciona: les aplicacions s'hi poden connectar."
+
+#: src/pages/SignInPage.tsx
+msgid "This account signs in with Veridian: use « Continue with my Veridian account »."
+msgstr ""
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/contacts/DeleteContactModal.tsx

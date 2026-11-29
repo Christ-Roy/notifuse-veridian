@@ -8,6 +8,7 @@ import { MainLayout } from '../layouts/MainLayout'
 import { useLingui } from '@lingui/react/macro'
 import { VeridianLogo } from '../components/veridian_logo'
 import { VeridianOAuthButtons } from '../components/veridian_oauth_buttons'
+import { HUB_SIGNIN_ERROR, useVeridianSignin } from '../components/veridian_signin_gate'
 import { clearBounceMarks } from '../lib/veridian_auto_bounce'
 
 export function SignInPage() {
@@ -22,6 +23,8 @@ export function SignInPage() {
   const { message } = App.useApp()
   const [form] = Form.useForm()
   const hasAutoSubmitted = useRef(false)
+  // Connexion par le Hub seul (§6bis.8.0.1) : rebond depuis cette page, code par mail derrière un lien en mode géré.
+  const veridianSignin = useVeridianSignin(search.email)
 
   const handleCodeSubmit = useCallback(
     async (values: { code: string }, emailToUse?: string) => {
@@ -75,6 +78,10 @@ export function SignInPage() {
         message.success(t`Magic code sent to your email`)
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : t`Failed to send magic code`
+        if (errorMessage === HUB_SIGNIN_ERROR) {
+          message.info(t`This account signs in with Veridian: use « Continue with my Veridian account ».`)
+          return
+        }
         message.error(errorMessage)
       } finally {
         setLoading(false)
@@ -142,6 +149,11 @@ export function SignInPage() {
             <>
               {/* === Veridian patch — boutons OAuth Hub (CONTRAT-HUB §6bis.8.1) */}
               <VeridianOAuthButtons />
+              {!veridianSignin.localOpen ? (
+                <Button type="link" block onClick={veridianSignin.openLocal} data-testid="signin-local-toggle">
+                  {t`Sign in with a code sent by email (account without Veridian)`}
+                </Button>
+              ) : (
               <Form
                 form={form}
                 name="email"
@@ -166,6 +178,7 @@ export function SignInPage() {
                   </Button>
                 </Form.Item>
               </Form>
+              )}
             </>
           ) : (
             <>

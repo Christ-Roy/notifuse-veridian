@@ -21,6 +21,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
+	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
 	"github.com/Notifuse/notifuse/internal/veridian/activite"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
@@ -1139,6 +1140,13 @@ func (a *App) veridianWrapHandler(handler http.Handler) http.Handler {
 		return a.config.Security.JWTSecret, nil
 	}
 	handler = httpHandler.VeridianWorkspaceAuthzMiddleware(a.authService, authzJWTSecret)(handler)
+	// Connexion par le Hub seul (CONTRAT-HUB §6bis.8.0.1, 29/11/2026) : le code par mail est refusé (403 connexion_par_le_hub)
+	// à un compte relié au Hub, avant le handler d'origine. Comptes non reliés : inchangés. Fiche 80.
+	if a.db != nil && !strings.EqualFold(strings.TrimSpace(os.Getenv(hubsignin.OffVar)), "off") {
+		handler = hubsignin.Middleware(hubsignin.SQLLookup{DB: a.db}, func(msg string, err error) {
+			a.logger.WithField("error", err.Error()).Warn(msg)
+		})(handler)
+	}
 	// Journal d'acces API (une ligne JSON par requete /api/*, stdout -> Loki).
 	handler = httpHandler.VeridianAccessLogMiddleware(a.logger, func(ctx context.Context, userID string) ([]string, error) {
 		uws, err := a.workspaceRepo.GetUserWorkspaces(ctx, userID)

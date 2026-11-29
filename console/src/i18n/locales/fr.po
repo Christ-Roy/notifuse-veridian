@@ -12410,6 +12410,10 @@ msgstr "Connexion"
 msgid "Sign in again to read your mail."
 msgstr "Reconnectez-vous pour lire vos mails."
 
+#: src/pages/SignInPage.tsx
+msgid "Sign in with a code sent by email (account without Veridian)"
+msgstr "Se connecter avec un code reçu par mail (compte sans Veridian)"
+
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Sign in with Google, without any password. Not available yet."
 msgstr "Connexion avec Google, sans mot de passe. Pas encore disponible."
@@ -13744,6 +13748,10 @@ msgstr "Cet accès n'existe plus. Actualisez la page."
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "This access works: apps can connect with it."
 msgstr "Cet accès fonctionne : des applications peuvent s'y connecter."
+
+#: src/pages/SignInPage.tsx
+msgid "This account signs in with Veridian: use « Continue with my Veridian account »."
+msgstr "Ce compte se connecte par Veridian : utilisez « Continuer avec mon compte Veridian »."
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/contacts/DeleteContactModal.tsx
