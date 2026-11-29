@@ -44,8 +44,17 @@ export function urlCadreMonIA(hub: string, tenantId: string): string | null {
   return `${origin}/ia/chat?app=notifuse&tenant=${encodeURIComponent(tenantId)}`
 }
 
-/** Le renvoi de la carte : {HUB}/dashboard/ia. */
-export function urlRelierMonIA(hub: string): string | null {
+/**
+ * « Connecter Claude » (CONTRAT-HUB §5.24.2, Robert 29/11, VER-278) : le parcours du Hub, jamais un parcours local.
+ * {HUB}/dashboard/ia?connecter=claude&app=notifuse&retour=<url encodée>. Le Hub ne suit `retour` que vers une app déclarée.
+ */
+export function urlConnecterClaude(hub: string, retour: string): string | null {
   const origin = hubOrigin(hub)
-  return origin ? `${origin}/dashboard/ia` : null
+  return origin ? `${origin}/dashboard/ia?connecter=claude&app=notifuse&retour=${encodeURIComponent(retour)}` : null
+}
+
+/** L'option repliée : {HUB}/dashboard/ia?cle=1&app=notifuse&retour=<url encodée>. Aucun champ de clé dans l'app. */
+export function urlCleApiMonIA(hub: string, retour: string): string | null {
+  const origin = hubOrigin(hub)
+  return origin ? `${origin}/dashboard/ia?cle=1&app=notifuse&retour=${encodeURIComponent(retour)}` : null
 }

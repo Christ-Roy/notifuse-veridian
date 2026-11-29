@@ -4,22 +4,23 @@
  * L'état vient du Hub par le serveur (jamais d'une clé ni d'un réglage saisi ici). Règle d'affichage : lib/veridian_mon_ia.
  * Marques communes à toutes les apps Veridian (la batterie système du Hub les lit) :
  *   - `[data-mon-ia="prete"]` : bouton « Mon IA » ; son clic ouvre un dialogue « Mon IA » ; le cadre n'est inséré qu'à ce moment ;
- *   - `[data-mon-ia="sans_moteur"]` : bouton « Relier mon IA » ; son clic ouvre `[data-carte="relier-mon-ia"]` avec le lien « Relier mon IA »
- *     (nouvel onglet) ; aucun cadre nulle part ; la carte porte aussi l'installation du connecteur MCP (veridian_connect_ai, fiche 83) ;
+ *   - `[data-mon-ia="sans_moteur"]` : bouton « Connecter Claude » (`data-veridian-ia="connecter-claude"`, CONTRAT-HUB §5.24.2,
+ *     Robert 29/11) : lien direct vers le parcours du Hub, retour sur la page ; la clé d'API seulement dans un `<details>` replié ;
+ *     aucun parcours local, aucun cadre, aucune action IA sans le clic de l'utilisateur ;
  *   - éteinte, 404, Hub injoignable : aucune marque.
  */
 
 import { useState } from 'react'
-import { Button, Divider, Modal, Typography } from 'antd'
+import { Button, Modal } from 'antd'
 import { RobotOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../services/api/client'
-import { VeridianInstallLinks } from './veridian_connect_ai'
 import {
   affichageMonIA,
   urlCadreMonIA,
-  urlRelierMonIA,
+  urlCleApiMonIA,
+  urlConnecterClaude,
   type ReponseEtatMonIA
 } from '../lib/veridian_mon_ia'
 
@@ -88,25 +89,23 @@ export function VeridianMonIA({ workspaceId }: { workspaceId: string | undefined
     )
   }
 
-  const relier = urlRelierMonIA(hub)
-  if (!relier) return null
+  const retour = window.location.href
+  const connecter = urlConnecterClaude(hub, retour)
+  const cle = urlCleApiMonIA(hub, retour)
+  if (!connecter) return null
   return (
-    <span data-mon-ia="sans_moteur">
-      <Button icon={<RobotOutlined aria-hidden />} onClick={() => setOpen(true)}>
-        {t`Relier mon IA`}
+    <span data-mon-ia="sans_moteur" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <Button icon={<RobotOutlined aria-hidden />} href={connecter} data-veridian-ia="connecter-claude">
+        {t`Connect Claude`}
       </Button>
-      <Modal open={open} onCancel={() => setOpen(false)} footer={null} title={t`Relier mon IA`} destroyOnHidden>
-        <div data-carte="relier-mon-ia">
-          <Typography.Paragraph>
-            {t`Votre IA travaille dans vos apps Veridian depuis son propre écran (Claude, ChatGPT, Mistral…) : reliez-la une fois, sans clé.`}
-          </Typography.Paragraph>
-          <VeridianInstallLinks />
-          <Divider />
-          <Button type="primary" href={relier} target="_blank" rel="noopener noreferrer">
-            {t`Relier mon IA`}
-          </Button>
-        </div>
-      </Modal>
+      {cle && (
+        <details data-testid="veridian-ia-cle">
+          <summary style={{ cursor: 'pointer', fontSize: 12, color: '#6b7280' }}>{t`Other options`}</summary>
+          <a href={cle} style={{ fontSize: 12 }}>
+            {t`Use an API key instead`}
+          </a>
+        </details>
+      )}
     </span>
   )
 }

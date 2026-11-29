@@ -1096,8 +1096,8 @@ msgid "Address"
 msgstr "Adresse"
 
 #: src/components/veridian_connect_ai.tsx
-msgid "Address copied"
-msgstr "Adresse copiée"
+#~ msgid "Address copied"
+#~ msgstr "Adresse copiée"
 
 #: src/components/automations/config/TriggerConfigForm.tsx
 #: src/components/contacts/ContactDetailsDrawer.tsx
@@ -2475,8 +2475,8 @@ msgid "Classes to never contact"
 msgstr "Classes à ne jamais contacter"
 
 #: src/components/veridian_connect_ai.tsx
-msgid "Claude Code"
-msgstr "Claude Code"
+#~ msgid "Claude Code"
+#~ msgstr "Claude Code"
 
 #: src/components/contacts/BulkActionsBar.tsx
 #: src/components/contacts/InlineEditableField.tsx
@@ -2684,8 +2684,8 @@ msgstr "Colonnes"
 #~ msgstr "Bientôt disponible"
 
 #: src/components/veridian_connect_ai.tsx
-msgid "Command copied"
-msgstr "Commande copiée"
+#~ msgid "Command copied"
+#~ msgstr "Commande copiée"
 
 #: src/components/settings/ApiAgentsSettings.tsx
 msgid "Command copied to clipboard"
@@ -2890,6 +2890,10 @@ msgstr "Confirmer"
 msgid "Confirmed"
 msgstr "Confirmé"
 
+#: src/components/veridian_mon_ia.tsx
+msgid "Connect Claude"
+msgstr "Connecter Claude"
+
 #: src/components/automations/config/ReplyBranchConfigForm.tsx
 msgid "Connect each output to the next node using the handles on the block."
 msgstr "Reliez chaque sortie au nœud suivant avec les poignées du bloc."
@@ -2899,8 +2903,8 @@ msgid "Connect IMAP inbox"
 msgstr "Connecter une boîte IMAP"
 
 #: src/components/veridian_connect_ai.tsx
-msgid "Connect it to your assistant"
-msgstr "Connectez-la à votre assistant"
+#~ msgid "Connect it to your assistant"
+#~ msgstr "Connectez-la à votre assistant"
 
 #: src/components/settings/ApiAgentsSettings.tsx
 #: src/components/settings/ApiAgentsSettings.tsx
@@ -8024,8 +8028,8 @@ msgid "Maximum emails per MINUTE toward this provider (SPEED). Fractions allowed
 msgstr "Nombre maximal d'emails par MINUTE vers ce fournisseur (VITESSE). Les fractions sont permises (0,5 = un email toutes les 2 minutes). Laissez vide pour aucun débit par classe."
 
 #: src/components/veridian_connect_ai.tsx
-msgid "MCP address"
-msgstr "Adresse MCP"
+#~ msgid "MCP address"
+#~ msgstr "Adresse MCP"
 
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "Me (closes when I leave the workspace)"
@@ -9366,6 +9370,10 @@ msgstr "Autres hébergeurs (Infomaniak, Gandi, Zoho…)"
 msgid "Other message"
 msgstr "Autre message"
 
+#: src/components/veridian_mon_ia.tsx
+msgid "Other options"
+msgstr "Autres options"
+
 #: src/components/mail/veridian_mail_labels.ts
 msgid "Others"
 msgstr "Autres"
@@ -10705,8 +10713,8 @@ msgstr "Liste noire du relais"
 #: src/components/veridian_mon_ia.tsx
 #: src/components/veridian_mon_ia.tsx
 #: src/components/veridian_mon_ia.tsx
-msgid "Relier mon IA"
-msgstr "Relier mon IA"
+#~ msgid "Relier mon IA"
+#~ msgstr "Relier mon IA"
 
 #: src/components/prospection/veridian_prospection_dashboard.tsx
 #: src/components/prospection/veridian_prospection_replies.tsx
@@ -14807,6 +14815,10 @@ msgstr "Utiliser un autre email"
 msgid "Use a light background"
 msgstr "Utiliser un fond clair"
 
+#: src/components/veridian_mon_ia.tsx
+msgid "Use an API key instead"
+msgstr "Utiliser une clé d'API à la place"
+
 #: src/components/file_manager/context.tsx
 msgid "Use Anyway"
 msgstr "Utiliser quand même"
@@ -15075,8 +15087,8 @@ msgid "Volume limit: how many emails total toward this provider in a single day.
 msgstr "Limite de volume : combien d'emails au total vers ce fournisseur en une journée."
 
 #: src/components/veridian_mon_ia.tsx
-msgid "Votre IA travaille dans vos apps Veridian depuis son propre écran (Claude, ChatGPT, Mistral…) : reliez-la une fois, sans clé."
-msgstr "Votre IA travaille dans vos apps Veridian depuis son propre écran (Claude, ChatGPT, Mistral…) : reliez-la une fois, sans clé."
+#~ msgid "Votre IA travaille dans vos apps Veridian depuis son propre écran (Claude, ChatGPT, Mistral…) : reliez-la une fois, sans clé."
+#~ msgstr "Votre IA travaille dans vos apps Veridian depuis son propre écran (Claude, ChatGPT, Mistral…) : reliez-la une fois, sans clé."
 
 #: src/components/automations/veridian_flow_node_drawer.tsx
 msgid "Wait"

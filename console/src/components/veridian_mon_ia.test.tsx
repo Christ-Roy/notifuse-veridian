@@ -3,15 +3,34 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { compileMessageOrThrow } from '@lingui/message-utils/compileMessage'
+import { generateMessageId } from '@lingui/message-utils/generateMessageId'
 import { VeridianMonIA } from './veridian_mon_ia'
-import { affichageMonIA, urlCadreMonIA, urlRelierMonIA } from '../lib/veridian_mon_ia'
+import { affichageMonIA, urlCadreMonIA, urlCleApiMonIA, urlConnecterClaude } from '../lib/veridian_mon_ia'
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
+/** Le catalogue français réel (fr.po), pour les libellés exacts du contrat : msgid anglais, msgstr français. */
+function catalogueFr(ids: string[]): Record<string, ReturnType<typeof compileMessageOrThrow>> {
+  const po = readFileSync(resolve(__dirname, '../i18n/locales/fr.po'), 'utf8')
+  const out: Record<string, ReturnType<typeof compileMessageOrThrow>> = {}
+  for (const id of ids) {
+    const tete = `msgid ${JSON.stringify(id)}\nmsgstr `
+    const i = po.indexOf(tete)
+    if (i < 0) throw new Error(`absent de fr.po : ${id}`)
+    const ligne = po.slice(i + tete.length, po.indexOf('\n', i + tete.length))
+    const message = compileMessageOrThrow(JSON.parse(ligne) as string)
+    // Les deux clés : l'identifiant haché (macro réelle) et le texte brut (mock de src/__tests__/setup.tsx).
+    out[generateMessageId(id)] = message
+    out[id] = message
+  }
+  return out
+}
+
 vi.mock('../services/api/client', () => ({ api: { get: vi.fn() } }))
 import { api } from '../services/api/client'
-vi.mock('../services/api/veridian', () => ({ veridianApi: { getMode: vi.fn() } }))
-import { veridianApi } from '../services/api/veridian'
 
 const HUB = 'https://app.veridian.site'
 const TENANT = '80945a9e-a5c7-499f-bd9c-87920ad19c8d'
@@ -39,9 +58,13 @@ describe('règle d’affichage (lib)', () => {
     }
   })
 
-  it('le cadre pointe {HUB}/ia/chat avec l’organisation du Hub ; le renvoi {HUB}/dashboard/ia', () => {
+  it('le cadre pointe {HUB}/ia/chat avec l’organisation du Hub ; « Connecter Claude » le parcours du Hub (§5.24.2)', () => {
     expect(urlCadreMonIA(HUB, TENANT)).toBe(`${HUB}/ia/chat?app=notifuse&tenant=${TENANT}`)
-    expect(urlRelierMonIA(HUB)).toBe(`${HUB}/dashboard/ia`)
+    const retour = 'https://notifuse.app.veridian.site/console/workspace/x/contacts?a=1&b=2'
+    expect(urlConnecterClaude(HUB, retour)).toBe(
+      `${HUB}/dashboard/ia?connecter=claude&app=notifuse&retour=${encodeURIComponent(retour)}`
+    )
+    expect(urlCleApiMonIA(HUB, retour)).toBe(`${HUB}/dashboard/ia?cle=1&app=notifuse&retour=${encodeURIComponent(retour)}`)
   })
 
   it('refuse une adresse de Hub douteuse et un tenant qui n’est pas un UUID (identifiant d’espace)', () => {
@@ -49,7 +72,9 @@ describe('règle d’affichage (lib)', () => {
     expect(urlCadreMonIA('http://app.veridian.site', TENANT)).toBeNull()
     expect(urlCadreMonIA('https://u:p@app.veridian.site', TENANT)).toBeNull()
     expect(urlCadreMonIA('javascript:alert(1)', TENANT)).toBeNull()
-    expect(urlRelierMonIA('')).toBeNull()
+    expect(urlConnecterClaude('', 'https://x')).toBeNull()
+    expect(urlConnecterClaude('javascript:alert(1)', 'https://x')).toBeNull()
+    expect(urlCleApiMonIA('http://app.veridian.site', 'https://x')).toBeNull()
   })
 })
 
@@ -71,30 +96,39 @@ describe('VeridianMonIA, marques communes (CONTRAT-HUB §5.24.1)', () => {
     expect(cadre.getAttribute('src')).not.toContain(ESPACE)
   })
 
-  it('sans_moteur : bouton « Relier mon IA », carte au clic avec le lien en nouvel onglet, AUCUN cadre ni avant ni après', async () => {
-    hubDit({ etat: 'sans_moteur', hub_url: HUB, tenant_id: TENANT })
-    const { container } = monter()
-    await waitFor(() => expect(container.querySelector('[data-mon-ia="sans_moteur"]')).not.toBeNull())
-    expect(container.querySelector('[data-mon-ia="prete"]')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Mon IA' })).toBeNull()
-    expect(document.querySelector('iframe')).toBeNull()
-    expect(document.querySelector('[data-carte="relier-mon-ia"]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Relier mon IA' }))
-    const carte = await waitFor(() => {
-      const c = document.querySelector('[data-carte="relier-mon-ia"]')
-      expect(c).not.toBeNull()
-      return c as HTMLElement
+  it('sans_moteur, en français : un seul bouton « Connecter Claude » vers le parcours du Hub, la clé repliée, AUCUN cadre ni champ', async () => {
+    i18n.loadAndActivate({
+      locale: 'fr',
+      messages: catalogueFr(['Connect Claude', 'Other options', 'Use an API key instead'])
     })
-    const lien = within(carte).getByRole('link', { name: 'Relier mon IA' })
-    expect(lien.getAttribute('href')).toBe(`${HUB}/dashboard/ia`)
-    expect(lien.getAttribute('target')).toBe('_blank')
-    expect(lien.getAttribute('rel')).toContain('noopener')
-    expect(carte.textContent).toContain(
-      'Votre IA travaille dans vos apps Veridian depuis son propre écran (Claude, ChatGPT, Mistral…) : reliez-la une fois, sans clé.'
-    )
-    // Jamais un champ à remplir.
-    expect(carte.querySelector('input, textarea, select')).toBeNull()
-    expect(document.querySelector('iframe')).toBeNull()
+    try {
+      hubDit({ etat: 'sans_moteur', hub_url: HUB, tenant_id: TENANT })
+      const { container } = monter()
+      await waitFor(() => expect(container.querySelector('[data-mon-ia="sans_moteur"]')).not.toBeNull())
+      expect(container.querySelector('[data-mon-ia="prete"]')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Mon IA' })).toBeNull()
+      const boutons = container.querySelectorAll('[data-veridian-ia="connecter-claude"]')
+      expect(boutons).toHaveLength(1)
+      const bouton = boutons[0] as HTMLElement
+      expect(bouton.textContent).toBe('Connecter Claude')
+      const retour = encodeURIComponent(window.location.href)
+      expect(bouton.getAttribute('href')).toBe(`${HUB}/dashboard/ia?connecter=claude&app=notifuse&retour=${retour}`)
+      // La clé d'API : seulement un lien dans un <details> replié, jamais un champ.
+      const details = container.querySelector('details') as HTMLDetailsElement
+      expect(details).not.toBeNull()
+      expect(details.open).toBe(false)
+      const lienCle = "Utiliser une clé d'API à la place"
+      const cle = within(details).getByRole('link', { name: lienCle })
+      expect(cle.getAttribute('href')).toBe(`${HUB}/dashboard/ia?cle=1&app=notifuse&retour=${retour}`)
+      // Le mot « clé » n'apparaît nulle part hors de ce lien (règle de Robert du 25/11).
+      expect((container.textContent ?? '').replace(lienCle, '')).not.toMatch(/clé/i)
+      expect(container.querySelector('input, textarea, select')).toBeNull()
+      expect(document.querySelector('iframe')).toBeNull()
+      // Rien n'est appelé d'autre que l'état : l'app ne crée jamais d'atelier.
+      expect(api.get).toHaveBeenCalledTimes(1)
+    } finally {
+      i18n.loadAndActivate({ locale: 'en', messages: {} })
+    }
   })
 
   it.each([
@@ -134,34 +168,5 @@ describe('VeridianMonIA, marques communes (CONTRAT-HUB §5.24.1)', () => {
     } finally {
       if (top) Object.defineProperty(window, 'top', top)
     }
-  })
-
-  it('sans_moteur : la carte porte aussi l’installation du connecteur (liens du Hub, adresse MCP), sans cadre', async () => {
-    hubDit({ etat: 'sans_moteur', hub_url: HUB, tenant_id: TENANT })
-    vi.mocked(veridianApi.getMode).mockResolvedValue({ mode: 'veridian-managed', signin_url: '/x', hub_url: HUB })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          url: `${HUB}/api/mcp`,
-          assistants: [{ cle: 'claude', libelle: 'Ajouter à Claude', installation: 'https://claude.ai/customize/connectors', etape: null }],
-          claudeCode: `claude mcp add --transport http veridian ${HUB}/api/mcp`
-        })
-      })
-    )
-    monter()
-    fireEvent.click(await screen.findByRole('button', { name: 'Relier mon IA' }))
-    const carte = await waitFor(() => {
-      const c = document.querySelector('[data-carte="relier-mon-ia"]')
-      expect(c).not.toBeNull()
-      return c as HTMLElement
-    })
-    const install = await within(carte).findByText('Ajouter à Claude')
-    expect(install.closest('a')?.getAttribute('href')).toBe('https://claude.ai/customize/connectors')
-    expect(within(carte).getByText(`${HUB}/api/mcp`)).toBeTruthy()
-    expect(within(carte).getByText(/claude mcp add/)).toBeTruthy()
-    expect(document.querySelector('iframe')).toBeNull()
-    vi.unstubAllGlobals()
   })
 })

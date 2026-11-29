@@ -39,16 +39,10 @@ Contrat : `veridian-hub/docs/CONTRAT-MCP.md` (09/11/2026). Code : `internal/veri
 - **Jamais un modèle transactionnel** (il partirait sans plafond) ; `contact_unsubscribe` ne sait que désinscrire ; `list_remove_contact` refuse un désinscrit.
 - **Supprimer** modèle, segment ou liste : refusé tant qu'une séquence active le cite ; une liste, aussi si elle porte désinscrits, rebonds ou plaintes. `templates_update` et `segments_update` sont destructifs (effet sur l'envoi en cours).
 
-## Installer le connecteur : dans la carte « Relier mon IA » (VER-203, 27/11/2026)
+## Installer le connecteur : au Hub, derrière « Connecter Claude » (VER-278, 29/11/2026)
 
-Le bouton « Brancher mon IA » de l'en-tête n'existe plus : l'en-tête n'a qu'un point d'entrée IA, la marque `data-mon-ia` (fiche `99`). Son contenu
-(`VeridianInstallLinks`, `components/veridian_connect_ai.tsx`) est dans la carte `[data-carte="relier-mon-ia"]`, sous le lien « Relier mon IA », donc
-seulement quand le Hub dit `sans_moteur`, dans l'ordre du CONTRAT-HUB §5.24.1 : un bouton par assistant (Claude, ChatGPT, Cursor, VS Code ; `etape`
-affichée quand elle n'est pas nulle), l'adresse MCP à copier (`url`), la commande Claude Code (`claudeCode`), puis le lien « Relier mon IA » vers
-`{HUB}/dashboard/ia` (révocation et liste des IA reliées restent au Hub, jamais ici). Mode `veridian-managed` seulement. Les liens sont lus au Hub
-(`GET https://app.veridian.site/api/mcp/liens-installation?app=notifuse`, publique, CORS ouvert, cache 5 min) par `lib/veridian_connect_ai.ts` : rien
-n'est recopié, aucune adresse en dur affichée. Réponse validée (schémas https:, cursor:, vscode: seulement, entrées incomplètes écartées). Lecture
-impossible (Hub muet 4 s, réponse illisible) : la carte garde son texte et son lien, sans boutons ni adresse.
+La carte « Relier mon IA » et `VeridianInstallLinks` sont supprimées : un seul bouton « Connecter Claude » mène au parcours du Hub (fiche `99`,
+CONTRAT-HUB §5.24.2), qui porte l'installation par assistant, l'adresse MCP et la révocation. Mail ne recopie aucun lien d'installation.
 Libellés : msgid en anglais (la langue source du catalogue est `en`), traduits dans `fr.po` ; un msgid français restait français dans la console anglaise
 (constaté en prod le 27/11). Tests : `veridian_connect_ai.test.tsx`, `veridian_mon_ia.test.tsx` (la carte porte l'installation), `veridian_layout_memo.test.tsx`
 (l'en-tête ne rend plus le bouton ; vu échouer par sabotage).

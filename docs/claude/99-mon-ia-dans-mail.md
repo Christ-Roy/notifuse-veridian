@@ -28,17 +28,19 @@ migration V87 (`veridian_ia_fils`), console `components/veridian_mon_ia.tsx` + `
 - Console : `GET /api/veridian/ia/etat?workspace_id=` (session, membre de l'espace) rend `{etat, hub_url, tenant_id}` ; `hub_url` et `tenant_id` seulement pour
   `prete` et `sans_moteur`. Hub : `HUB_BASE_URL`, défaut `https://app.veridian.site` ; la CSP (`frame-src https://app.veridian.site`, fiche 96) l'autorise.
 - Marques communes (le cas 56 de la batterie du Hub les lit) : `[data-mon-ia="prete"|"sans_moteur"]` ; `prete` : bouton `Mon IA`, dialogue « Mon IA », cadre
-  `{HUB}/ia/chat?app=notifuse&tenant=<tenant_id>` inséré seulement à l'ouverture ; `sans_moteur` : bouton `Relier mon IA`, `[data-carte="relier-mon-ia"]`
-  avec le lien `Relier mon IA` (`{HUB}/dashboard/ia`, `target=_blank`), jamais un cadre ; `eteinte`, 404, Hub muet : aucune marque. Console ouverte dans un cadre : rien.
-- Le texte de la carte est celui du contrat, tel quel (il dit « sans clé » : on ne propose jamais de champ ni de saisie de clé).
+  `{HUB}/ia/chat?app=notifuse&tenant=<tenant_id>` inséré seulement à l'ouverture ; `sans_moteur` : un seul bouton « Connecter Claude »
+  (`data-veridian-ia="connecter-claude"`, CONTRAT-HUB §5.24.2, VER-278), lien vers `{HUB}/dashboard/ia?connecter=claude&app=notifuse&retour=<page>`,
+  jamais un cadre ; `eteinte`, 404, Hub muet : aucune marque. Console ouverte dans un cadre : rien.
+- La clé d'API n'existe que dans un `<details>` replié (« Utiliser une clé d'API à la place », `{HUB}/dashboard/ia?cle=1&app=notifuse&retour=…`) :
+  aucun champ, aucun autre mot « clé ». Le Hub crée l'atelier au clic sur SA page ; Mail n'appelle rien d'autre que l'état.
 - Épreuves : `veridian_mon_ia.test.tsx` (sélecteurs exacts ; vu échouer : cadre forcé en `sans_moteur`, cadre inséré avant le clic).
 - Staging : le cadre vers le Hub de prod serait bloqué par la CSP si `HUB_BASE_URL` pointe ailleurs ; la fenêtre n'est éprouvée qu'en prod.
 
-## Un seul point d'entrée, l'installation du connecteur dans la carte (27/11)
+## Un seul point d'entrée IA (27/11, puis VER-278 le 29/11)
 
-Un seul point d'entrée IA dans l'en-tête : la marque `[data-mon-ia]`. L'ancien bouton « Brancher mon IA » (`VeridianConnectAI`) est supprimé de
-`WorkspaceLayout.tsx` ; son contenu (installation par assistant, adresse MCP, commande Claude Code, révocation) est dans la carte `sans_moteur`, sous le
-lien « Relier mon IA » (fiche `83`). Garde : `veridian_layout_memo.test.tsx` échoue si l'en-tête le rend de nouveau.
+L'en-tête n'a qu'un point d'entrée IA : la marque `[data-mon-ia]`. L'ancien « Brancher mon IA » et la carte « Relier mon IA » (installation par assistant,
+adresse MCP) sont supprimés : l'installation et la révocation vivent au Hub, derrière « Connecter Claude ». Garde : `veridian_layout_memo.test.tsx`.
+Épreuves vues échouer (mutants) : libellé, `<details>` déplié, `app=` faux, champ ajouté.
 
 
 **Origine navigateur (27/11)** : les fils refusent `Origin`, `Sec-Fetch-Site` et `Sec-Fetch-Dest`, jamais `Sec-Fetch-Mode` seul. Le fetch de
