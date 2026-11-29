@@ -56,13 +56,6 @@ job "notifuse" {
 # veridian-contract:end
 
   group "stack" {
-    # Marqueur d'annonce périmé depuis la garde du 27/11 20:04 (count >= 2 : jamais modifier une définition Traefik
-    # existante, on ajoute sous un nouveau nom puis on retire l'ancien). Laissé tel quel pour ne pas rendre ce
-    # déploiement destructif ; il part avec l'ancien bloc `notifuse`, au second temps.
-    meta {
-      veridian_tags_canari_annonce = "684fd0447f527a90"
-    }
-
     count = 2
 
     # Placement par étiquette, jamais par machine (cible d'infra du 27/11) : les nœuds `app` (ovh-prod zone ovh,
@@ -167,40 +160,9 @@ job "notifuse" {
       tags     = ["traefik.enable=false"]
     }
 
-    service {
-      name     = "notifuse"
-      provider = "nomad"
-      port     = "http"
-      tags = [
-        "traefik.enable=true",
-        "traefik.http.routers.notifuse.rule=Host(`notifuse-lab.veridian.site`)",
-        "traefik.http.routers.notifuse.entrypoints=web",
-        "traefik.http.routers.notifuse.middlewares=internal-only@nomad",
-        "traefik.http.routers.notifusesec.rule=Host(`notifuse-lab.veridian.site`)",
-        "traefik.http.routers.notifusesec.entrypoints=websecure",
-        "traefik.http.routers.notifusesec.middlewares=internal-only@nomad",
-        "traefik.http.routers.notifusesec.tls=true",
-        "traefik.http.routers.notifuseprod.rule=Host(`notifuse.app.veridian.site`)",
-        "traefik.http.routers.notifuseprod.entrypoints=websecure",
-        "traefik.http.routers.notifuseprod.tls=true",
-        "traefik.http.routers.notifuseprod.tls.certresolver=letsencrypt",
-        "traefik.http.services.notifuse.loadbalancer.healthcheck.path=/healthz",
-        "traefik.http.services.notifuse.loadbalancer.healthcheck.interval=2s",
-        "traefik.http.services.notifuse.loadbalancer.healthcheck.timeout=1s",
-      ]
-      check {
-        type     = "http"
-        path     = "/healthz"
-        interval = "15s"
-        timeout  = "5s"
-      }
-    }
-
-    # VER-270, premier temps : les mêmes routes sous des noms NEUFS (garde-tags-canari, count >= 2), avec le rejeu
-    # retry-idempotent@file EN DERNIER de la chaîne et le contrôle actif de Traefik à 2 s. Priorité 1000 : dès qu'un
-    # exemplaire les porte, elles gagnent sur les anciennes (même règle, mêmes protections). Le service Traefik
-    # s'appelle `notifuseweb`, pas comme le bloc Nomad, pour ne pas toucher au service implicite de ce nom.
-    # Second temps : retirer le bloc `notifuse` ci-dessus.
+    # Routes HTTP de Mail (VER-270) : rejeu retry-idempotent@file EN DERNIER de la chaîne, contrôle actif de Traefik
+    # à 2 s. Noms neufs (notifuseweb*) : à count >= 2, une définition Traefik existante ne se modifie jamais
+    # (garde-tags-canari) ; on ajoute sous un nom neuf, puis on retire l'ancien. Fiche docs/claude/101.
     service {
       name     = "notifuse-web"
       provider = "nomad"
