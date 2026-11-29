@@ -386,8 +386,9 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 	}
 
 	// 13. Add List-Unsubscribe header for RFC-8058 compliance
+	// Veridian : pas d'en-tête en contexte cold (même règle que les broadcasts).
 	if url, ok := templateData["oneclick_unsubscribe_url"].(string); ok && url != "" {
-		entry.Payload.EmailOptions.ListUnsubscribeURL = url
+		entry.Payload.EmailOptions.ListUnsubscribeURL = domain.VeridianAutomationListUnsubscribeURL(url, veridianTransactional, params.ContactData, workspace)
 	}
 
 	// 14. Enqueue the email

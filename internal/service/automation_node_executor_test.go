@@ -1255,6 +1255,78 @@ func TestEmailNodeExecutor_Execute_GeneratesTemplateURLs(t *testing.T) {
 	require.NotNil(t, result)
 }
 
+func TestEmailNodeExecutor_Execute_ColdWorkspace_NoListUnsubscribe(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockEmailQueueRepo := mocks.NewMockEmailQueueRepository(ctrl)
+	mockTemplateRepo := mocks.NewMockTemplateRepository(ctrl)
+	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockListRepo := mocks.NewMockListRepository(ctrl)
+	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
+	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
+
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+
+	workspace := createTestWorkspaceWithEmailProvider()
+	// Espace réglé pour la prospection : le mail doit partir sans en-tête de liste (Gmail Promotions, 29/11/2026).
+	workspace.Settings.VeridianPerRecipientDailyCap = 1
+	template := createTestTemplate()
+
+	mockWorkspaceRepo.EXPECT().
+		GetByID(gomock.Any(), "ws1").
+		Return(workspace, nil)
+
+	mockTemplateRepo.EXPECT().
+		GetTemplateByID(gomock.Any(), "ws1", "tpl123", int64(0)).
+		Return(template, nil)
+
+	mockListRepo.EXPECT().
+		GetListByID(gomock.Any(), "ws1", "list1").
+		Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
+
+	// Capture the enqueue call to verify List-Unsubscribe URL is NOT set
+	mockEmailQueueRepo.EXPECT().
+		Enqueue(gomock.Any(), "ws1", gomock.Any()).
+		DoAndReturn(func(ctx context.Context, workspaceID string, entries []*domain.EmailQueueEntry) error {
+			require.Len(t, entries, 1)
+			entry := entries[0]
+
+			assert.Empty(t, entry.Payload.EmailOptions.ListUnsubscribeURL,
+				"a cold sequence email must not carry List-Unsubscribe")
+
+			return nil
+		})
+
+	params := NodeExecutionParams{
+		WorkspaceID: "ws1",
+		Node: &domain.AutomationNode{
+			ID:         "email_node1",
+			Type:       domain.NodeTypeEmail,
+			NextNodeID: strPtr("next_node"),
+			Config: map[string]interface{}{
+				"template_id": "tpl123",
+			},
+		},
+		Contact: &domain.ContactAutomation{
+			ID:           "ca1",
+			ContactEmail: "recipient@example.com",
+		},
+		ContactData: &domain.Contact{
+			Email: "recipient@example.com",
+		},
+		Automation: &domain.Automation{
+			ID:     "auto1",
+			Name:   "Test Automation",
+			ListID: "list1",
+		},
+	}
+
+	result, err := executor.Execute(context.Background(), params)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+}
+
 func TestEmailNodeExecutor_Execute_NoListID_StillWorks(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

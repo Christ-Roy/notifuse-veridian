@@ -33,3 +33,40 @@ package domain
 func VeridianSuppressUnsubscribe(contact *Contact, broadcast *Broadcast, workspace *Workspace) bool {
 	return VeridianIsColdContext(contact, broadcast, workspace)
 }
+
+// VeridianAutomationListUnsubscribeURL décide de l'URL List-Unsubscribe posée sur
+// un email de SÉQUENCE (automation). Même règle que les broadcasts (décision
+// Robert 2026-06-14) : en contexte cold, ni header ni lien. Le chemin automation
+// posait l'en-tête sans condition : Gmail rangeait les mails de prospection en
+// Promotions (mesuré le 29/11/2026, workspace guilhemjacquet). Un envoi
+// transactionnel garde le comportement upstream.
+func VeridianAutomationListUnsubscribeURL(url string, transactional bool, contact *Contact, workspace *Workspace) string {
+	if url == "" {
+		return ""
+	}
+	if !transactional && VeridianSuppressUnsubscribe(contact, nil, workspace) {
+		return ""
+	}
+	return url
+}
+
+// VeridianProviderIsCold : ce profil d'envoi est réglé pour la prospection (au moins
+// un réglage cold posé : plafonds, débits, classes exclues, chauffe, fenêtre, pixel).
+// Un tel profil émet des mails « boîte normale » : AUCUN en-tête de liste
+// (List-Unsubscribe, List-Unsubscribe-Post), quel que soit le chemin d'appel
+// (séquence, broadcast, envoi direct). Verrou de classe posé le 29/11/2026 après un
+// envoi rangé en Promotions par Gmail (Robert : « on est une boîte mail normale »).
+func VeridianProviderIsCold(p *EmailProvider) bool {
+	if p == nil {
+		return false
+	}
+	return len(p.VeridianProviderClassRates) > 0 ||
+		len(p.VeridianProviderClassDailyCap) > 0 ||
+		p.VeridianPerRecipientDailyCap > 0 ||
+		p.VeridianPerSenderDailyCap > 0 ||
+		p.VeridianProfileDailyCap > 0 ||
+		len(p.VeridianOpenPixelByClass) > 0 ||
+		len(p.VeridianExcludedProviderClasses) > 0 ||
+		len(p.VeridianWarmupSchedule) > 0 ||
+		(p.VeridianSendingWindow != nil && p.VeridianSendingWindow.IsValid())
+}

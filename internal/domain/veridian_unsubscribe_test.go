@@ -83,3 +83,46 @@ func TestVeridianSuppressUnsubscribe(t *testing.T) {
 		})
 	}
 }
+
+func TestVeridianAutomationListUnsubscribeURL(t *testing.T) {
+	const u = "https://notifuse.example/unsubscribe-oneclick?x=1"
+	cold := &Workspace{Settings: WorkspaceSettings{VeridianPerRecipientDailyCap: 1}}
+	plain := &Workspace{}
+	if got := VeridianAutomationListUnsubscribeURL(u, false, nil, cold); got != "" {
+		t.Fatalf("cold sequence must not carry List-Unsubscribe, got %q", got)
+	}
+	if got := VeridianAutomationListUnsubscribeURL(u, true, nil, cold); got != u {
+		t.Fatalf("transactional keeps upstream header, got %q", got)
+	}
+	if got := VeridianAutomationListUnsubscribeURL(u, false, nil, plain); got != u {
+		t.Fatalf("non-cold workspace keeps upstream header, got %q", got)
+	}
+	if got := VeridianAutomationListUnsubscribeURL("", false, nil, plain); got != "" {
+		t.Fatalf("empty url stays empty, got %q", got)
+	}
+}
+
+// Chaque réglage de prospection, seul, suffit à marquer le profil : un réglage qui
+// sortirait de la liste rouvrirait la porte aux en-têtes de liste.
+func TestVeridianProviderIsCold(t *testing.T) {
+	if VeridianProviderIsCold(nil) || VeridianProviderIsCold(&EmailProvider{}) {
+		t.Fatal("un profil sans réglage de prospection n'est pas cold")
+	}
+	win := &VeridianSendingWindow{Days: []int{1, 2, 3, 4, 5}, StartHour: 9, EndHour: 17, Timezone: "Europe/Paris"}
+	cases := map[string]*EmailProvider{
+		"rates":         {VeridianProviderClassRates: map[string]float64{"google": 0.5}},
+		"class_cap":     {VeridianProviderClassDailyCap: map[string]int{"google": 2}},
+		"per_recipient": {VeridianPerRecipientDailyCap: 1},
+		"per_sender":    {VeridianPerSenderDailyCap: 10},
+		"profile_cap":   {VeridianProfileDailyCap: 300},
+		"pixel":         {VeridianOpenPixelByClass: map[string]bool{"google": false}},
+		"excluded":      {VeridianExcludedProviderClasses: []string{"microsoft"}},
+		"warmup":        {VeridianWarmupSchedule: []int{300}},
+		"window":        {VeridianSendingWindow: win},
+	}
+	for name, p := range cases {
+		if !VeridianProviderIsCold(p) {
+			t.Errorf("%s : le réglage seul doit marquer le profil comme cold", name)
+		}
+	}
+}

@@ -2483,3 +2483,43 @@ func TestSMTPService_SendEmail_VeridianOutgoingSignerBranchPoint(t *testing.T) {
 	require.Len(t, messages, 1)
 	assert.True(t, strings.HasPrefix(string(messages[0].data), "X-Veridian-Signe: oui\r\n"), "la sortie du signataire part sur le fil")
 }
+
+// Un mail envoyé par un profil de prospection doit ressembler à un mail de boîte
+// normale : aucun en-tête de liste, même si l'appelant en demande un.
+func TestSMTPService_ColdProfile_NoListHeaders(t *testing.T) {
+	server := newMockSMTPServer(t, true)
+	defer server.Close()
+	service := NewSMTPService(&noopLogger{})
+
+	provider := &domain.EmailProvider{
+		Kind:                            domain.EmailProviderKindSMTP,
+		SMTP:                            &domain.SMTPSettings{Host: "127.0.0.1", Port: server.Port(), UseTLS: false},
+		VeridianExcludedProviderClasses: []string{"microsoft"},
+		VeridianPerRecipientDailyCap:    1,
+	}
+	request := domain.SendEmailProviderRequest{
+		WorkspaceID: "ws", IntegrationID: "int", MessageID: "msg",
+		FromAddress: "guilhem@example.fr", FromName: "Guilhem", To: "prospect@example.com",
+		Subject: "Bonjour", Content: "Bonjour", TextContent: "Bonjour", PlainTextOnly: true,
+		Provider:     provider,
+		EmailOptions: domain.EmailOptions{ListUnsubscribeURL: "https://example.com/unsubscribe-oneclick"},
+	}
+	require.NoError(t, service.SendEmail(context.Background(), request))
+
+	msgs := server.GetMessages()
+	require.Len(t, msgs, 1)
+	raw := strings.ToLower(string(msgs[0].data))
+	head := raw
+	if i := strings.Index(raw, "\r\n\r\n"); i > 0 {
+		head = raw[:i]
+	}
+	for _, h := range []string{"list-unsubscribe", "list-id:", "precedence:", "feedback-id:", "x-campaign", "x-mailer:"} {
+		require.NotContains(t, head, h, "en-tête marketing %q dans un mail de prospection", h)
+	}
+}
+
+func TestSMTPService_VeridianProviderIsCold(t *testing.T) {
+	require.False(t, domain.VeridianProviderIsCold(nil))
+	require.False(t, domain.VeridianProviderIsCold(&domain.EmailProvider{}))
+	require.True(t, domain.VeridianProviderIsCold(&domain.EmailProvider{VeridianWarmupSchedule: []int{300}}))
+}

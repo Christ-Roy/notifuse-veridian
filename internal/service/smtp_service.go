@@ -508,8 +508,9 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	}
 	msg.SetDateWithValue(time.Now().In(sendLoc))
 
-	// Add RFC-8058 List-Unsubscribe headers for one-click unsubscribe
-	if request.EmailOptions.ListUnsubscribeURL != "" {
+	// Add RFC-8058 List-Unsubscribe headers for one-click unsubscribe.
+	// Veridian : jamais sur un profil de prospection (verrou de classe, 29/11/2026).
+	if request.EmailOptions.ListUnsubscribeURL != "" && !domain.VeridianProviderIsCold(request.Provider) {
 		msg.SetGenHeader("List-Unsubscribe", fmt.Sprintf("<%s>", request.EmailOptions.ListUnsubscribeURL))
 		msg.SetGenHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
 	}
