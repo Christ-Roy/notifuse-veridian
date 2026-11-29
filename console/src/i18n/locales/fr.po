@@ -60,6 +60,38 @@ msgstr "(original : {0})"
 msgid "(unknown date)"
 msgstr "(date inconnue)"
 
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
+msgstr "Sa version visuelle ou MJML ne sera pas enregistrée : un modèle texte ne garde que son texte. Pour garder la version riche, dupliquez d'abord le modèle."
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Liquid kept as code blocks"
+msgstr "Liquid gardé en blocs de code"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch this model to Text?"
+msgstr "Passer ce modèle en Texte ?"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch to Text"
+msgstr "Passer en Texte"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch to Visual"
+msgstr "Passer en Visuel"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "The MJML could not be generated from the visual model"
+msgstr "Le MJML n'a pas pu être généré depuis le modèle visuel"
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
+msgstr "Ces passages sont écrits entre les blocs. Leur Liquid reste inchangé, et ils se modifient en code."
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "This MJML cannot be opened in the visual editor"
+msgstr "Ce MJML ne peut pas être ouvert dans l'éditeur visuel"
+
 #. placeholder {0}: progress.total
 #: src/components/contacts/BulkActionProgressModal.tsx
 msgid "{0, plural, one {# contact} other {# contacts}}"
@@ -15639,3 +15671,4 @@ msgstr "Zip"
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Zoho Mail"
 msgstr "Zoho Mail"
+

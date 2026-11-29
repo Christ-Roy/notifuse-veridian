@@ -15,6 +15,7 @@ import {
   Col,
   Tag,
   Dropdown,
+  Modal,
   Radio,
   Collapse,
   MenuProps
@@ -41,6 +42,13 @@ import MjmlCodeEditor, { STARTER_TEMPLATE } from '../email_builder/MjmlCodeEdito
 import type { MjmlCodeEditorRef } from '../email_builder/MjmlCodeEditor'
 import type { MjmlCompileError } from '../../services/api/template'
 import { SUPPORTED_LANGUAGES } from '../../lib/languages'
+import { importMjmlSource } from '../mjml-converter/mjml-to-json-browser'
+import {
+  isRichTree,
+  liquidPassagesOf,
+  textToMjml,
+  textToTree
+} from './veridian_mode_switch'
 import TemplateTranslationsTab from './TemplateTranslationsTab'
 import type { TranslationEditorState } from './TemplateTranslationsTab'
 import type { TemplateTranslation } from '../../services/api/template'
@@ -457,6 +465,126 @@ export function CreateTemplateDrawer({
     setVisualEditorTree(tree)
   }
 
+  // Changement de mode d'un modele : il ne prend effet qu'a l'enregistrement. Ce qu'un mode riche
+  // perd en passant au Texte est confirme ; un MJML dont la lecture garde des passages Liquid en
+  // blocs est annonce avant. Ce qu'on quitte reste en memoire : un aller-retour le retrouve.
+  const modeStash = useRef<{ visual?: EmailBlock; code?: string; text?: string }>({})
+  const lastMjmlImport = useRef<{ tree: string; mjml: string } | null>(null)
+  const [modeBusy, setModeBusy] = useState(false)
+
+  const goToTextMode = () => {
+    if (editorMode === 'visual') modeStash.current.visual = visualEditorTree
+    if (editorMode === 'code') modeStash.current.code = mjmlSource
+    modeStash.current.text = textSource
+    if (!textSource.trim()) setTextSource(starterText())
+    setEditorMode('text')
+  }
+
+  const leaveRichMode = () => {
+    const rich =
+      (editorMode === 'visual' && isRichTree(visualEditorTree)) ||
+      (editorMode === 'code' && mjmlSource.trim() !== '' && mjmlSource !== STARTER_TEMPLATE)
+    if (!rich) return goToTextMode()
+    Modal.confirm({
+      title: t`Switch this model to Text?`,
+      content: t`Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first.`,
+      okText: t`Switch to Text`,
+      cancelText: t`Cancel`,
+      onOk: () => goToTextMode()
+    })
+  }
+
+  const switchCodeToVisual = () => {
+    let imported: ReturnType<typeof importMjmlSource>
+    try {
+      imported = importMjmlSource(mjmlSource)
+    } catch (error) {
+      Modal.error({
+        title: t`This MJML cannot be opened in the visual editor`,
+        content: (error as Error).message
+      })
+      return
+    }
+    const apply = () => {
+      modeStash.current.code = mjmlSource
+      lastMjmlImport.current = { tree: JSON.stringify(imported.tree), mjml: mjmlSource }
+      setVisualEditorTree(imported.tree)
+      setEditorMode('visual')
+    }
+    if (imported.liquidBlocksKept === 0) return apply()
+    const passages = liquidPassagesOf(imported.tree)
+    Modal.confirm({
+      title: t`Liquid kept as code blocks`,
+      content: (
+        <div>
+          <p>
+            {t`These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code.`}
+          </p>
+          <ul>
+            {passages.map((passage, index) => (
+              <li key={index}>
+                <code>{passage.length > 120 ? `${passage.slice(0, 120)}…` : passage}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ),
+      okText: t`Switch to Visual`,
+      cancelText: t`Cancel`,
+      onOk: apply
+    })
+  }
+
+  const switchVisualToCode = async () => {
+    modeStash.current.visual = visualEditorTree
+    const last = lastMjmlImport.current
+    // Un MJML lu puis rien touche : on rend le texte d'origine, tel qu'il etait
+    if (last && last.tree === JSON.stringify(visualEditorTree)) {
+      setMjmlSource(last.mjml)
+      setEditorMode('code')
+      return
+    }
+    setModeBusy(true)
+    try {
+      const response = await templatesApi.compile({
+        workspace_id: workspace.id,
+        message_id: 'export',
+        visual_editor_tree: visualEditorTree,
+        preserve_liquid: true
+      })
+      if (response.error || !response.mjml) {
+        message.error(t`The MJML could not be generated from the visual model`)
+        return
+      }
+      setMjmlSource(response.mjml)
+      setEditorMode('code')
+    } catch {
+      message.error(t`The MJML could not be generated from the visual model`)
+    } finally {
+      setModeBusy(false)
+    }
+  }
+
+  const changeEditorMode = (next: 'visual' | 'code' | 'text') => {
+    if (next === editorMode) return
+    if (next === 'text') return leaveRichMode()
+    if (editorMode === 'text') {
+      // Texte -> riche : le texte est enveloppe dans un bloc, sauf si on revient d'un mode quitte sans le modifier
+      if (next === 'visual') {
+        const keep = modeStash.current.visual && modeStash.current.text === textSource
+        setVisualEditorTree(
+          keep ? modeStash.current.visual! : textToTree(textSource, createDefaultBlocks())
+        )
+        return setEditorMode('visual')
+      }
+      const keepCode = modeStash.current.code !== undefined && modeStash.current.text === textSource
+      setMjmlSource(keepCode ? modeStash.current.code! : textToMjml(textSource))
+      return setEditorMode('code')
+    }
+    if (editorMode === 'visual' && next === 'code') return void switchVisualToCode()
+    if (editorMode === 'code' && next === 'visual') return switchCodeToVisual()
+  }
+
   const handleSaveBlock = async (
     block: EmailBlock,
     operation: 'create' | 'update' | 'delete',
@@ -631,11 +759,13 @@ export function CreateTemplateDrawer({
                     : createDefaultBlocks()
               } else if (editorMode === 'code') {
                 values.email.editor_mode = 'code'
+                values.email.plain_text_only = false
                 values.email.mjml_source = mjmlSource
                 // Code mode doesn't use visual_editor_tree
                 delete values.email.visual_editor_tree
               } else {
                 values.email.editor_mode = 'visual'
+                values.email.plain_text_only = false
                 values.email.visual_editor_tree = visualEditorTree
               }
 
@@ -785,9 +915,9 @@ export function CreateTemplateDrawer({
                         <Radio.Group
                           data-testid="template-editor-mode"
                           value={editorMode}
-                          onChange={(e) => setEditorMode(e.target.value as 'visual' | 'code' | 'text')}
+                          onChange={(e) => changeEditorMode(e.target.value as 'visual' | 'code' | 'text')}
                           optionType="button"
-                          disabled={!!(template || fromTemplate)}
+                          disabled={modeBusy}
                           options={[
                             { label: t`Text`, value: 'text' },
                             { label: t`Visual`, value: 'visual' },

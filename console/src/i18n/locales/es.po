@@ -60,6 +60,38 @@ msgstr "(original: {0})"
 msgid "(unknown date)"
 msgstr ""
 
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Liquid kept as code blocks"
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch this model to Text?"
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch to Text"
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "Switch to Visual"
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "The MJML could not be generated from the visual model"
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
+msgstr ""
+
+#: src/components/templates/CreateTemplateDrawer.tsx
+msgid "This MJML cannot be opened in the visual editor"
+msgstr ""
+
 #. placeholder {0}: progress.total
 #: src/components/contacts/BulkActionProgressModal.tsx
 msgid "{0, plural, one {# contact} other {# contacts}}"
@@ -15639,3 +15671,4 @@ msgstr "Código postal"
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Zoho Mail"
 msgstr ""
+

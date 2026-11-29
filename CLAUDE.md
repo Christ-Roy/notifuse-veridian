@@ -157,6 +157,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 
 **Console assumée, vérité d'un profil**
 - `53`-`56` console assumée : profils d'envoi (vérité, page, assistant), transactionnel / commercial (V61)
+- `102` **modes d'un modèle** : Texte / Visuel / Code MJML changeables sur un modèle existant (import MJML, confirmations)
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
 - `59` automations observables (conception seule)
