@@ -20,3 +20,38 @@ export function emailNodeTitle(stageLabel: string | undefined, templateName: str
 export function replyRatePercent(replies: number, sent: number): number | null {
   return sent > 0 ? (replies / sent) * 100 : null
 }
+
+// Objet d'un modèle lisible dans le flux : sans les balises Liquid de logique ({% … %}), qui n'ont rien à montrer
+// (29/11/2026 : « {% assign n=contact.custom_str… » s'affichait sur l'étape J0). Les variables {{ … }} restent.
+export function readableSubject(subject: string | undefined): string | undefined {
+  const s = (subject ?? '').replace(/\{%-?[\s\S]*?-?%\}/g, '').replace(/\s+/g, ' ').trim()
+  return s || undefined
+}
+
+const DELAY_UNITS: Record<string, 'minute' | 'hour' | 'day' | 'week' | 'month'> = {
+  minute: 'minute', minutes: 'minute', hour: 'hour', hours: 'hour', day: 'day', days: 'day',
+  week: 'week', weeks: 'week', month: 'month', months: 'month'
+}
+
+// Durée d'un délai dans la langue de l'interface (« 3 jours », « 3 days »). Unité inconnue : le nombre et l'unité bruts.
+export function delayLabel(duration: number, unit: string | undefined, locale: string): string | undefined {
+  if (!(duration > 0)) return undefined
+  const u = DELAY_UNITS[(unit ?? '').toLowerCase()]
+  if (!u) return `${duration} ${unit ?? ''}`.trim()
+  try {
+    return new Intl.NumberFormat(locale, { style: 'unit', unit: u, unitDisplay: 'long' }).format(duration)
+  } catch {
+    return `${duration} ${unit}`
+  }
+}
+
+// Compteur dans la langue de l'interface (« 3 460 » en français, « 3,460 » en anglais).
+export function formatCount(value: number | string | undefined, locale: string): string {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return String(value ?? '')
+  try {
+    return new Intl.NumberFormat(locale).format(n)
+  } catch {
+    return String(n)
+  }
+}

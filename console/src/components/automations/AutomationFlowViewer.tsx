@@ -14,7 +14,7 @@ import { Spin } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { StatNode, FilterStatNode, ABTestStatNode, type StatNodeData } from './nodes/StatNode'
 import { VeridianFlowNodeDrawer } from './veridian_flow_node_drawer'
-import { emailNodeTitle, replyRatePercent, stageForNode } from './veridian_flow_labels'
+import { delayLabel, emailNodeTitle, readableSubject, replyRatePercent, stageForNode } from './veridian_flow_labels'
 import { prospectionStatsService, type ProspectionSequence } from '../../services/api/veridian_prospection'
 import type { Template } from '../../services/api/template'
 import type { Workspace } from '../../services/api/types'
@@ -61,6 +61,7 @@ interface AutomationFlowViewerProps {
 const NO_TEMPLATES: Template[] = []
 
 interface ViewerLabels {
+  locale: string
   emailFallback: string
   openTemplate: string
   details: string
@@ -70,7 +71,10 @@ interface ViewerLabels {
 }
 
 // Stats viewer uses smaller nodes
-const STATS_NODE_WIDTH = 220
+const STATS_NODE_WIDTH = 240
+// Un nœud e-mail du visualiseur (titre, objet, compteurs en 2×2, réponses, bouton) mesure ~250 px : à 200 (défaut), chaque nœud
+// recouvrait le bas du précédent (29/11/2026).
+const STATS_VERTICAL_SPACING = 300
 
 // Données d'un nœud du flux : un email porte « J+5 · Relance 1 », son objet et les réponses de
 // son étape ; un délai porte sa durée ; les autres types gardent leurs compteurs seuls.
@@ -92,7 +96,7 @@ function nodeDataFor(
     return {
       ...base,
       label: emailNodeTitle(stage?.label, template?.name, labels.emailFallback),
-      subtitle: template?.email?.subject || undefined,
+      subtitle: readableSubject(template?.email?.subject),
       repliesHuman: stage?.replies_human,
       replyRate: stage ? replyRatePercent(stage.replies_human, stage.sent) : undefined,
       onOpen: labels.onOpen ? () => labels.onOpen?.(node.id) : undefined,
@@ -104,7 +108,7 @@ function nodeDataFor(
     const duration = delay?.duration ?? 0
     return {
       ...base,
-      subtitle: duration > 0 ? `${duration} ${delay?.unit ?? ''}` : undefined,
+      subtitle: delayLabel(duration, delay?.unit, labels.locale),
       onOpen: labels.onOpen ? () => labels.onOpen?.(node.id) : undefined,
       openLabel: labels.details
     }
@@ -277,7 +281,7 @@ function automationToViewerFlow(
   })
 
   // Apply hierarchical layout to nodes
-  const layoutedNodes = layoutNodes(nodes, edges, { nodeWidth: STATS_NODE_WIDTH })
+  const layoutedNodes = layoutNodes(nodes, edges, { nodeWidth: STATS_NODE_WIDTH, verticalSpacing: STATS_VERTICAL_SPACING })
 
   return { nodes: layoutedNodes, edges }
 }
@@ -291,7 +295,7 @@ const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
   templates = NO_TEMPLATES,
   canEditTemplates = false
 }) => {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const [openNodeId, setOpenNodeId] = useState<string | null>(null)
 
   // Stats de séquence (étapes, réponses par étape) : nécessaires au libellé et aux réponses.
@@ -307,6 +311,7 @@ const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
   const { nodes, edges } = useMemo(
     () =>
       automationToViewerFlow(automation, nodeStats, {
+        locale: i18n.locale,
         emailFallback: t`Email`,
         openTemplate: t`Open template`,
         details: t`Details`,
@@ -314,7 +319,7 @@ const AutomationFlowViewerInner: React.FC<AutomationFlowViewerProps> = ({
         sequence,
         templates
       }),
-    [automation, nodeStats, sequence, templates, workspace, t]
+    [automation, nodeStats, sequence, templates, workspace, t, i18n.locale]
   )
   const openNode = openNodeId ? automation.nodes.find((n) => n.id === openNodeId) : undefined
   const openDelay = openNode?.type === 'delay' ? (openNode.config as DelayNodeConfig | undefined) : undefined

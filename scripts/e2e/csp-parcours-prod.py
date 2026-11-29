@@ -56,6 +56,11 @@ for line in pr.stdout.splitlines():
     elif line.startswith("RESULTAT") or "NON ABOUTI" in line:
         print(line)
 print("code", pr.returncode)
-if pr.returncode not in (0, 1):
-    print(pr.stderr[-800:])
+# Un parcours qui plante (exception non rattrapée de Node) sort aussi en 1 : sans RESULTAT, c'est un plantage, pas un
+# verdict. On montre la fin de stderr et on rend 2 (non abouti), jamais 1 (29/11/2026 : erreur avalée sur modeles-modes).
+verdict = any(l.startswith("RESULTAT") for l in pr.stdout.splitlines())
+if pr.returncode not in (0, 1) or not verdict:
+    print(pr.stderr[-1500:])
+    if pr.returncode == 1 and not verdict:
+        sys.exit(2)
 sys.exit(pr.returncode if pr.returncode in (0, 1, 2) else 2)

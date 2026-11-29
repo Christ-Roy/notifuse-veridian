@@ -32,17 +32,25 @@ try { await page.locator('.ant-table-tbody tr.ant-table-row').first().waitFor({ 
 }
 
 const mode = page.getByTestId('template-editor-mode')
+const fermerTiroir = async () => {
+  await page.locator('.ant-drawer-open .ant-drawer-close').first().click({ timeout: 5000 }).catch(() => {})
+  await page.locator('.ant-drawer-open').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+  // Un tiroir qui demande « quitter sans enregistrer » : on quitte sans enregistrer.
+  await page.getByRole('button', { name: /^(Discard|Quitter sans enregistrer|Ignorer|Leave)$/ }).click({ timeout: 2000 }).catch(() => {})
+}
 const res = { largeur: LARGEUR, modeles_essayes: 0, modele_en_code: false, selecteur_actif: false, bascule: false, ecritures: 0 }
 const lignes = await page.locator('.ant-table-tbody tr.ant-table-row').count()
 let trouve = false
 for (let i = 0; i < Math.min(lignes, 25) && !trouve; i++) {
   res.modeles_essayes++
-  await page.locator('.ant-table-tbody tr.ant-table-row').nth(i).locator('button').first().click()
+  const ouvert = await page.locator('.ant-table-tbody tr.ant-table-row').nth(i).locator('button').first()
+    .click({ timeout: 15000 }).then(() => true).catch(() => false)
+  if (!ouvert) continue
   await mode.waitFor({ timeout: 20000 }).catch(() => {})
   const actif = await mode.locator('input:checked').getAttribute('value').catch(() => null)
   if (actif === 'code') { trouve = true; break }
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(600)
+  // Échap ne ferme pas le tiroir de l'éditeur (29/11/2026 : le tiroir restait et interceptait le clic suivant).
+  await fermerTiroir()
 }
 if (!trouve) {
   console.log('RESULTAT ' + JSON.stringify(res))
@@ -70,8 +78,8 @@ res.bascule = await visuel.isChecked().catch(() => false)
 const capture = await page.screenshot({ type: 'jpeg', quality: 70 })
 console.log(`CAPTURE visuel_${LARGEUR} ${capture.toString('base64')}`)
 
-// Fermer sans enregistrer : Echap ferme le tiroir, aucune ecriture n'est envoyee.
-await page.keyboard.press('Escape')
+// Fermer sans enregistrer : aucune ecriture n'est envoyee.
+await fermerTiroir()
 await page.waitForTimeout(800)
 res.ecritures = ecritures.length
 console.log('RESULTAT ' + JSON.stringify(res))

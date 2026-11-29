@@ -15,6 +15,7 @@ import {
 import { useLingui } from '@lingui/react/macro'
 import { nodeTypeColors } from './constants'
 import { formatPercent } from '../../sending_profiles/veridian_profile_labels'
+import { formatCount } from '../veridian_flow_labels'
 import type { NodeType, AutomationNodeStats, ABTestNodeConfig } from '../../../services/api/automation'
 
 // Icons for each node type
@@ -51,7 +52,9 @@ export interface StatNodeData {
 type StatNodeProps = NodeProps<StatNodeData>
 
 export const StatNode: React.FC<StatNodeProps> = ({ data }) => {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
+  // Compteurs au format de la langue (« 3 460 ») : le séparateur anglais collait deux colonnes (« 3,4601,324 », 29/11/2026).
+  const fmt = (v: number | string | undefined) => formatCount(v, i18n.locale)
   const { nodeType, label, stats, subtitle, repliesHuman, replyRate, onOpen, openLabel } = data
   const color = nodeTypeColors[nodeType] || '#6b7280'
   const icon = nodeIcons[nodeType]
@@ -116,28 +119,32 @@ export const StatNode: React.FC<StatNodeProps> = ({ data }) => {
 
         {/* Stats */}
         <div className="px-3 py-2 bg-gray-50">
-          <div className="flex items-center justify-between">
+          <div className={isEmail ? 'grid grid-cols-2 gap-x-3 gap-y-1' : 'flex items-center justify-between'}>
             <Statistic
               title={t`Inflight`}
               value={nodeStats.entered}
+              formatter={fmt}
               valueStyle={{ fontSize: 14, color: '#374151' }}
             />
             {isEmail && (
               <Statistic
                 title={t`Queued`}
                 value={nodeStats.queued ?? 0}
+                formatter={fmt}
                 valueStyle={{ fontSize: 14, color: '#2563eb' }}
               />
             )}
             <Statistic
               title={isEmail ? t`Sent` : t`Completed`}
               value={nodeStats.completed}
+              formatter={fmt}
               valueStyle={{ fontSize: 14, color: '#16a34a' }}
             />
             {showFailedRate && (
               <Statistic
                 title={t`Failed`}
                 value={nodeStats.failed}
+                formatter={fmt}
                 valueStyle={{ fontSize: 14, color: '#dc2626' }}
               />
             )}
@@ -147,6 +154,7 @@ export const StatNode: React.FC<StatNodeProps> = ({ data }) => {
               <Statistic
                 title={t`Human replies`}
                 value={repliesHuman}
+                formatter={fmt}
                 valueStyle={{ fontSize: 14, color: '#7c3aed' }}
               />
               <Statistic
