@@ -34,7 +34,8 @@ type Handler struct {
 
 const (
 	maxBody         = 1 << 20
-	maxSendBody     = 4 << 20
+	// maxSendBody : 10 Mo de pièces jointes font ~13,4 Mo en base64, plus le corps (30/11/2026).
+	maxSendBody     = 16 << 20
 	maxStreamsPerWS = 8
 	streamLifetime  = 5 * time.Minute
 	streamPoll      = 2 * time.Second
@@ -605,6 +606,13 @@ func (h *Handler) sendOrReply(w http.ResponseWriter, r *http.Request, reply bool
 	}
 	if v, ok := p["html"].(string); ok {
 		req.HTML = v
+	}
+	if v, ok := p["attachments"]; ok && v != nil {
+		b, _ := json.Marshal(v)
+		if err := json.Unmarshal(b, &req.Attachments); err != nil {
+			h.fail(w, invalid("attachments : liste de {filename, content (base64), content_type} attendue"))
+			return
+		}
 	}
 	if reply {
 		if req.ReplyToMessage == "" {

@@ -186,6 +186,15 @@ export interface MailSendRequest {
   text?: string
   html?: string
   in_reply_to_message?: string
+  /** Pièces jointes (30/11/2026) : 20 au plus, 3 Mo chacune, 10 Mo en tout ; contenu en base64. */
+  attachments?: MailAttachmentIn[]
+}
+
+/** Une pièce jointe envoyée (nom, contenu en base64, type MIME). */
+export interface MailAttachmentIn {
+  filename: string
+  content: string
+  content_type?: string
 }
 
 export interface MailSendResult {

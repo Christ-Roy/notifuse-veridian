@@ -7,6 +7,8 @@ import { mailErrorKind, mailService, refusalOf, type Mailbox, type MailRefusal, 
 import { exactDate, useMailLabels } from './veridian_mail_labels'
 import { MailSendOutcome } from './veridian_mail_send_outcome'
 import { isRecipient } from './veridian_mail_rules'
+import { VeridianMailAttachPicker } from './veridian_mail_attach_picker'
+import { humanSize, toMailAttachments } from './veridian_mail_attach_files'
 
 const MAX_TEXT = 200_000
 
@@ -41,6 +43,7 @@ const ComposeInner: React.FC<ComposeProps & { to: string }> = ({ workspaceId, to
   const [refusal, setRefusal] = useState<MailRefusal | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [queued, setQueued] = useState<MailSendResult | null>(null)
+  const [files, setFiles] = useState<File[]>([])
 
   const profile = chosen || (profiles.length === 1 ? profiles[0].value : '')
   const profileLabel = profiles.find((p) => p.value === profile)?.label ?? profile
@@ -51,7 +54,14 @@ const ComposeInner: React.FC<ComposeProps & { to: string }> = ({ workspaceId, to
     setRefusal(null)
     setFailure(null)
     try {
-      const result = await mailService.send({ workspace_id: workspaceId, profile_id: profile, to: to.trim(), subject: subject.trim(), text })
+      const result = await mailService.send({
+        workspace_id: workspaceId,
+        profile_id: profile,
+        to: to.trim(),
+        subject: subject.trim(),
+        text,
+        ...(files.length ? { attachments: await toMailAttachments(files) } : {})
+      })
       setQueued(result)
       onSent?.(result)
     } catch (err) {
@@ -111,6 +121,9 @@ const ComposeInner: React.FC<ComposeProps & { to: string }> = ({ workspaceId, to
             data-testid="compose-text"
           />
         </Form.Item>
+        <Form.Item style={{ marginBottom: 12 }}>
+          <VeridianMailAttachPicker files={files} onChange={setFiles} disabled={sending} testId="compose-attachments" />
+        </Form.Item>
         <Space wrap>
           <Button type="primary" htmlType="submit" icon={<SendOutlined />} disabled={!canSend}>
             {t`Review and send`}
@@ -136,6 +149,14 @@ const ComposeInner: React.FC<ComposeProps & { to: string }> = ({ workspaceId, to
           <dd style={{ margin: 0 }}>{profileLabel}</dd>
           <dt>{t`Subject`}</dt>
           <dd style={{ margin: 0 }}>{subject.trim()}</dd>
+          {files.length > 0 && (
+            <>
+              <dt>{t`Attachments`}</dt>
+              <dd style={{ margin: 0 }} data-testid="compose-confirm-attachments">
+                {files.map((f) => `${f.name} (${humanSize(f.size)})`).join(', ')}
+              </dd>
+            </>
+          )}
         </dl>
       </Modal>
     </>

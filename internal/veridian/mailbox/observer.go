@@ -24,6 +24,7 @@ func NewSentCapture(ingest *Ingestor, log logger.Logger) *SentCapture {
 // OnSent enregistre le mail parti (appelé par le worker, rend aussitôt la main).
 func (c *SentCapture) OnSent(ws *domain.Workspace, entry *domain.EmailQueueEntry) {
 	in := SentInputFromEntry(ws.ID, entry)
+	atts := entry.Payload.EmailOptions.Attachments
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -32,6 +33,9 @@ func (c *SentCapture) OnSent(ws *domain.Workspace, entry *domain.EmailQueueEntry
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		// Pièces jointes : le message reconstitué est gardé, elles s'ouvrent dans « Envoyés » (30/11/2026). Hors du
+		// chemin d'envoi : jusqu'à 10 Mo à encoder, jamais dans la boucle du worker.
+		in := withSentAttachments(in, atts)
 		if _, err := c.ingest.RecordSent(ctx, in); err != nil {
 			c.log.WithFields(map[string]interface{}{"workspace_id": ws.ID, "message_id": entry.MessageID, "error": err.Error()}).
 				Warn("Mailbox: sent capture failed (history import will fill the gap)")

@@ -171,6 +171,11 @@ msgstr "{0} human replies"
 msgid "{0} in {1}"
 msgstr "{0} in {1}"
 
+#. placeholder {0}: p.name
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "{0} is larger than 3 MB."
+msgstr "{0} is larger than 3 MB."
+
 #. placeholder {0}: row.count
 #: src/components/common/veridian_folder_tree.tsx
 msgid "{0} items"
@@ -187,6 +192,11 @@ msgstr "{0} lines read: {1} imported, {2} skipped (reason and line number below)
 #: src/components/mail/veridian_contact_mail.tsx
 msgid "{0} messages"
 msgstr "{0} messages"
+
+#. placeholder {0}: p.name
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "{0} not added: attachments would exceed 10 MB in total."
+msgstr "{0} not added: attachments would exceed 10 MB in total."
 
 #. placeholder {0}: processed.toLocaleString()
 #. placeholder {1}: enqueuedCount.toLocaleString()
@@ -278,6 +288,12 @@ msgstr "{0}-{1} of {total} automations"
 #: src/pages/BroadcastsPage.tsx
 msgid "{0}-{1} of {total} broadcasts"
 msgstr "{0}-{1} of {total} broadcasts"
+
+#. placeholder {0}: p.name
+#. placeholder {1}: p.ext
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "{0}: this file type ({1}) cannot be sent by email."
+msgstr "{0}: this file type ({1}) cannot be sent by email."
 
 #~ msgid "{activeCount} active profile"
 #~ msgstr "{activeCount} active profile"
@@ -580,6 +596,10 @@ msgstr "2. Template ({0})"
 #: src/components/broadcasts/UpsertBroadcastDrawer.tsx
 #~ msgid "2. Web Analytics"
 #~ msgstr "2. Web Analytics"
+
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "20 attachments at most."
+msgstr "20 attachments at most."
 
 #: src/components/email_builder/ui/FontStyleInput.tsx
 msgid "200 - Extra Light"
@@ -1606,7 +1626,14 @@ msgstr "At least one sender address is required"
 msgid "at most"
 msgstr "at most"
 
+#: src/components/mail/veridian_mail_attach_picker.tsx
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "Attach files"
+msgstr "Attach files"
+
 #: src/components/mail/veridian_mail_attachments.tsx
+#: src/components/mail/veridian_mail_compose.tsx
+#: src/components/mail/veridian_mail_reply.tsx
 #: src/components/templates/SendTemplateModal.tsx
 msgid "Attachments"
 msgstr "Attachments"
@@ -10730,6 +10757,11 @@ msgstr "Remote images are blocked (open tracking)."
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Remove"
 msgstr "Remove"
+
+#. placeholder {0}: f.name
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "Remove {0}"
+msgstr "Remove {0}"
 
 #: src/components/settings/CustomFieldsConfiguration.tsx
 msgid "Remove custom field label"

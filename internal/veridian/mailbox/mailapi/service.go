@@ -440,6 +440,9 @@ type SendRequest struct {
 	HTML      string   `json:"html,omitempty"`
 	// ReplyTo : id d'un message de la boîte unifiée auquel on répond (messages.reply).
 	ReplyToMessage string `json:"in_reply_to_message,omitempty"`
+	// Attachments : pièces jointes (nom, contenu en base64, type), 20 au plus, 3 Mo chacune, 10 Mo en tout (règles de
+	// l'upstream, domain.ValidateAttachments). 30/11/2026 : demande de Robert.
+	Attachments []domain.Attachment `json:"attachments,omitempty"`
 }
 
 // SendResult : accepté en file (l'envoi réel suit les mêmes portes que les séquences).

@@ -460,6 +460,25 @@ def _content(a):
     return text, html
 
 
+def read_attachments(paths):
+    """Pièces jointes d'un envoi (30/11/2026) : nom, contenu en base64, type deviné. Le serveur revérifie (20 au plus,
+    3 Mo chacune, 10 Mo en tout, exécutables refusés)."""
+    import base64
+    import mimetypes
+    out = []
+    for p in paths:
+        if not os.path.isfile(p):
+            nc.die(f"pièce jointe introuvable : {p}")
+        with open(p, "rb") as f:
+            content = f.read()
+        att = {"filename": os.path.basename(p), "content": base64.b64encode(content).decode()}
+        ctype = mimetypes.guess_type(p)[0]
+        if ctype:
+            att["content_type"] = ctype
+        out.append(att)
+    return out
+
+
 def _send(a, route, body, what):
     text, html = _content(a)
     if text:
@@ -470,8 +489,11 @@ def _send(a, route, body, what):
         nc.die("exige --text, --text-file ou --html-file.")
     if a.cc:
         body["cc"] = list(a.cc)
+    if getattr(a, "attach", None):
+        body["attachments"] = read_attachments(a.attach)
     if not a.yes:
-        view = {k: (v if k not in ("text", "html") else f"({len(v)} caractères)") for k, v in body.items()}
+        view = {k: (v if k not in ("text", "html", "attachments") else
+                    (f"({len(v)} caractères)" if k != "attachments" else [x["filename"] for x in v])) for k, v in body.items()}
         print(f"SIMULATION (rien n'est envoyé) : POST {route}\n{json.dumps(view, indent=2, ensure_ascii=False)}\nAjoute --yes pour {what}.")
         return
     st, data = _post(a, route, body)
@@ -708,6 +730,7 @@ def register(sub):
     sp.add_argument("--text")
     sp.add_argument("--text-file")
     sp.add_argument("--html-file")
+    sp.add_argument("--attach", action="append", metavar="FICHIER", help="pièce jointe (répétable ; 20 au plus, 3 Mo chacune, 10 Mo en tout)")
     sp.add_argument("--yes", action="store_true", help="envoie pour de vrai")
     jsonflag(sp)
 
@@ -720,6 +743,7 @@ def register(sub):
     sp.add_argument("--text")
     sp.add_argument("--text-file")
     sp.add_argument("--html-file")
+    sp.add_argument("--attach", action="append", metavar="FICHIER", help="pièce jointe (répétable ; 20 au plus, 3 Mo chacune, 10 Mo en tout)")
     sp.add_argument("--yes", action="store_true")
     jsonflag(sp)
 

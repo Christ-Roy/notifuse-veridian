@@ -171,6 +171,11 @@ msgstr ""
 msgid "{0} in {1}"
 msgstr "{1}の{0}"
 
+#. placeholder {0}: p.name
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "{0} is larger than 3 MB."
+msgstr ""
+
 #. placeholder {0}: row.count
 #: src/components/common/veridian_folder_tree.tsx
 msgid "{0} items"
@@ -186,6 +191,11 @@ msgstr ""
 #. placeholder {0}: th.message_count
 #: src/components/mail/veridian_contact_mail.tsx
 msgid "{0} messages"
+msgstr ""
+
+#. placeholder {0}: p.name
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "{0} not added: attachments would exceed 10 MB in total."
 msgstr ""
 
 #. placeholder {0}: processed.toLocaleString()
@@ -278,6 +288,12 @@ msgstr "{total}件のオートメーション中 {0}-{1}"
 #: src/pages/BroadcastsPage.tsx
 msgid "{0}-{1} of {total} broadcasts"
 msgstr "{total}件のブロードキャスト中 {0}-{1}"
+
+#. placeholder {0}: p.name
+#. placeholder {1}: p.ext
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "{0}: this file type ({1}) cannot be sent by email."
+msgstr ""
 
 #~ msgid "{activeCount} active profile"
 #~ msgstr ""
@@ -580,6 +596,10 @@ msgstr ""
 #: src/components/broadcasts/UpsertBroadcastDrawer.tsx
 #~ msgid "2. Web Analytics"
 #~ msgstr "2. Web Analytics"
+
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "20 attachments at most."
+msgstr ""
 
 #: src/components/email_builder/ui/FontStyleInput.tsx
 msgid "200 - Extra Light"
@@ -1606,7 +1626,14 @@ msgstr ""
 msgid "at most"
 msgstr "最大"
 
+#: src/components/mail/veridian_mail_attach_picker.tsx
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "Attach files"
+msgstr ""
+
 #: src/components/mail/veridian_mail_attachments.tsx
+#: src/components/mail/veridian_mail_compose.tsx
+#: src/components/mail/veridian_mail_reply.tsx
 #: src/components/templates/SendTemplateModal.tsx
 msgid "Attachments"
 msgstr "添付ファイル"
@@ -10729,6 +10756,11 @@ msgstr ""
 #: src/components/settings/veridian_sending_domains.tsx
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Remove"
+msgstr ""
+
+#. placeholder {0}: f.name
+#: src/components/mail/veridian_mail_attach_picker.tsx
+msgid "Remove {0}"
 msgstr ""
 
 #: src/components/settings/CustomFieldsConfiguration.tsx

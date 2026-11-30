@@ -14,6 +14,8 @@ import {
 } from '../../services/api/veridian_mail'
 import { exactDate, useMailLabels } from './veridian_mail_labels'
 import { MailSendOutcome } from './veridian_mail_send_outcome'
+import { VeridianMailAttachPicker } from './veridian_mail_attach_picker'
+import { humanSize, toMailAttachments } from './veridian_mail_attach_files'
 import { defaultReplyProfile, replySubject, replyTarget } from './veridian_mail_rules'
 
 const MAX_TEXT = 200_000
@@ -42,6 +44,7 @@ const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onS
   const [refusal, setRefusal] = useState<MailRefusal | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [queued, setQueued] = useState<MailSendResult | null>(null)
+  const [files, setFiles] = useState<File[]>([])
 
   const profiles = useMemo(
     () =>
@@ -64,12 +67,14 @@ const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onS
         in_reply_to_message: message.id,
         profile_id: profile,
         subject: subject.trim(),
-        text
+        text,
+        ...(files.length ? { attachments: await toMailAttachments(files) } : {})
       })
       setQueued(result)
       setConfirming(false)
       setOpen(false)
       setText('')
+      setFiles([])
       onSent?.(result)
     } catch (err) {
       setConfirming(false)
@@ -137,6 +142,9 @@ const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onS
               maxLength={MAX_TEXT}
             />
           </Form.Item>
+          <Form.Item style={{ marginBottom: 12 }}>
+            <VeridianMailAttachPicker files={files} onChange={setFiles} disabled={sending} testId="reply-attachments" />
+          </Form.Item>
           <Space wrap>
             <Button type="primary" htmlType="submit" icon={<SendOutlined />} disabled={!canSend}>
               {t`Review and send`}
@@ -166,6 +174,14 @@ const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onS
           <dd style={{ margin: 0 }}>{profileLabel}</dd>
           <dt>{t`Subject`}</dt>
           <dd style={{ margin: 0 }}>{subject}</dd>
+          {files.length > 0 && (
+            <>
+              <dt>{t`Attachments`}</dt>
+              <dd style={{ margin: 0 }} data-testid="reply-confirm-attachments">
+                {files.map((f) => `${f.name} (${humanSize(f.size)})`).join(', ')}
+              </dd>
+            </>
+          )}
         </dl>
       </Modal>
     </section>

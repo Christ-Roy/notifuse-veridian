@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
 	"net/mail"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -121,6 +123,10 @@ func (q *QueueSender) Send(ctx context.Context, req SendRequest, actor Actor) (*
 	if len(req.HTML) > maxHTMLSize || len(req.Text) > maxTextSize {
 		return nil, invalid("contenu trop gros")
 	}
+	atts, err := cleanAttachments(req.Attachments)
+	if err != nil {
+		return nil, err
+	}
 
 	// Profil d'envoi.
 	profileID := req.ProfileID
@@ -156,7 +162,7 @@ func (q *QueueSender) Send(ctx context.Context, req SendRequest, actor Actor) (*
 
 	id := uuid.NewString()
 	storedID := req.Workspace + "_" + id
-	opts := domain.EmailOptions{CC: cc}
+	opts := domain.EmailOptions{CC: cc, Attachments: atts}
 	var irtThread string
 	if parent != nil {
 		opts.InReplyTo = parent.MessageID
@@ -238,6 +244,32 @@ func (q *QueueSender) awaitOutcome(ctx context.Context, ws, historyID string, re
 			return
 		}
 	}
+}
+
+// cleanAttachments vérifie les pièces jointes d'un mail de la boîte : règles de l'upstream (20 au plus, 3 Mo chacune, 10 Mo
+// en tout, extensions refusées par les relais), nom sur une ligne, toujours jointes (jamais « inline » : un mail écrit à la
+// main n'a pas d'image incorporée). Le type annoncé est gardé, sinon déduit de l'extension.
+func cleanAttachments(in []domain.Attachment) ([]domain.Attachment, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make([]domain.Attachment, 0, len(in))
+	for i, a := range in {
+		a.Filename = strings.TrimSpace(a.Filename)
+		if strings.IndexFunc(a.Filename, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+			return nil, invalid("pièce jointe %d : nom invalide", i+1)
+		}
+		a.Disposition = "attachment"
+		a.ContentType = strings.TrimSpace(a.ContentType)
+		if a.ContentType == "" || strings.ContainsAny(a.ContentType, "\r\n") {
+			a.ContentType = mime.TypeByExtension(strings.ToLower(filepath.Ext(a.Filename)))
+		}
+		out = append(out, a)
+	}
+	if err := domain.ValidateAttachments(out); err != nil {
+		return nil, invalid("pièce jointe refusée : %s", err.Error())
+	}
+	return out, nil
 }
 
 // replyAddress : où répondre (Reply-To du message reçu, sinon l'expéditeur, sinon le contact).

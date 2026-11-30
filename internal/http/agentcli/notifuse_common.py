@@ -106,8 +106,8 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
   notifuse mail:thread <ws> (--thread T | --contact E) [--no-body]   le fil en chronologie : premier mail, relances, réponse, rebond
   notifuse mail:threads <ws> --contact E           les fils d'un contact (résumés)
   notifuse mail:update <ws> --id M [--handled|--unhandled] [--label L]... [--clear-labels]   traité / à traiter, libellés
-  notifuse mail:send <ws> --profile P --to E --subject S (--text T|--text-file F|--html-file F) [--cc E]... [--yes]   met un mail en file avec les MÊMES plafonds que les séquences (sans --yes : simulation)
-  notifuse mail:reply <ws> --id M (--text ...) [--profile P] [--subject S] [--yes]   répond dans le fil (In-Reply-To, References), par le profil qui a reçu
+  notifuse mail:send <ws> --profile P --to E --subject S (--text T|--text-file F|--html-file F) [--cc E]... [--attach FICHIER]... [--yes]   envoie tout de suite, pièces jointes comprises (sans --yes : simulation)
+  notifuse mail:reply <ws> --id M (--text ...) [--profile P] [--subject S] [--attach FICHIER]... [--yes]   répond dans le fil (In-Reply-To, References), par le profil qui a reçu
   notifuse mail:events <ws> [--since-seq N] [--direction in|out|any] [--kind K] [--max N] [--timeout S]   flux des nouveaux messages, reprise exacte par numéro d'ordre
   notifuse folders:list <ws> --kind segments|lists|templates [--json]            arbre des dossiers (L2, V65) : dossiers, compteurs, objets
   notifuse folders:create <ws> --kind K (--name N [--parent ID] | --path "A / B") [--position N | --before ID]
