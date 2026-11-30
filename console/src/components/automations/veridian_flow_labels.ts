@@ -65,24 +65,3 @@ export function spreadRows<T extends { position: { x: number; y: number } }>(nod
   const row = new Map(ys.map((y, i) => [y, ys[0] + i * gap]))
   return nodes.map((n) => ({ ...n, position: { x: n.position.x, y: row.get(n.position.y) ?? n.position.y } }))
 }
-
-// Rangées empilées selon la hauteur RÉELLE de leurs nœuds (mesurée par React Flow) : un nœud de mail avec ses réponses
-// est presque deux fois plus haut qu'un délai, un écart uniforme les faisait se toucher (capture prod, 29/11/2026, 23:49).
-// Rangée suivante = haut de la rangée + plus grande hauteur mesurée de la rangée + `gap`. Hauteur inconnue : `fallback`.
-export function stackRows<T extends { id: string; position: { x: number; y: number } }>(
-  nodes: T[],
-  heightOf: (id: string) => number | undefined,
-  gap: number,
-  fallback: number
-): T[] {
-  const ys = [...new Set(nodes.map((n) => n.position.y))].sort((a, b) => a - b)
-  if (ys.length === 0) return nodes
-  const row = new Map<number, number>()
-  let y = ys[0]
-  for (const ry of ys) {
-    row.set(ry, y)
-    const h = Math.max(...nodes.filter((n) => n.position.y === ry).map((n) => heightOf(n.id) ?? fallback))
-    y += h + gap
-  }
-  return nodes.map((n) => ({ ...n, position: { x: n.position.x, y: row.get(n.position.y) ?? n.position.y } }))
-}
