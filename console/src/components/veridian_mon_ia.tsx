@@ -99,11 +99,28 @@ export function VeridianMonIA({ workspaceId }: { workspaceId: string | undefined
         {t`Connect Claude`}
       </Button>
       {cle && (
-        <details data-testid="veridian-ia-cle">
-          <summary style={{ cursor: 'pointer', fontSize: 12, color: '#6b7280' }}>{t`Other options`}</summary>
-          <a href={cle} style={{ fontSize: 12 }}>
-            {t`Use an API key instead`}
-          </a>
+        <details data-testid="veridian-ia-cle" style={{ position: 'relative' }}>
+          <summary style={{ cursor: 'pointer', fontSize: 12, color: '#6b7280', whiteSpace: 'nowrap' }}>{t`Other options`}</summary>
+          {/* Panneau flottant sous le résumé : ouvert, il ne casse pas la ligne de l'en-tête (capture prod du 30/11). */}
+          <div
+            style={{
+              position: 'absolute',
+              top: '100%',
+              right: 0,
+              marginTop: 6,
+              padding: '8px 12px',
+              background: '#fff',
+              border: '1px solid #e5e7eb',
+              borderRadius: 6,
+              boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+              whiteSpace: 'nowrap',
+              zIndex: 1000
+            }}
+          >
+            <a href={cle} style={{ fontSize: 12 }}>
+              {t`Use an API key instead`}
+            </a>
+          </div>
         </details>
       )}
     </span>
