@@ -38,7 +38,12 @@ seule fois, l'ancien cesse à l'instant, les connexions ouvertes avec lui sont c
 - CLI : `mail:access-reset --id I --secret-file F` (fichier 0600 neuf). Le serveur refuse un agent : la commande le dit et renvoie à l'écran.
 - Console : « Régler mon application » propose « Créer un nouveau mot de passe » (Popconfirm) ; le neuf s'affiche une fois, en mémoire.
 
-**Audit prod** (`tests/e2e-veridian/acces-boite-audit.mjs`, lecture seule) : avant = pas de mot de passe, message « créez un nouvel accès » ; après = voir la preuve ci-dessous.
+**Preuve prod (30/11/2026, espace robertbrunon, accès de test partagé sur la boîte de Robert, révoqué ensuite)** :
+- Avant (`acces-boite-audit.mjs`, version d'avant le changement) : réglages affichés, aucun mot de passe, texte « créez un nouvel accès ».
+- Après : bouton « Créer un nouveau mot de passe » présent, aucun mot de passe affiché (`acces-boite-audit.mjs`).
+- Deux régénérations successives (`acces-boite-regenerer.mjs`) : réglages lus à l'écran = IMAP `imap.veridian.site:443` SSL/TLS, SMTP `smtp.veridian.site:443` SSL/TLS, identifiant = l'adresse.
+- Bastion (IMAP et SMTP, sans envoyer de mail) : mot de passe courant OK en IMAP et en SMTP ; mot de passe précédent refusé (IMAP AUTHENTICATIONFAILED, SMTP 535).
+- Accès de test révoqué, fichiers de secrets effacés.
 
 ## Épreuves
 `boxapi/setup_test.go` (dont le cas d'origine), `boxaccess/attempts_test.go`, `mailapi/export_test.go` : 19 sabotages vus rouges.
