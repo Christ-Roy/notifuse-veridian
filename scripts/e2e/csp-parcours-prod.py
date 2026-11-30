@@ -16,6 +16,7 @@ ap.add_argument("--sortie", default=".")
 ap.add_argument("--firefox", action="store_true")
 ap.add_argument("--parcours", default="csp-parcours.mjs", help="autre parcours de tests/e2e-veridian (ex. captures-console.mjs), même connexion")
 ap.add_argument("--env", action="append", default=[], help="variable passée au parcours, CLE=valeur (ex. LARGEUR=390)")
+ap.add_argument("--compte", default="", help="adresse d'un compte Veridian de l'espace à connecter (ex. admin ou membre de test) ; vide = propriétaire puis admin")
 a = ap.parse_args()
 import re  # noqa: E402
 if not re.fullmatch(r"[a-z0-9-]+\.mjs", a.parcours) or not re.fullmatch(r"[a-z0-9]{1,40}", a.ws):
@@ -29,6 +30,10 @@ mem = (p or {}).get("members") or []
 # Jamais au nom d'un client (27/11) : seul un compte Veridian de l'espace (propriétaire, puis admin) se connecte.
 owner = next((m for r in ("owner", "admin") for m in mem if m.get("role") == r and m.get("hub_user_id")
               and (m.get("email") or "").lower().endswith("@veridian.site")), None)
+if a.compte:
+    # Compte de test de la preuve (rôle admin ou membre, fiche 95) : seul un @veridian.site relié au Hub.
+    owner = next((m for m in mem if (m.get("email") or "").lower() == a.compte.lower() and m.get("hub_user_id")
+                  and (m.get("email") or "").lower().endswith("@veridian.site")), None)
 if not owner:
     print("NON ABOUTI : aucun compte Veridian propriétaire ou admin relié au Hub dans cet espace", st)
     sys.exit(2)
