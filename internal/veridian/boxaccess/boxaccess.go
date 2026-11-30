@@ -60,6 +60,21 @@ type Access struct {
 	HolderEmail string `json:"holder_email,omitempty"`
 	// ReadOnly : espace suspendu, l'accès lit encore et n'envoie plus. Posé par Guard.
 	ReadOnly bool `json:"-"`
+	// CanReset : la personne qui lit peut régénérer le mot de passe de cet accès (titulaire, ou propriétaire/admin pour un accès d'espace).
+	// Posé par la route de liste, selon l'acteur ; jamais stocké.
+	CanReset bool `json:"can_reset,omitempty"`
+}
+
+// ResetAllowed dit qui peut régénérer le mot de passe d'un accès : la personne qui en est titulaire, et, pour un accès d'espace,
+// le propriétaire ou un admin. Un admin ne touche pas à la boîte d'une autre personne. Un accès révoqué ne se rouvre pas.
+func ResetAllowed(a Access, actorID string, administers bool) bool {
+	if a.RevokedAt != nil || a.Closed {
+		return false
+	}
+	if a.Holder != "" {
+		return actorID != "" && a.Holder == actorID
+	}
+	return administers
 }
 
 // Store lit et écrit les accès (base système).
@@ -171,6 +186,25 @@ func (s *Store) SetDisabled(ctx context.Context, ws, id string, disabled bool) (
 		return nil, ErrNotFound
 	}
 	return a, err
+}
+
+// Reset remplace le mot de passe d'un accès non révoqué par un neuf, rendu une seule fois. L'ancien cesse à l'instant : la base
+// ne garde que l'empreinte, rien à réafficher. Le réglage désactivé reste ce qu'il est.
+func (s *Store) Reset(ctx context.Context, ws, id string) (*Access, string, error) {
+	secret, err := NewSecret()
+	if err != nil {
+		return nil, "", err
+	}
+	row := s.db.QueryRowContext(ctx, `UPDATE veridian_box_access SET secret_hash = $3
+		WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING `+columns, ws, id, hashSecret(secret))
+	a, err := scan(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", ErrNotFound
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return a, secret, nil
 }
 
 // Get rend un accès d'un espace, quel que soit son état.

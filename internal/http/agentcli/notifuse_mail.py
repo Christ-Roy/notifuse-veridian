@@ -279,6 +279,23 @@ def cmd_access_guide(a):
         nc.die(str(e))
 
 
+def cmd_access_reset(a):
+    """Nouveau mot de passe d'un accès : l'ancien cesse aussitôt. Geste humain (fiche 92) : le serveur refuse une clé d'API et l'IA.
+    Le mot de passe ne s'affiche jamais : il part dans un fichier 0600 neuf (--secret-file)."""
+    if not a.secret_file:
+        nc.die("le mot de passe ne s'affiche pas : donner --secret-file F (fichier neuf, 0600). Une personne peut aussi le faire à l'écran : Réglages > Accès aux boîtes mail.")
+    st, data = _post(a, "/api/veridian/mail.access.resetSecret", {"id": a.id})
+    if st == 403 and isinstance(data, dict) and data.get("code") == "human_required":
+        nc.die("refusé : le mot de passe se régénère par une personne, à l'écran Réglages > Accès aux boîtes mail (un agent ou une clé d'API ne le fait pas).")
+    _fail(st, data)
+    fd = os.open(a.secret_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"{data.get('username')}\n{data.get('password')}\n")
+    data["password"] = f"(écrit dans {a.secret_file})"
+    _show(a, data, lambda d: [f"accès {d['access']['id']} : nouveau mot de passe pour {d.get('username')}, ancien coupé",
+                             f"écrit dans {a.secret_file} (0600)"] + format_connection(d.get("connection") or {}))
+
+
 def cmd_access_revoke(a):
     st, data = _post(a, "/api/veridian/mail.access.revoke", {"id": a.id})
     _fail(st, data)
@@ -653,7 +670,7 @@ DOMAIN_COMMANDS = ("domains", "domains:add", "domains:verify", "domains:delete")
 
 COMMANDS = ("mail:boxes", "mail:list", "mail:get", "mail:raw", "mail:attachment", "mail:thread", "mail:threads",
             "mail:update", "mail:send", "mail:reply", "mail:events", "mail:access", "mail:access-create", "mail:access-revoke", "mail:access-guide", "mail:access-disable", "mail:access-enable",
-            "mail:access-profile", "mail:access-test", "mail:export")
+            "mail:access-profile", "mail:access-test", "mail:access-reset", "mail:export")
 
 
 def register(sub):
@@ -767,6 +784,11 @@ def register(sub):
                     "Sans lui, l'accès créé par une personne se ferme avec sa place dans l'espace et se rouvre si elle revient")
     sp.add_argument("--daily-cap", type=int, dest="daily_cap", help="envois par jour (défaut 200, maximum 1000)")
     sp.add_argument("--secret-file", dest="secret_file", help="écrit l'adresse et le mot de passe dans ce fichier neuf (0600) au lieu de l'écran")
+    jsonflag(sp)
+
+    sp = add("mail:access-reset", "nouveau mot de passe d'un accès (l'ancien cesse) ; geste humain, écrit dans --secret-file", cmd_access_reset, ["/api/veridian/mail.access.resetSecret"])
+    sp.add_argument("--id", required=True, help="id de l'accès (mail:access)")
+    sp.add_argument("--secret-file", dest="secret_file", help="écrit l'adresse et le nouveau mot de passe dans ce fichier neuf (0600)")
     jsonflag(sp)
 
     sp = add("mail:access-revoke", "révoque un accès de boîte (les connexions ouvertes sont coupées aussitôt)", cmd_access_revoke, ["/api/veridian/mail.access.revoke"])

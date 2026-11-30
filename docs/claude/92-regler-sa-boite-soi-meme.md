@@ -22,5 +22,23 @@ journal ne le disait. Robert, le même jour, à propos des boîtes louées : tou
 - `mail.access.test` répond par codes (`host`, `port`, `security`, `username`, `password_empty`, `door`, `credentials`, `access_open`, `can_send`,
   `not_suspended`, `profile_active`) ; la console les traduit.
 
+## Retrouver son mot de passe : régénérer (30/11/2026)
+
+**Pourquoi** : Robert, 30/11 : « les user ou admin doivent pouvoir exporter les creds de leur boîte pour les mettre dans leur client mail ». Constat en prod
+(espace robertbrunon, accès d'essai créé le 30/11 puis révoqué) : l'écran « Régler mon application » donnait serveur, port, sécurité et identifiant, mais
+JAMAIS le mot de passe, et disait « créez un nouvel accès ». Cause : la base ne garde que l'empreinte SHA-256 (`secret_hash`), donc rien à réafficher.
+
+**Règle** : pas de révélation (il faudrait stocker le clair, chiffré, avec une clé à gérer). On **régénère** : `mail.access.resetSecret` rend le neuf une
+seule fois, l'ancien cesse à l'instant, les connexions ouvertes avec lui sont coupées (`CloseSessions`). Route SANS idempotence (`writeRoute` interdit).
+- Qui : le titulaire de l'accès ; pour un accès d'espace, propriétaire ou admin (`boxaccess.ResetAllowed`). Un admin ne touche pas à la boîte d'une autre personne.
+- Refusé : clé d'API ou IA (`human_required`), accès révoqué (`revoked`, 409), boîte d'autrui (`not_yours`, 403). Un accès révoqué ne se rouvre pas.
+- `mail.access.list` rend `can_reset` par accès (calculé pour l'acteur) et `workspace_id` ; aucun secret.
+- IA : outil MCP `mail_access_settings` (lecture) : identifiant, serveurs, ports, sécurité, accès, chemin `/console/workspace/<espace>/settings/mailboxes`.
+  Le mot de passe ne passe JAMAIS par l'IA. `TestCatalog_CeQuiResteDehors` ne laisse passer que cette lecture.
+- CLI : `mail:access-reset --id I --secret-file F` (fichier 0600 neuf). Le serveur refuse un agent : la commande le dit et renvoie à l'écran.
+- Console : « Régler mon application » propose « Créer un nouveau mot de passe » (Popconfirm) ; le neuf s'affiche une fois, en mémoire.
+
+**Audit prod** (`tests/e2e-veridian/acces-boite-audit.mjs`, lecture seule) : avant = pas de mot de passe, message « créez un nouvel accès » ; après = voir la preuve ci-dessous.
+
 ## Épreuves
 `boxapi/setup_test.go` (dont le cas d'origine), `boxaccess/attempts_test.go`, `mailapi/export_test.go` : 19 sabotages vus rouges.

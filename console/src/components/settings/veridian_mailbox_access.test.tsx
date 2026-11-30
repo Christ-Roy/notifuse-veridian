@@ -25,6 +25,7 @@ import { ApiError, api } from '../../services/api/client'
 import type { Workspace } from '../../services/api/workspace'
 import type { MailboxAccess, MailboxAccessList } from '../../services/api/veridian_mailbox_access'
 import { VeridianMailboxAccess } from './veridian_mailbox_access'
+import { VeridianMailboxSetup } from './veridian_mailbox_setup'
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
@@ -331,7 +332,7 @@ describe('régler mon application', () => {
     expect(screen.getByText(/The username is your whole address/)).toBeInTheDocument()
     expect(screen.getAllByText('993', { selector: 'code' })).toHaveLength(1)
     expect(screen.getAllByText('465', { selector: 'code' })).toHaveLength(1)
-    expect(screen.getByText(/Password: the one shown when this access was created/)).toBeInTheDocument()
+    expect(screen.getByText(/cannot be shown again/)).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: /Copy Server/ })[0])
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('mail.example.com'))
   })
@@ -515,5 +516,67 @@ describe('consigne de sécurité', () => {
     await open('starttls')
     expect(await screen.findByText(/Choose the security setting shown below/)).toBeInTheDocument()
     expect(screen.queryByText(/not STARTTLS/)).toBeNull()
+  })
+})
+
+describe('régler sans mot de passe : régénérer', () => {
+  const regen = () => ({
+    access: access({ can_reset: true }),
+    username: 'ben@example.com',
+    password: PASSWORD,
+    connection: list().connection
+  })
+
+  it('le titulaire voit « Create a new password », confirme, et le neuf s’affiche une fois', async () => {
+    mockApi(list({ accesses: [access({ can_reset: true })] }), (url) => (url.endsWith('mail.access.resetSecret') ? regen() : undefined))
+    renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: /Set up my app for Phone/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thunderbird' }))
+    expect(screen.queryByTestId('secret-value')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a new password' }))
+    // la confirmation s'ouvre dans une bulle : son bouton est le dernier « Create a new password » du document
+    const ok = (await screen.findAllByRole('button', { name: 'Create a new password' })).at(-1) as HTMLElement
+    fireEvent.click(ok)
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/veridian/mail.access.resetSecret', { workspace_id: 'ws1', id: 'a1' })
+    )
+    expect(await screen.findByTestId('secret-value')).toBeInTheDocument()
+    expect(screen.getByTestId('secret-value').textContent).not.toContain(PASSWORD)
+    fireEvent.click(screen.getByRole('button', { name: /Show Password/ }))
+    expect(screen.getByTestId('secret-value').textContent).toBe(PASSWORD)
+    // jamais dans le stockage du navigateur
+    expect(vi.mocked(localStorage.setItem).mock.calls.flat().join(' ')).not.toContain(PASSWORD)
+  })
+
+  it('sans droit (membre, accès d’un autre) : pas de bouton, on dit à qui demander', async () => {
+    mockApi(list({ accesses: [access({ can_reset: false, holder_user_id: 'u2' })] }))
+    renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: /Set up my app for Phone/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thunderbird' }))
+    expect(screen.queryByRole('button', { name: 'Create a new password' })).toBeNull()
+    expect(await screen.findByText(/Ask the holder of this access, or the owner of the space/)).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalledWith('/api/veridian/mail.access.resetSecret', expect.anything())
+  })
+})
+
+describe('garde du composant : pas de régénération sans droit, même si la page la propose', () => {
+  it('VeridianMailboxSetup ne rend jamais le bouton si can_reset est faux', async () => {
+    const onReset = vi.fn()
+    render(
+      <I18nProvider i18n={i18n}>
+        <VeridianMailboxSetup
+          open
+          onClose={() => undefined}
+          workspaceId="ws1"
+          access={access({ can_reset: false })}
+          connection={list().connection}
+          onReset={onReset}
+        />
+      </I18nProvider>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Thunderbird' }))
+    expect(screen.queryByRole('button', { name: 'Create a new password' })).toBeNull()
+    expect(screen.getByText(/Ask the holder of this access/)).toBeInTheDocument()
+    expect(onReset).not.toHaveBeenCalled()
   })
 })

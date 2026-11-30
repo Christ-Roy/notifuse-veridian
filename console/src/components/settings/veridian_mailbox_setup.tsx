@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Collapse, Drawer, Tabs, theme, Typography } from 'antd'
+import { Alert, Button, Collapse, Drawer, Popconfirm, Tabs, theme, Typography } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 
 import dayjs from '../../lib/dayjs'
@@ -28,9 +28,11 @@ interface Props {
   password?: string
   /** Appelé après un test de connexion : l'écran relit les essais récents. */
   onTested?: () => void
+  /** Régénère le mot de passe de cet accès (fiche 92) ; le neuf revient en `password`. */
+  onReset?: () => void
 }
 
-export function VeridianMailboxSetup({ open, onClose, workspaceId, access, connection, password, onTested }: Props) {
+export function VeridianMailboxSetup({ open, onClose, workspaceId, access, connection, password, onTested, onReset }: Props) {
   const { t } = useLingui()
   return (
     <Drawer
@@ -53,6 +55,7 @@ export function VeridianMailboxSetup({ open, onClose, workspaceId, access, conne
                   access={access}
                   connection={connection}
                   password={password}
+                  onReset={onReset}
                 />
               )
             },
@@ -72,12 +75,14 @@ function SetupSteps({
   workspaceId,
   access,
   connection,
-  password
+  password,
+  onReset
 }: {
   workspaceId: string
   access: MailboxAccess
   connection: MailboxConnection
   password?: string
+  onReset?: () => void
 }) {
   const { t } = useLingui()
   const labels = useMailboxLabels()
@@ -124,14 +129,14 @@ function SetupSteps({
                     key: 'manual',
                     label: t`Enter the values by hand instead`,
                     children: (
-                      <ManualSteps app={app} access={access} connection={connection} password={password} />
+                      <ManualSteps app={app} access={access} connection={connection} password={password} canReset={!!access.can_reset} onReset={onReset} />
                     )
                   }
                 ]}
               />
             </>
           ) : (
-            <ManualSteps app={app} access={access} connection={connection} password={password} />
+            <ManualSteps app={app} access={access} connection={connection} password={password} canReset={!!access.can_reset} onReset={onReset} />
           )}
         </div>
       )}
@@ -223,12 +228,16 @@ function ManualSteps({
   app,
   access,
   connection,
-  password
+  password,
+  canReset,
+  onReset
 }: {
   app: MailboxApp
   access: MailboxAccess
   connection: MailboxConnection
   password?: string
+  canReset: boolean
+  onReset?: () => void
 }) {
   const { t } = useLingui()
   const labels = useMailboxLabels()
@@ -275,9 +284,26 @@ function ManualSteps({
       {password ? (
         <ValueRow label={t`Password`} value={password} secret />
       ) : (
-        <Paragraph type="secondary" style={{ marginTop: 8 }}>
-          {t`Password: the one shown when this access was created. It cannot be shown again. If you lost it, create a new access.`}
-        </Paragraph>
+        <div style={{ marginTop: 8 }}>
+          <Paragraph type="secondary" style={{ marginBottom: 8 }}>
+            {t`The password is not kept in readable form, so it cannot be shown again. To get one you can type in, create a new password: the old one stops working at once.`}
+          </Paragraph>
+          {canReset && onReset ? (
+            <Popconfirm
+              title={t`Create a new password?`}
+              description={t`The old password stops working at once, and the connections open with it are cut.`}
+              okText={t`Create a new password`}
+              cancelText={t`Cancel`}
+              onConfirm={onReset}
+            >
+              <Button>{t`Create a new password`}</Button>
+            </Popconfirm>
+          ) : (
+            <Paragraph type="secondary">
+              {t`Ask the holder of this access, or the owner of the space, to create a new password.`}
+            </Paragraph>
+          )}
+        </div>
       )}
     </div>
   )

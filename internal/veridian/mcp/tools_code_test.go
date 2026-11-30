@@ -22,6 +22,11 @@ func TestCatalog_CeQuiResteDehors(t *testing.T) {
 		require.True(t, out.MatchString(p), p)
 	}
 	for _, tl := range catalog {
+		// Seule lecture des accès de boîte exposée : les réglages de connexion (fiche 92). Aucun mot de passe, aucune écriture.
+		if tl.Path == "/api/veridian/mail.access.list" {
+			assert.False(t, tl.Write, tl.Name)
+			continue
+		}
 		assert.False(t, out.MatchString(tl.Path), "%s : %s", tl.Name, tl.Path)
 	}
 }

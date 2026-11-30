@@ -30,6 +30,8 @@ export interface MailboxAccess {
   holder_email?: string
   closed?: boolean
   closed_reason?: MailboxClosedReason | string
+  /** Vrai si la personne qui lit peut régénérer le mot de passe (titulaire, ou propriétaire/admin pour un accès d'espace). */
+  can_reset?: boolean
 }
 
 export interface MailboxEndpoint {
@@ -215,6 +217,10 @@ export const mailboxAccessService = {
 
   revoke: (workspaceId: string, id: string) =>
     api.post<{ access: MailboxAccess }>(`${BASE}/mail.access.revoke`, { workspace_id: workspaceId, id }),
+
+  /** Nouveau mot de passe : l'ancien cesse aussitôt, les connexions ouvertes avec lui sont coupées. Rendu une seule fois. */
+  resetSecret: (workspaceId: string, id: string) =>
+    api.post<MailboxCreateResult>(`${BASE}/mail.access.resetSecret`, { workspace_id: workspaceId, id }),
 
   /** Lien public d'un profil .mobileconfig : 15 minutes, sans mot de passe. */
   profileLink: (workspaceId: string, id: string) =>

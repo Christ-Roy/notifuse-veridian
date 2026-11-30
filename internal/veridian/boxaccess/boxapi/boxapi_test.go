@@ -37,6 +37,7 @@ type memStore struct {
 	one       *boxaccess.Access
 	reason    string
 	suspended bool
+	resets    int
 }
 
 func (m *memStore) Create(_ context.Context, a boxaccess.Access) (*boxaccess.Access, string, error) {

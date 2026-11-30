@@ -19,6 +19,11 @@ func TestCatalog_AucunOutilNeToucheAuxPlafonds(t *testing.T) {
 	forbidden := regexp.MustCompile(`(?i)policy\.(set|reset|priority)|stock\.config|emailProfiles\.(setUsage|pause|resume|create|verify)|integrations|settings|workspaces|queue\.(recompute|cancel)|mail\.access|keys`)
 	assert.True(t, forbidden.MatchString("/api/veridian/policy.set"), "le garde-fou voit bien un réglage")
 	for _, tl := range catalog {
+		// Lecture seule des accès de boîte (plafond d'envoi par accès inclus) : aucune écriture, donc aucun réglage touché.
+		if tl.Path == "/api/veridian/mail.access.list" {
+			assert.False(t, tl.Write, tl.Name)
+			continue
+		}
 		assert.False(t, forbidden.MatchString(tl.Path), "%s : %s", tl.Name, tl.Path)
 	}
 }

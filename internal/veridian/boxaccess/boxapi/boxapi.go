@@ -25,6 +25,7 @@ type Store interface {
 	Revoke(ctx context.Context, ws, id string) (*boxaccess.Access, error)
 	SetDisabled(ctx context.Context, ws, id string, disabled bool) (*boxaccess.Access, error)
 	Get(ctx context.Context, ws, id string) (*boxaccess.Access, error)
+	Reset(ctx context.Context, ws, id string) (*boxaccess.Access, string, error)
 	Match(ctx context.Context, ws, address, secret string) (*boxaccess.Access, error)
 	Reason(ctx context.Context, a *boxaccess.Access) (string, error)
 	HolderEmails(ctx context.Context, ws string) (map[string]string, error)
@@ -89,6 +90,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/veridian/mail.access.list", h.RequireAuth(http.HandlerFunc(h.list)))
 	mux.Handle("POST /api/veridian/mail.access.create", h.RequireAuth(http.HandlerFunc(h.create)))
 	mux.Handle("POST /api/veridian/mail.access.revoke", h.RequireAuth(http.HandlerFunc(h.revoke)))
+	mux.Handle("POST /api/veridian/mail.access.resetSecret", h.RequireAuth(http.HandlerFunc(h.resetSecret)))
 	h.registerSetup(mux)
 }
 
@@ -149,7 +151,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	ws := r.URL.Query().Get("workspace_id")
-	ctx, _, ok := h.authorize(w, r, ws, domain.PermissionTypeRead)
+	ctx, actor, ok := h.authorize(w, r, ws, domain.PermissionTypeRead)
 	if !ok {
 		return
 	}
@@ -166,9 +168,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	addrs := []string{}
 	for i := range l {
 		l[i].HolderEmail = emails[l[i].Holder]
+		l[i].CanReset = actor.Kind == "humain" && boxaccess.ResetAllowed(l[i], actor.ID, actor.Owner)
 		addrs = append(addrs, l[i].Address)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"accesses": l, "connection": h.Connection,
+	writeJSON(w, http.StatusOK, map[string]any{"workspace_id": ws, "accesses": l, "connection": h.Connection,
 		"attempts": boxaccess.Journal.Of(addrs, 20), "attempts_since": boxaccess.Journal.Since().Format(time.RFC3339)})
 }
 
@@ -267,4 +270,46 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 	boxaccess.CloseSessions(a.ID)
 	h.Log.WithFields(map[string]interface{}{"workspace_id": a.WorkspaceID, "access_id": a.ID, "by": actor.Label()}).Info("Box access revoked")
 	writeJSON(w, http.StatusOK, map[string]any{"access": a})
+}
+
+// resetSecret régénère le mot de passe d'un accès (fiche 92) : l'ancien cesse à l'instant et les connexions ouvertes avec lui sont
+// coupées. Geste humain seulement : jamais une clé d'API, jamais l'IA. Titulaire de l'accès, ou propriétaire/admin pour un accès
+// d'espace. Le mot de passe est rendu dans cette réponse seulement (no-store) ; route sans idempotence, il n'est jamais persisté.
+func (h *Handler) resetSecret(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		WorkspaceID string `json:"workspace_id"`
+		ID          string `json:"id"`
+	}
+	if !decode(w, r, &q) {
+		return
+	}
+	ctx, actor, ok := h.authorize(w, r, q.WorkspaceID, domain.PermissionTypeWrite)
+	if !ok {
+		return
+	}
+	if actor.Kind != "humain" {
+		writeErr(w, http.StatusForbidden, "human_required", "le mot de passe se régénère par une personne, dans Réglages > Accès aux boîtes")
+		return
+	}
+	cur, err := h.Store.Get(ctx, q.WorkspaceID, q.ID)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	if cur.RevokedAt != nil {
+		writeErr(w, http.StatusConflict, "revoked", "cet accès est révoqué : il ne se rouvre pas, en créer un autre")
+		return
+	}
+	if !boxaccess.ResetAllowed(*cur, actor.ID, actor.Owner) {
+		writeErr(w, http.StatusForbidden, "not_yours", "cet accès appartient à une autre personne : seul son titulaire peut en changer le mot de passe")
+		return
+	}
+	a, secret, err := h.Store.Reset(ctx, q.WorkspaceID, q.ID)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	boxaccess.CloseSessions(a.ID)
+	h.Log.WithFields(map[string]interface{}{"workspace_id": a.WorkspaceID, "access_id": a.ID, "by": actor.Label()}).Info("Box access password reset")
+	writeJSON(w, http.StatusOK, map[string]any{"access": a, "username": a.Address, "password": secret, "connection": h.Connection})
 }

@@ -71,6 +71,23 @@ export function VeridianMailboxAccess({ workspaceId, workspace, isOwner }: Props
     setSetupFallback(null)
   }
 
+  // Nouveau mot de passe : le neuf ne vit qu'en mémoire, le temps de régler l'application ; l'ancien cesse côté serveur.
+  const resetPassword = async (a: MailboxAccess) => {
+    setPending(a.id)
+    try {
+      const result = await mailboxAccessService.resetSecret(workspaceId, a.id)
+      setSetupFallback(result.access)
+      setSetupPassword(result.password)
+      setSetupId(a.id)
+      message.success(t`New password created. The old one no longer works.`)
+      await query.refetch()
+    } catch (err) {
+      message.error(labels.errorOf(err))
+    } finally {
+      setPending('')
+    }
+  }
+
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
     setPending(id)
     try {
@@ -214,6 +231,7 @@ export function VeridianMailboxAccess({ workspaceId, workspace, isOwner }: Props
         connection={data?.connection ?? {}}
         password={setupPassword}
         onTested={() => void query.refetch()}
+        onReset={setupAccess && setupAccess.can_reset ? () => void resetPassword(setupAccess) : undefined}
       />
     </div>
   )

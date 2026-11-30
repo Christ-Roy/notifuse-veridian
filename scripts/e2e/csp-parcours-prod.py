@@ -53,6 +53,13 @@ for line in pr.stdout.splitlines():
     if line.startswith("CAPTURE "):
         _, nom, b64 = line.split(" ", 2)
         open(os.path.join(a.sortie, f"{os.path.splitext(a.parcours)[0]}_{nom}.jpg"), "wb").write(base64.b64decode(b64))
+    elif line.startswith("SECRET "):
+        # Un secret transmis par un parcours (nouveau mot de passe d'un accès, fiche 92) : fichier 0600 neuf, jamais affiché.
+        chemin = os.path.join(a.sortie, f"secret-{os.path.splitext(a.parcours)[0]}.txt")
+        fd = os.open(chemin, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(base64.b64decode(line.split(" ", 1)[1]) + b"\n")
+        print(f"secret écrit (0600) dans {chemin}, non affiché")
     elif line.startswith("RESULTAT") or "NON ABOUTI" in line:
         print(line)
 print("code", pr.returncode)
