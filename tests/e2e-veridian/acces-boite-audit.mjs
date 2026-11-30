@@ -47,6 +47,7 @@ res.dialogue = {
   identifiant: texte.includes((await carte.locator('strong, .ant-typography').first().innerText().catch(() => '')).trim())
 }
 res.mot_de_passe_retrouvable = res.dialogue.secret_visible
+res.bouton_regenerer = (await dialogue.getByRole('button', { name: /Créer un nouveau mot de passe|Create a new password/ }).count()) > 0
 res.message_nouvel_acces = res.dialogue.texte_nouvel_acces
 await capture('dialogue_regler')
 console.log('RESULTAT ' + JSON.stringify(res))

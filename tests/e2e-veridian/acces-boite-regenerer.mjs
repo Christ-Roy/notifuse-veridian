@@ -25,7 +25,7 @@ await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {})
 await pause(2000)
 
 const res = { actifs: 0, bouton_reglage: false, mot_de_passe_affiche_avant: false, bouton_regenerer: false, regeneree: false,
-  ancien_message_absent: false, reglages: {}, secret_masque_apres: false }
+  ancien_message_absent: false, reglages: [], secret_masque_apres: false }
 const cartes = page.locator('[data-state="active"]')
 res.actifs = await cartes.count()
 if (res.actifs === 0) { console.log('RESULTAT ' + JSON.stringify(res)); console.log('NON ABOUTI : aucun accès actif'); await browser.close(); process.exit(2) }
@@ -45,7 +45,7 @@ for (let i = 0; i < n; i++) {
   const libelle = (await g.getAttribute('aria-label')) || ''
   if (/Mot de passe|Password/.test(libelle)) continue
   const code = await g.locator('code').first().innerText().catch(() => '')
-  if (code) res.reglages[libelle] = code.trim()
+  if (code) res.reglages.push([libelle, code.trim()])
 }
 res.mot_de_passe_affiche_avant = (await dialogue.locator('[data-testid="secret-value"]').count()) > 0
 res.ancien_message_absent = !/créez un nouvel accès|create a new access/i.test((await dialogue.innerText()) || '')
