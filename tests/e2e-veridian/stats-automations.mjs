@@ -2,7 +2,8 @@
 // vrai navigateur (lecture seule). Relève les erreurs de page, l'écran « Something went wrong » et les infobulles
 // restées affichées après le clic (29/11/2026 : les deux remontés par Robert, aucun parcours n'ouvrait ce tiroir).
 // Lancé par : scripts/e2e/csp-parcours-prod.py <espace> --parcours stats-automations.mjs
-// Sortie : « CAPTURE nom base64 », « RESULTAT {...} ». Code : 0 sain, 1 erreur ou infobulle collée, 2 non abouti.
+// Sortie : « CAPTURE nom base64 », « RESULTAT {...} ». Code : 0 sain, 1 erreur, infobulle collée, tiroir vide ou nœuds
+// qui se recouvrent, 2 non abouti.
 import { chromium } from '@playwright/test'
 
 const WS = process.argv[2]
@@ -22,7 +23,7 @@ await page.goto(`${base}/console/workspace/${WS}/automations`, { timeout: 90000 
 const boutons = page.locator('[data-testid="automation-stats-button"], button:has(svg.lucide-pie-chart), button:has(svg.lucide-chart-pie)')
 try { await boutons.first().waitFor({ timeout: 45000 }) } catch { console.log('NON ABOUTI : aucune automation'); process.exit(2) }
 
-const res = { automations: await boutons.count(), ouvertes: 0, plantages: 0, infobulles_collees: 0, erreurs }
+const res = { automations: await boutons.count(), ouvertes: 0, plantages: 0, infobulles_collees: 0, tiroirs_vides: 0, chevauchements: 0, ecart_min_px: null, erreurs }
 for (let i = 0; i < Math.min(res.automations, MAX); i++) {
   await boutons.nth(i).hover()
   await page.waitForTimeout(400)
@@ -42,6 +43,27 @@ for (let i = 0; i < Math.min(res.automations, MAX); i++) {
     continue
   }
   res.ouvertes++
+  // 30/11/2026 : un tiroir VIDE (aucun nœud visible) passait pour sain (plantages 0). On compte les nœuds réellement
+  // visibles et on mesure leurs boîtes : un recouvrement est un échec, l'écart vertical minimal est relevé.
+  await page.waitForTimeout(1500)
+  const boites = await page.locator('.react-flow__node').evaluateAll((els) =>
+    els
+      .filter((e) => getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().height > 0)
+      .map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+  ).catch(() => [])
+  if (boites.length === 0) res.tiroirs_vides++
+  for (let a = 0; a < boites.length; a++) {
+    for (let c = a + 1; c < boites.length; c++) {
+      const A = boites[a], B = boites[c]
+      const dx = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x)
+      const dy = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y)
+      if (dx > 1 && dy > 1) res.chevauchements++
+      else if (dx > 1) {
+        const ecart = Math.round(-dy)
+        res.ecart_min_px = res.ecart_min_px === null ? ecart : Math.min(res.ecart_min_px, ecart)
+      }
+    }
+  }
   if (i === 0) {
     const b = await page.screenshot({ type: 'jpeg', quality: 70 })
     console.log(`CAPTURE tiroir_${i} ${b.toString('base64')}`)
@@ -59,4 +81,4 @@ for (let i = 0; i < Math.min(res.automations, MAX); i++) {
 }
 await browser.close()
 console.log('RESULTAT ' + JSON.stringify(res))
-process.exit(res.plantages || res.infobulles_collees || erreurs.length ? 1 : 0)
+process.exit(res.plantages || res.infobulles_collees || res.tiroirs_vides || res.chevauchements || erreurs.length ? 1 : 0)
