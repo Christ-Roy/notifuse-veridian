@@ -14,6 +14,9 @@ scripts/veridian/frozen-files-check.sh || { rc=$?; [ "$rc" = "2" ] || exit 1; }
 # Couverture CLI embarquée (fiche 76) : chaque route /api/* du routeur a sa commande, la CLI embarquée
 # est intègre (MANIFEST) et à jour de sa source. Un echec bloque ; « non abouti » (rc 2) previent sans bloquer.
 scripts/veridian/cli-coverage-check.sh || { rc=$?; [ "$rc" = "2" ] || exit 1; }
+# Gabarits d'environnement des jobs Notifuse (fiche 104) : rendus avec des valeurs factices, deux CLÉ= sur une même ligne = rouge.
+python3 scripts/veridian/check-deploy-env.py deploy/notifuse.nomad.hcl deploy/notifuse-staging.nomad.hcl || { rc=$?; [ "$rc" = "2" ] || exit 1; }
+python3 scripts/veridian/check-deploy-env.py --selftest >/dev/null || exit 1
 # Étapes LOURDES : hors du bastion par scripts/ci/lourd-ou-local.sh (lourd-si-bastion ; si lourd n'a rien fait tourner, relancées
 # ici en nice -n 19). Jamais sautées : un rouge bloque, et il n'y a plus de « non abouti » qui laisse passer (règle du 26/11).
 # Typecheck des E2E + test de l'aide de signature Hub (vecteurs Go), seulement si le push touche tests/e2e-veridian.
