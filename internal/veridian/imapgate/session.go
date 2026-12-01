@@ -35,6 +35,8 @@ var folders = []folderDef{
 	{"Rejets", mailbox.BoxRejects, nil, false},
 	{"Sent", mailbox.BoxSent, []imap.MailboxAttr{imap.MailboxAttrSent}, false},
 	{"Drafts", mailbox.BoxDrafts, []imap.MailboxAttr{imap.MailboxAttrDrafts}, true},
+	{"Archive", mailbox.BoxArchive, []imap.MailboxAttr{imap.MailboxAttrArchive}, false},
+	{"Junk", mailbox.BoxJunk, []imap.MailboxAttr{imap.MailboxAttrJunk}, false},
 	{"Trash", mailbox.BoxTrash, []imap.MailboxAttr{imap.MailboxAttrTrash}, false},
 }
 
@@ -351,9 +353,12 @@ func (s *session) Namespace() (*imap.NamespaceData, error) {
 }
 
 // Dossiers fixes : créer, renommer ou supprimer n'a pas de sens ; s'abonner est toujours vrai.
-func (s *session) Create(string, *imap.CreateOptions) error         { return errReadOnly }
-func (s *session) Delete(string) error                              { return errReadOnly }
-func (s *session) Rename(string, string, *imap.RenameOptions) error { return errReadOnly }
+// errFixed : les dossiers sont fixes (Archive, Junk, Drafts... ne se créent pas) ; le texte dit pourquoi, pour que Mail n'insiste pas.
+var errFixed = no(imap.ResponseCodeCannot, "dossiers fixes : creer, supprimer ou renommer un dossier n'est pas possible")
+
+func (s *session) Create(string, *imap.CreateOptions) error         { return errFixed }
+func (s *session) Delete(string) error                              { return errFixed }
+func (s *session) Rename(string, string, *imap.RenameOptions) error { return errFixed }
 func (s *session) Subscribe(name string) error {
 	if _, ok := folderOf(name); !ok {
 		return errNoFolder

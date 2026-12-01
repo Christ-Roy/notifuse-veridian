@@ -69,7 +69,24 @@ l'ancien repli postmaster@ (plus petite adresse tous espaces confondus) tombait 
 ses réponses chez lui. `messagerie-nord-776.fr=robertbrunon`. Le relais nord garde en local archive@ et contact@
 seulement si on le lui demande : depuis le 26/11 il remet tout le reste à `smtp:[mx.veridian.site]:25`.
 
-- Dossiers : `INBOX` (réponses, autres), `Rejets` (rebonds, rapports), `Sent`, `Drafts` (brouillons, voir plus bas), `Trash` (masqués).
+- Dossiers (01/12/2026) :
+
+  | Dossier | Attribut | Contenu | Sens d'un MOVE |
+  |---|---|---|---|
+  | `INBOX` | — | réponses et autres, **à traiter** (`handled_at` vide) | vers Archive : traité ; vers Junk : indésirable ; vers Trash : masqué |
+  | `Archive` | `\Archive` | réponses et autres **traités** (`handled_at` renseigné, la vérité de la console) | vers INBOX : à traiter de nouveau |
+  | `Junk` | `\Junk` | messages marqués indésirables par le client (drapeau `junk` du profil, hors état partagé) | vers INBOX : restauré ; vers Archive : traité |
+  | `Rejets` | — | rebonds, rapports (vue fixe) | refusé |
+  | `Sent` | `\Sent` | envois (vue fixe) | refusé |
+  | `Drafts` | `\Drafts` | brouillons, voir plus bas | APPEND seulement ; MOVE vers Trash efface |
+  | `Trash` | `\Trash` | masqués ; purger la corbeille masque | vers INBOX : restauré |
+
+  **Règle de cohérence** : un traité depuis la console sort de la réception IMAP et apparaît dans Archive ; un archivé depuis Mail
+  apparaît traité dans `/inbox`. Un indésirable ne traite pas le message côté console. Un COPY vers Archive ou Junk est refusé
+  (`CANNOT`, « utilisez Deplacer (MOVE) ») : un message ne peut pas être dans deux dossiers de la réception. CREATE, DELETE et
+  RENAME répondent `CANNOT` avec le motif (« dossiers fixes »), pour que Mail n'insiste pas.
+  **Changement de comportement (01/12)** : les messages déjà traités sortent de l'INBOX IMAP et se retrouvent dans Archive.
+  **Non fait** : un indésirable n'exclut pas encore le contact des prochains envois (à décider, voir le rapport).
   Rien n'est supprimé hors brouillons : purger la corbeille masque, l'API garde tout. UID = `seq`, jamais réattribué. Un dépôt dans
   `Sent` ou dans un dossier inconnu est refusé, jamais avalé. Capacité SPECIAL-USE annoncée : `Sent` `\Sent`, `Drafts` `\Drafts`,
   `Trash` `\Trash`.

@@ -419,6 +419,10 @@ func (s *session) Copy(set imap.NumSet, dest string) (*imap.CopyData, error) {
 	if !ok {
 		return nil, no(imap.ResponseCodeTryCreate, "dossier inconnu")
 	}
+	if f.box == mailbox.BoxArchive || f.box == mailbox.BoxJunk {
+		// Un message ne peut être dans deux dossiers de la réception : on déplace (MOVE), on ne copie pas.
+		return nil, no(imap.ResponseCodeCannot, "copie impossible vers ce dossier : utilisez Deplacer (MOVE)")
+	}
 	if f.box != mailbox.BoxTrash {
 		return nil, errReadOnly
 	}
@@ -433,7 +437,12 @@ func (s *session) copyData(idx []int, dest folderDef) *imap.CopyData {
 	return &imap.CopyData{UIDValidity: s.uidValidity(dest), SourceUIDs: uids, DestUIDs: uids}
 }
 
-// Move : vers la corbeille (masqué), ou de la corbeille vers le dossier d'origine (remis).
+// movable : dossiers de la réception qu'un MOVE déplace (Rejets et Sent sont des vues fixes).
+func movable(b mailbox.BoxFolder) bool {
+	return b == mailbox.BoxInbox || b == mailbox.BoxArchive || b == mailbox.BoxJunk || b == mailbox.BoxTrash
+}
+
+// Move : entre INBOX, Archive, Junk et Trash. Archiver marque traité (même vérité que la console), indésirable marque le profil.
 func (s *session) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) error {
 	if s.sel == nil {
 		return errNotOpened
@@ -445,9 +454,10 @@ func (s *session) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) e
 	if !ok {
 		return no(imap.ResponseCodeTryCreate, "dossier inconnu")
 	}
-	toTrash, fromTrash := f.box == mailbox.BoxTrash, s.sel.box == mailbox.BoxTrash
+	toTrash := f.box == mailbox.BoxTrash
 	// Un brouillon ne va qu'à la corbeille (il y est effacé, sans copie) ; rien ne se range dans Drafts par MOVE, c'est APPEND.
-	if s.readOnly || f.draft || (s.sel.draft && !toTrash) || (!s.sel.draft && toTrash == fromTrash) {
+	// Entre dossiers de la réception (INBOX, Archive, Junk, Trash) : BoxMove écrit l'état (traité, indésirable, masqué).
+	if s.readOnly || f.draft || (s.sel.draft && !toTrash) || (!s.sel.draft && (!movable(s.sel.box) || !movable(f.box) || s.sel.box == f.box)) {
 		return errReadOnly
 	}
 	idx := s.pick(set)
@@ -467,7 +477,7 @@ func (s *session) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) e
 		if s.sel.draft {
 			err = s.srv.cfg.Drafts.DraftDelete(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID)
 		} else {
-			err = s.srv.cfg.Boxes.BoxSetFlags(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, e.Flags, &toTrash)
+			err = s.srv.cfg.Boxes.BoxMove(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, e.Flags, f.box, "imap:"+s.acc.Address)
 		}
 		cancel()
 		if err != nil {

@@ -14,7 +14,7 @@ func boxStore(t *testing.T) (*Store, func(uid uint32, profile, to, subject strin
 	t.Helper()
 	st, db := testStore(t)
 	for _, sp := range veridianmig.Default.List() {
-		if sp.Number == 75 {
+		if sp.Number == 75 || sp.Number == 90 {
 			for _, q := range sp.Workspace {
 				if _, err := db.Exec(q); err != nil {
 					t.Fatal(err)
@@ -91,7 +91,7 @@ func TestBoxIndex_FoldersFlagsAndScope(t *testing.T) {
 func TestBoxIndex_WaitsForFreshRows(t *testing.T) {
 	st, db := testStore(t)
 	for _, sp := range veridianmig.Default.List() {
-		if sp.Number == 75 {
+		if sp.Number == 75 || sp.Number == 90 {
 			for _, q := range sp.Workspace {
 				if _, err := db.Exec(q); err != nil {
 					t.Fatal(err)

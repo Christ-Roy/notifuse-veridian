@@ -21,6 +21,9 @@ const (
 	BoxTrash   BoxFolder = "Trash"
 	// BoxDrafts : dossier des brouillons, servi par DraftIndex (pas par BoxIndex).
 	BoxDrafts BoxFolder = "Drafts"
+	// BoxArchive : messages traités (handled_at), hors de la réception. BoxJunk : indésirables marqués par le client.
+	BoxArchive BoxFolder = "Archive"
+	BoxJunk    BoxFolder = "Junk"
 )
 
 // BoxMaxMessages : un dossier montre au plus ses N messages les plus récents.
@@ -30,7 +33,13 @@ const BoxMaxMessages = 20000
 const boxPurgedFlag = "$purged"
 
 var boxFolderWhere = map[BoxFolder]string{
-	BoxInbox:   `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND NOT COALESCE(f.hidden, FALSE)`,
+	// La réception = à traiter : un message traité (ou archivé depuis un client) n'y est plus, il est dans Archive.
+	BoxInbox: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND m.handled_at IS NULL
+		AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
+	BoxArchive: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND m.handled_at IS NOT NULL
+		AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
+	BoxJunk: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND COALESCE(f.junk, FALSE)
+		AND NOT COALESCE(f.hidden, FALSE)`,
 	BoxRejects: `m.direction = 'in' AND m.kind IN ('bounce_hard','bounce_soft','dsn') AND NOT COALESCE(f.hidden, FALSE)`,
 	BoxSent:    `m.direction = 'out' AND NOT COALESCE(f.hidden, FALSE)`,
 	BoxTrash:   `COALESCE(f.hidden, FALSE) AND NOT ('` + boxPurgedFlag + `' = ANY(COALESCE(f.flags, '{}')))`,
@@ -162,4 +171,66 @@ func toCRLF(b []byte) []byte {
 		out = append(out, c)
 	}
 	return out
+}
+
+// BoxMove range un message du profil dans un dossier de la boîte (MOVE du client). L'état partagé suit la console :
+//   - Archive : « traité » (handled_at, par « by ») ; INBOX : « à traiter » (handled_at vidé) ; hors de la réception.
+//   - Junk : drapeau indésirable du profil seulement (l'état partagé ne bouge pas) ; INBOX et Archive l'excluent.
+//   - Trash : masqué (rien n'est supprimé, purger vide la corbeille).
+//
+// Un message d'un autre profil, ou absent, est sans effet (ErrNotFound). Le drapeau et l'état traité s'écrivent dans une
+// même transaction, sinon l'écran et la boîte divergeraient à une panne près.
+func (s *Store) BoxMove(ctx context.Context, ws, profileID, id string, flags []string, dest BoxFolder, by string) error {
+	db, err := s.db(ctx, ws)
+	if err != nil {
+		return err
+	}
+	var hidden, junk bool
+	var handled *bool // nil : inchangé
+	switch dest {
+	case BoxInbox:
+		h := false
+		handled = &h
+	case BoxArchive:
+		h := true
+		handled = &h
+	case BoxJunk:
+		junk = true
+	case BoxTrash:
+		hidden = true
+	default:
+		return ErrNotFound
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var owned bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM veridian_mail_message WHERE id = $1 AND profile_id = $2)`,
+		id, profileID).Scan(&owned); err != nil {
+		return err
+	}
+	if !owned {
+		return ErrNotFound
+	}
+	if handled != nil {
+		if *handled {
+			_, err = tx.ExecContext(ctx, `UPDATE veridian_mail_message SET handled_at = COALESCE(handled_at, NOW()), handled_by = $2, updated_at = NOW()
+				WHERE id = $1 OR (dedup_key IS NOT NULL AND dedup_key = (SELECT dedup_key FROM veridian_mail_message WHERE id = $1))`, id, by)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE veridian_mail_message SET handled_at = NULL, handled_by = NULL, updated_at = NOW()
+				WHERE id = $1 OR (dedup_key IS NOT NULL AND dedup_key = (SELECT dedup_key FROM veridian_mail_message WHERE id = $1))`, id)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_mail_box_flag (profile_id, message_id, flags, hidden, junk, updated_at)
+		VALUES ($1, $2, $3, $4, $5, NOW())
+		ON CONFLICT (profile_id, message_id) DO UPDATE SET flags = EXCLUDED.flags, hidden = EXCLUDED.hidden, junk = EXCLUDED.junk, updated_at = NOW()`,
+		profileID, id, pq.Array(nonNilStr(flags)), hidden, junk); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

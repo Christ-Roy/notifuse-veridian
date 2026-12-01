@@ -56,11 +56,13 @@ func (f *fakeAuth) Alive(_ context.Context, id string) (*boxaccess.Access, error
 func (f *fakeAuth) Touch(context.Context, string) error { return nil }
 
 type fakeMsg struct {
-	m      *mailbox.Message
-	folder mailbox.BoxFolder
-	flags  []string
-	hidden bool
-	purged bool
+	m       *mailbox.Message
+	folder  mailbox.BoxFolder
+	flags   []string
+	hidden  bool
+	purged  bool
+	handled bool // traité (console ou Archive)
+	junk    bool // indésirable (drapeau du profil)
 }
 
 // fakeBoxes reproduit le contrat du dépôt, cloisonnement par profil compris.
@@ -100,8 +102,15 @@ func (b *fakeBoxes) BoxIndex(_ context.Context, _, profile string, folder mailbo
 	var out []mailbox.BoxEntry
 	for _, x := range b.msgs {
 		in := x.folder == folder && !x.hidden
-		if folder == mailbox.BoxTrash {
+		switch folder {
+		case mailbox.BoxTrash:
 			in = x.hidden && !x.purged
+		case mailbox.BoxInbox:
+			in = in && !x.handled && !x.junk
+		case mailbox.BoxArchive:
+			in = x.folder == mailbox.BoxInbox && x.handled && !x.hidden && !x.junk
+		case mailbox.BoxJunk:
+			in = x.folder == mailbox.BoxInbox && x.junk && !x.hidden
 		}
 		if x.m.ProfileID != profile || !in {
 			continue
@@ -134,6 +143,30 @@ func (b *fakeBoxes) BoxSetFlags(_ context.Context, _, profile, id string, flags 
 		if hidden != nil {
 			x.hidden = *hidden
 		}
+	}
+	return nil
+}
+
+// BoxMove reproduit le contrat du dépôt : Archive = traité, INBOX = à traiter, Junk = drapeau, Trash = masqué.
+func (b *fakeBoxes) BoxMove(_ context.Context, _, profile, id string, _ []string, dest mailbox.BoxFolder, _ string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.calls++
+	x := b.msgs[id]
+	if x == nil || x.m.ProfileID != profile {
+		return mailbox.ErrNotFound
+	}
+	switch dest {
+	case mailbox.BoxInbox:
+		x.handled, x.junk, x.hidden = false, false, false
+	case mailbox.BoxArchive:
+		x.handled, x.junk, x.hidden = true, false, false
+	case mailbox.BoxJunk:
+		x.junk, x.hidden = true, false
+	case mailbox.BoxTrash:
+		x.junk, x.hidden = false, true
+	default:
+		return mailbox.ErrNotFound
 	}
 	return nil
 }
@@ -306,10 +339,10 @@ func TestFolders_ScopedToProfile(t *testing.T) {
 	for _, l := range ls {
 		names = append(names, l.Mailbox)
 	}
-	if strings.Join(names, ",") != "INBOX,Rejets,Sent,Drafts,Trash" {
+	if strings.Join(names, ",") != "INBOX,Rejets,Sent,Drafts,Archive,Junk,Trash" {
 		t.Fatalf("dossiers: %v", names)
 	}
-	for folder, want := range map[string]uint32{"INBOX": 1, "Rejets": 1, "Sent": 1, "Drafts": 0, "Trash": 0} {
+	for folder, want := range map[string]uint32{"INBOX": 1, "Rejets": 1, "Sent": 1, "Drafts": 0, "Archive": 0, "Junk": 0, "Trash": 0} {
 		d, err := c.Select(folder, nil).Wait()
 		if err != nil || d.NumMessages != want {
 			t.Fatalf("%s: %v %v", folder, d, err)

@@ -58,6 +58,8 @@ type Boxes interface {
 	BoxSetFlags(ctx context.Context, ws, profileID, id string, flags []string, hidden *bool) error
 	BoxPurge(ctx context.Context, ws, profileID, id string, flags []string) error
 	BoxSentKnown(ctx context.Context, ws, profileID string, messageIDs []string) (bool, error)
+	// BoxMove range un message dans un dossier (Archive : traité ; Junk : indésirable ; INBOX : à traiter ; Trash : masqué).
+	BoxMove(ctx context.Context, ws, profileID, id string, flags []string, dest mailbox.BoxFolder, by string) error
 }
 
 // Drafts : le dossier « Drafts » (SPECIAL-USE \Drafts). Un brouillon se range, se lit et s'efface pour de vrai ; son numéro
