@@ -44,7 +44,7 @@ func get(t *testing.T, url string) (int, http.Header, string, error) {
 func boxView(t *testing.T, e *env) {
 	t.Helper()
 	for _, sp := range veridianmig.Default.List() {
-		if sp.Number != 75 {
+		if sp.Number != 75 && sp.Number != 90 { // 90 : colonne junk de la vue des dossiers
 			continue
 		}
 		for _, q := range sp.Workspace {

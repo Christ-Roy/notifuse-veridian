@@ -86,6 +86,11 @@ seulement si on le lui demande : depuis le 26/11 il remet tout le reste à `smtp
   (`CANNOT`, « utilisez Deplacer (MOVE) ») : un message ne peut pas être dans deux dossiers de la réception. CREATE, DELETE et
   RENAME répondent `CANNOT` avec le motif (« dossiers fixes »), pour que Mail n'insiste pas.
   **Changement de comportement (01/12)** : les messages déjà traités sortent de l'INBOX IMAP et se retrouvent dans Archive.
+  **Export « Boîte de réception » (`mail:export --folder inbox`, route `mail.export`) : même vue que la réception IMAP.**
+  Un traité n'y figure plus ; il est dans Archive, et dans l'export de Archive (la route `mail.export` ne connaît pas encore
+  ce dossier, à ajouter si besoin). Mesuré le 01/12, avant déploiement, sur les boîtes de robertbrunon : `nord-propre-1` 1 traité
+  hors rebonds (sortira de la réception, export inbox 189 messages avant), `relai-agence-2` 0 (233 messages inchangés),
+  `Gmail réponses` 1 traité. Changement voulu, visible, à signaler aux clients qui exportent leur réception.
   **Non fait** : un indésirable n'exclut pas encore le contact des prochains envois (à décider, voir le rapport).
   Rien n'est supprimé hors brouillons : purger la corbeille masque, l'API garde tout. UID = `seq`, jamais réattribué. Un dépôt dans
   `Sent` ou dans un dossier inconnu est refusé, jamais avalé. Capacité SPECIAL-USE annoncée : `Sent` `\Sent`, `Drafts` `\Drafts`,
