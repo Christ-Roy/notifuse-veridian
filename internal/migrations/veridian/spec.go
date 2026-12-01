@@ -44,6 +44,7 @@ var Reserved = map[int]string{
 	88: "Liens",
 	89: "Drafts",
 	90: "Archive",
+	92: "Classif",
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une

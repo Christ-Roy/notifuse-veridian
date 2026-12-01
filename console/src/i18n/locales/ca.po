@@ -1691,6 +1691,10 @@ msgstr "automàtic"
 msgid "Auto"
 msgstr "Automàtic"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Auto-reply"
+msgstr ""
+
 #: src/pages/BroadcastsPage.tsx
 msgid "Auto-send Winner"
 msgstr "Enviar guanyador automàticament"
@@ -2197,6 +2201,14 @@ msgstr "Farciment del botó"
 msgid "Button Size"
 msgstr "Mida del botó"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "By date"
+msgstr ""
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "By interest"
+msgstr ""
+
 #: src/pages/SendQueuePage.tsx
 msgid "By reason"
 msgstr ""
@@ -2504,6 +2516,10 @@ msgstr ""
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Classes to never contact"
+msgstr ""
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Classifying…"
 msgstr ""
 
 #: src/components/veridian_connect_ai.tsx
@@ -6597,6 +6613,10 @@ msgstr ""
 msgid "Hostinger / Titan"
 msgstr ""
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Hot"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "hours"
 msgstr ""
@@ -7055,6 +7075,10 @@ msgstr "Informació"
 msgid "Infomaniak"
 msgstr ""
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Information request"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Infra limits saved"
 msgstr ""
@@ -7141,6 +7165,10 @@ msgstr "Nom de la integració"
 #: src/components/settings/SettingsSidebar.tsx
 msgid "Integrations"
 msgstr "Integracions"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "interest score"
+msgstr ""
 
 #: src/components/settings/veridian_plan_source_badge.tsx
 msgid "Internal Veridian account"
@@ -7486,6 +7514,10 @@ msgstr "Últim ús"
 
 #~ msgid "Last verified {0}"
 #~ msgstr ""
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Later"
+msgstr ""
 
 #: src/components/prospection/veridian_prospection_recent_replies.tsx
 msgid "Latest human replies"
@@ -8076,6 +8108,10 @@ msgstr ""
 msgid "Me (closes when I leave the workspace)"
 msgstr "Jo (es tanca quan deixo l'espai de treball)"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Meeting"
+msgstr ""
+
 #: src/components/settings/WorkspaceMembers.tsx
 msgid "Member"
 msgstr ""
@@ -8349,6 +8385,10 @@ msgstr ""
 
 #: src/layouts/WorkspaceLayout.tsx
 msgid "Navigation menu"
+msgstr ""
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Neutral"
 msgstr ""
 
 #: src/components/templates/TemplatePreviewDrawer.tsx
@@ -9004,6 +9044,10 @@ msgstr ""
 msgid "Not checked yet: publish the records, then click Verify (DNS changes can take a few minutes)."
 msgstr ""
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Not classified"
+msgstr ""
+
 #: src/components/analytics/AnalyticsDashboard.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -9035,6 +9079,10 @@ msgstr "No és a la llista"
 #: src/components/prospection/veridian_prospection_sends.tsx
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Not in the rotation"
+msgstr ""
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Not interested"
 msgstr ""
 
 #: src/components/prospection/veridian_watch_texts.ts
@@ -9376,6 +9424,10 @@ msgstr "O escanegeu aquest codi amb la càmera del telèfon."
 #: src/components/email_builder/ui/ImportFontInput.tsx
 msgid "Or select a popular Google Font"
 msgstr "O seleccioneu una font de Google popular"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Order"
+msgstr ""
 
 #: src/components/mail/veridian_mail_header.tsx
 msgid "Origin"
@@ -10394,6 +10446,10 @@ msgstr ""
 msgid "Quota denied"
 msgstr ""
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Quote"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Rate"
 msgstr ""
@@ -10643,6 +10699,10 @@ msgstr ""
 msgid "Reconstructed"
 msgstr ""
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Redirection"
+msgstr ""
+
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
 #: src/components/veridian_a11y.ts
 msgid "Redo"
@@ -10688,6 +10748,10 @@ msgstr "Actualitzant dades del contacte..."
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Refused"
 msgstr "Rebutjat"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Refused by the classifier"
+msgstr ""
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Refused: this access is closed or switched off"
@@ -12746,6 +12810,10 @@ msgstr "Alguna cosa ha anat malament. Torneu-ho a provar."
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Soon"
+msgstr ""
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Sort order"
 msgstr ""
 
 #. placeholder {0}: node.leaf?.source

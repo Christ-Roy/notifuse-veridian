@@ -7,6 +7,7 @@ import { mailErrorKind, type MailSummary } from '../../services/api/veridian_mai
 import { DirectionGlyph, MailKindBadge, MailKindDot } from './veridian_mail_kind'
 import { exactDate, MAIL_TIMEZONE, relativeDate, useMailLabels } from './veridian_mail_labels'
 import { counterpart, messageDate, previewOf } from './veridian_mail_rules'
+import { VeridianInterestBadge } from './veridian_interest_badge'
 
 interface RowProps {
   item: MailSummary
@@ -74,6 +75,7 @@ const Row: React.FC<RowProps> = ({ item, selected, timezone, onSelect, onToggleH
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 1 }}>
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: unread ? 600 : 400 }}>{subject}</span>
+            <VeridianInterestBadge item={item} />
             {item.has_attachments && (
               <span role="img" aria-label={t`Has attachments`} style={{ color: token.colorTextSecondary, fontSize: 13 }}>
                 <PaperClipOutlined />

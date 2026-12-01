@@ -67,7 +67,7 @@ brique = une fiche + une ligne d'index.
 13. **Toute route `/api/*` a une commande CLI, et la CLI embarquée = son MANIFEST.** Le contrôle
    tourne au pre-push et en CI. → `77`
 14. **Connexions PostgreSQL : `DB_MAX_CONNECTIONS=80` pour `max_connections=200` de pg-saas.** Une connexion
-    par workspace en permanence (~25, marge ~70) ; pool durci `pkg/pgdial`. Détail et incident du 14/11 → `81`
+    par workspace en permanence (~25) ; pool durci `pkg/pgdial`. Incident 14/11 → `81`
 15. **Base : pg-saas depuis le 09/11/2026** (`172.26.64.1:15432`, rôle `notifuse`). Chaque base workspace est
     fermée à PUBLIC dès sa création (testé). → `81`
 16. **Toute chaîne neuve de la console** : `lingui extract` (catalogues `.po` à jour) ET un `msgstr` français non
@@ -106,6 +106,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `44` rate-limit global de l'API (OWASP API4:2023)
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
 - `99` **Mon IA, « Connecter Claude »** : seul point d'entrée IA, `data-mon-ia`
+- `104` **intérêt des réponses** (classifieur) : `mail.priorities`, worker leader, pastille
 - `61` nœud webhook des automations : garde SSRF, secret chiffré, HMAC
 - `75` lot L4 : aperçu e-mail en bac à sable, Liquid des contacts, mutants
 - `80` identité : Hub source, `hub_user_id`, lien unique, `/api/hub/*`, code local fermé si relié

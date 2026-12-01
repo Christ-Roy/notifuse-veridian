@@ -223,6 +223,10 @@ type ListParams struct {
 	AfterSeq   int64
 	// IncludeDuplicates : rend aussi les copies d'un message déjà présent (traçabilité).
 	IncludeDuplicates bool
+	// Sort (interest), InterestMin et Labels : tri et filtres par intérêt (fiche 104).
+	Sort        string
+	InterestMin *float64
+	Labels      []string
 }
 
 // List : messages.list.
@@ -242,10 +246,14 @@ func (s *Service) List(ctx context.Context, p ListParams) ([]mailbox.Summary, st
 	if len(p.Q) > 200 {
 		return nil, "", invalid("recherche trop longue")
 	}
+	if p.Sort == "interest" && p.BodySearch {
+		return nil, "", invalid("sort=interest ne se combine pas avec body=true")
+	}
 	return s.Store.List(ctx, p.Workspace, mailbox.Filter{
 		MailboxID: p.Mailbox, ContactEmail: p.Contact, ThreadID: p.Thread, Kinds: p.Kinds, Direction: p.Direction,
 		Handled: p.Handled, Since: p.Since, Until: p.Until, Q: p.Q, BodySearch: p.BodySearch, WithText: p.WithText, Limit: p.Limit,
 		Cursor: p.Cursor, AfterSeq: p.AfterSeq, IncludeDuplicates: p.IncludeDuplicates,
+		Sort: p.Sort, InterestMin: p.InterestMin, Labels: p.Labels,
 	})
 }
 

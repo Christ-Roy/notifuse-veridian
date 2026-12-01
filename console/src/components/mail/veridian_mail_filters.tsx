@@ -19,11 +19,28 @@ interface Props {
   onNature: (n: NatureFilter) => void
   onEtat: (e: StateFilter) => void
   onQuery: (q: string) => void
+  /** Tri : « interet » = par intérêt (fiche 104), sinon par date. */
+  tri?: 'interet'
+  onTri?: (tri: 'date' | 'interet') => void
+  /** Filtre « Chauds » : seulement achat, rdv, devis. */
+  chauds?: boolean
+  onChauds?: (chauds: boolean) => void
 }
+
+const pillStyle = (active: boolean, token: ReturnType<typeof theme.useToken>['token']): React.CSSProperties => ({
+  padding: '3px 12px',
+  borderRadius: 999,
+  fontSize: 13,
+  fontWeight: active ? 700 : 500,
+  cursor: 'pointer',
+  border: `1px solid ${active ? token.colorPrimary : token.colorBorder}`,
+  background: active ? token.colorPrimaryBg : 'transparent',
+  color: active ? token.colorPrimaryText : token.colorText
+})
 
 // Filtres de la liste : boîte (une par profil d'envoi, avec ses compteurs), nature en français,
 // traité ou à traiter, recherche (déclenchée 350 ms après la frappe).
-export const VeridianMailFilters: React.FC<Props> = ({ mailboxes, boite, nature, etat, q, onBoite, onNature, onEtat, onQuery }) => {
+export const VeridianMailFilters: React.FC<Props> = ({ mailboxes, boite, nature, etat, q, onBoite, onNature, onEtat, onQuery, tri, onTri, chauds, onChauds }) => {
   const { t } = useLingui()
   const { token } = theme.useToken()
   const { natureLabel, stateLabel } = useMailLabels()
@@ -92,6 +109,38 @@ export const VeridianMailFilters: React.FC<Props> = ({ mailboxes, boite, nature,
             </button>
           )
         })}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div role="radiogroup" aria-label={t`Sort order`} style={{ display: 'flex', gap: 6 }}>
+          {(
+            [
+              { value: 'date', label: t`By date` },
+              { value: 'interet', label: t`By interest` }
+            ] as const
+          ).map((o) => {
+            const active = (tri === 'interet' ? 'interet' : 'date') === o.value
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onTri?.(o.value)}
+                style={pillStyle(active, token)}
+              >
+                {o.label}
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          aria-pressed={!!chauds}
+          onClick={() => onChauds?.(!chauds)}
+          style={pillStyle(!!chauds, token)}
+        >
+          {t`Hot`}
+        </button>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Segmented

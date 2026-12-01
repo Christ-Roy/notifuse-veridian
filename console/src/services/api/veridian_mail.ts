@@ -111,6 +111,11 @@ export interface MailSummary {
   handled_at?: string
   handled_by?: string
   labels?: string[]
+  /** Intérêt (fiche 104) : classe en français du service, score 0-100 (absent pour une auto-réponse ou un message non classé). */
+  interest_label?: string
+  interest_score?: number
+  interest_auto?: boolean
+  interest_model?: string
 }
 
 export interface MailMilestone {
@@ -170,6 +175,10 @@ export interface MailListParams {
   until?: string
   limit?: number
   cursor?: string
+  /** « interest » : les plus intéressées d'abord */
+  sort?: 'interest'
+  /** classes d'intérêt séparées par des virgules, ex. « achat,rdv,devis » */
+  label?: string
 }
 
 export interface MailList {
@@ -262,7 +271,9 @@ export function mailListQuery(p: MailListParams): string {
     since: p.since,
     until: p.until,
     limit: p.limit,
-    cursor: p.cursor
+    cursor: p.cursor,
+    sort: p.sort,
+    label: p.label
   })
 }
 

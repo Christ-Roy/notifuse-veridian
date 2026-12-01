@@ -65,8 +65,8 @@ def format_list(data):
         rows.append((nc._ts(m.get("occurred_at")), "←" if m.get("direction") == "in" else "→", _kind(m.get("kind")),
                      (m.get("contact_email") or "-")[:34], (m.get("subject") or "(sans objet)")[:48],
                      "✓" if m.get("handled_at") else "", "pj%d" % m["attachment_count"] if m.get("attachment_count") else "",
-                     m.get("id")))
-    L = nc._table(rows, ("date (UTC)", "", "nature", "contact", "objet", "traité", "pj", "id")) if rows else ["(aucun message)"]
+                     _interest(m), m.get("id")))
+    L = nc._table(rows, ("date (UTC)", "", "nature", "contact", "objet", "traité", "pj", "intérêt", "id")) if rows else ["(aucun message)"]
     if data.get("next_cursor"):
         L.append(f"… suite : --cursor {data['next_cursor']}")
     return L
@@ -356,10 +356,29 @@ def cmd_list(a):
     params = {"mailbox": a.mailbox, "contact_email": a.contact, "thread_id": a.thread, "kind": ",".join(kinds) or None,
               "direction": a.direction, "handled": handled, "since": a.since, "until": a.until, "q": a.q,
               "body": "true" if a.body else None, "with_text": "true" if getattr(a, "with_text", False) else None, "include_duplicates": "true" if getattr(a, "include_duplicates", False) else None,
+              "sort": a.sort, "interest_min": a.interest_min, "label": a.label,
               "limit": a.limit, "cursor": a.cursor}
     st, data = _get(a, "/api/veridian/mail.messages.list", {k: v for k, v in params.items() if v is not None})
     _fail(st, data)
     _show(a, data, format_list)
+
+
+def cmd_priorities(a):
+    params = {"mailbox": a.mailbox, "since": a.since, "until": a.until, "limit": a.limit, "cursor": a.cursor}
+    st, data = _get(a, "/api/veridian/mail.priorities", {k: v for k, v in params.items() if v is not None})
+    _fail(st, data)
+    _show(a, data, format_priorities)
+
+
+def format_priorities(data):
+    rows = []
+    for p in data.get("priorities") or []:
+        rows.append((nc._ts(p.get("occurred_at")), _interest(p), (p.get("contact_email") or "-")[:34],
+                     (p.get("subject") or "(sans objet)")[:48], (p.get("extrait") or "")[:60], p.get("id")))
+    L = nc._table(rows, ("date (UTC)", "intérêt", "contact", "objet", "extrait", "id")) if rows else ["(aucune réponse à traiter)"]
+    if data.get("next_cursor"):
+        L.append(f"… suite : --cursor {data['next_cursor']}")
+    return L
 
 
 def cmd_get(a):
@@ -663,6 +682,103 @@ def cmd_domains_delete(a):
     _show(a, data, lambda d: [f"domaine {d.get('domain')} retiré, ses mails ne sont plus signés par nous"])
 
 
+# --------------------------------------------------------------------------- brouillons (fiche 84, Brique 1 et 2)
+
+def cmd_draft_reply(a):
+    text, html = _content(a)
+    if not (text or html):
+        nc.die("mail:draft-reply exige --text, --text-file ou --html-file.")
+    body = {"in_reply_to_message": a.id}
+    if a.profile:
+        body["profile_id"] = a.profile
+    if a.subject:
+        body["subject"] = a.subject
+    if text:
+        body["text"] = text
+    if html:
+        body["html"] = html
+    st, data = _post(a, "/api/veridian/mail.drafts.create", body)
+    _fail(st, data)
+    _show(a, data, lambda d: [f"✓ brouillon {d['draft']['id']} · à {', '.join(d['draft'].get('to') or [])} · « {d['draft'].get('subject')} »",
+                              "  rien n'est parti : relire et envoyer depuis la console, dossier Brouillons"])
+
+
+def cmd_drafts(a):
+    params = {"profile_id": a.profile} if a.profile else {}
+    st, data = _get(a, "/api/veridian/mail.drafts.list", params)
+    _fail(st, data)
+
+    def fmt(d):
+        rows = [[x.get("id") or "-", "IA" if x.get("prepared_by_ai") else "humain", (", ".join(x.get("to") or []) or "-")[:34],
+                 (x.get("subject") or "(sans objet)")[:48]] for x in d.get("drafts") or []]
+        return nc._table(rows, ("id", "origine", "à", "objet")) if rows else ["(aucun brouillon)"]
+    _show(a, data, fmt)
+
+
+def cmd_draft_delete(a):
+    if not a.yes:
+        nc.die(f"suppression du brouillon {a.id} : la relancer avec --yes (définitif).")
+    st, data = _post(a, "/api/veridian/mail.drafts.delete", {"id": a.id})
+    _fail(st, data)
+    _show(a, data, lambda d: [f"brouillon {d.get('id')} supprimé"])
+
+
+def cmd_draft_candidates(a):
+    params = {"profile_id": a.profile} if a.profile else {}
+    if a.limit:
+        params["limit"] = a.limit
+    st, data = _get(a, "/api/veridian/mail.drafts.candidates", params)
+    _fail(st, data)
+
+    def fmt(d):
+        L = [f"{d.get('count', 0)} réponse(s) à traiter sans brouillon · cas : {', '.join(d.get('cases') or [])}", d.get("classement", "")]
+        for c in d.get("candidates") or []:
+            L.append(f"{c.get('id')} · {c.get('contact_email') or '-'} · {(c.get('subject') or '(sans objet)')[:60]}")
+        return L
+    _show(a, data, fmt)
+
+
+def cmd_draft_settings(a):
+    params = {"profile_id": a.profile} if a.profile else {}
+    st, data = _get(a, "/api/veridian/mail.drafts.settings.get", params)
+    _fail(st, data)
+    changing = any(v is not None and v != [] for v in (a.ton, a.longueur, a.offre, a.signature, a.phrase, a.cas, a.consignes, a.consignes_file, a.clear_phrases, a.tiret_autorise or None))
+    if a.reset:
+        if not a.profile:
+            nc.die("--reset : indiquer la boîte (--profile).")
+        st, data = _post(a, "/api/veridian/mail.drafts.settings.set", {"profile_id": a.profile, "reset": True})
+        _fail(st, data)
+    elif changing:
+        s = dict(data.get("settings") or {})
+        if a.ton is not None:
+            s["ton"] = a.ton
+        if a.longueur is not None:
+            s["longueur"] = a.longueur
+        if a.offre is not None:
+            s["offre"] = a.offre
+        if a.signature is not None:
+            s["signature"] = a.signature
+        if a.tiret_autorise:
+            s["tiret_cadratin_interdit"] = False
+        if a.clear_phrases:
+            s["phrases_interdites"] = []
+        if a.phrase:
+            s["phrases_interdites"] = list(a.phrase)
+        if a.cas:
+            s["cas"] = list(a.cas)
+        if a.consignes_file:
+            with open(a.consignes_file, encoding="utf-8") as f:
+                s["consignes"] = f.read()
+        elif a.consignes is not None:
+            s["consignes"] = a.consignes
+        body = {"settings": s}
+        if a.profile:
+            body["profile_id"] = a.profile
+        st, data = _post(a, "/api/veridian/mail.drafts.settings.set", body)
+        _fail(st, data)
+    _show(a, data, lambda d: [f"consignes ({d.get('source')}) :", d.get("instructions", "")])
+
+
 DOMAIN_COMMANDS = ("domains", "domains:add", "domains:verify", "domains:delete")
 
 
@@ -670,7 +786,22 @@ DOMAIN_COMMANDS = ("domains", "domains:add", "domains:verify", "domains:delete")
 
 COMMANDS = ("mail:boxes", "mail:list", "mail:get", "mail:raw", "mail:attachment", "mail:thread", "mail:threads",
             "mail:update", "mail:send", "mail:reply", "mail:events", "mail:access", "mail:access-create", "mail:access-revoke", "mail:access-guide", "mail:access-disable", "mail:access-enable",
-            "mail:access-profile", "mail:access-test", "mail:access-reset", "mail:export")
+            "mail:access-profile", "mail:access-test", "mail:access-reset", "mail:export",
+            "mail:draft-reply", "mail:drafts", "mail:draft-delete", "mail:draft-candidates", "mail:draft-settings", "mail:priorities")
+
+# Intérêt des réponses (fiche 104, taxonomie v3 du classifieur). Lu seulement : le classement est fait par le service.
+INTEREST_LABELS = ("achat", "rdv", "devis", "info", "redirection", "plus_tard", "neutre", "pas_interesse", "auto_reponse")
+
+
+def _interest(m):
+    """Pastille d'intérêt d'une ligne : « devis 85 », « auto », ou « - » tant que le message n'est pas classé."""
+    lab = m.get("interest_label") or m.get("label")
+    if not lab:
+        return "-"
+    if lab == "auto_reponse" or m.get("interest_auto") or m.get("auto"):
+        return "auto"
+    score = m.get("interest_score") if m.get("interest_score") is not None else m.get("score")
+    return f"{lab} {round(score)}" if score is not None else lab
 
 
 def register(sub):
@@ -702,6 +833,17 @@ def register(sub):
     sp.add_argument("--with-text", action="store_true", dest="with_text", help="texte de chaque message, sans citations, 4000 caractères au plus (avec --json)")
     sp.add_argument("--include-duplicates", action="store_true", dest="include_duplicates",
                     help="rend aussi les copies d'un message déjà présent (copie Sieve, alias), liées à l'original par duplicate_of")
+    sp.add_argument("--sort", choices=["interest"], help="interest : les plus intéressées d'abord (score décroissant, puis date)")
+    sp.add_argument("--interest-min", dest="interest_min", type=float, help="score d'intérêt minimum, 0 à 100")
+    sp.add_argument("--label", help="classes d'intérêt séparées par des virgules : " + ",".join(INTEREST_LABELS))
+    sp.add_argument("--limit", type=int, help="1 à 200 (défaut 50)")
+    sp.add_argument("--cursor", help="suite d'une liste (affichée en bas)")
+    jsonflag(sp)
+
+    sp = add("mail:priorities", "réponses humaines non traitées, hors auto-réponses, triées par intérêt (achat, rdv, devis en tête)", cmd_priorities, ["/api/veridian/mail.priorities"])
+    sp.add_argument("--mailbox", help="id de boîte (mail:boxes)")
+    sp.add_argument("--since", help="AAAA-MM-JJ ou RFC 3339")
+    sp.add_argument("--until", help="AAAA-MM-JJ ou RFC 3339")
     sp.add_argument("--limit", type=int, help="1 à 200 (défaut 50)")
     sp.add_argument("--cursor", help="suite d'une liste (affichée en bas)")
     jsonflag(sp)
@@ -821,6 +963,45 @@ def register(sub):
     sp.add_argument("--profile", required=True, help="id du profil d'envoi (mail:boxes)")
     sp.add_argument("--folder", choices=["inbox", "sent", "rejects", "trash"], required=True)
     sp.add_argument("--out", required=True, help="fichier neuf")
+
+    sp = add("mail:draft-reply", "prépare un brouillon de réponse dans le fil d'un mail reçu (Brouillons de la boîte) ; n'envoie RIEN", cmd_draft_reply, ["/api/veridian/mail.drafts.create"])
+    sp.add_argument("--id", required=True, help="id du message reçu (mail:list)")
+    sp.add_argument("--profile", help="boîte (défaut : celle qui a reçu le message)")
+    sp.add_argument("--subject")
+    sp.add_argument("--text")
+    sp.add_argument("--text-file", dest="text_file")
+    sp.add_argument("--html-file", dest="html_file")
+    jsonflag(sp)
+
+    sp = add("mail:drafts", "brouillons préparés et en attente de relecture (origine IA ou humain)", cmd_drafts, ["/api/veridian/mail.drafts.list"])
+    sp.add_argument("--profile", help="boîte (mail:boxes)")
+    jsonflag(sp)
+
+    sp = add("mail:draft-delete", "supprime un brouillon (définitif ; n'efface ni le message reçu ni l'envoi)", cmd_draft_delete, ["/api/veridian/mail.drafts.delete"])
+    sp.add_argument("--id", required=True, help="id du brouillon (mail:drafts)")
+    sp.add_argument("--yes", action="store_true", help="confirme la suppression")
+    jsonflag(sp)
+
+    sp = add("mail:draft-candidates", "réponses reçues à traiter sans brouillon, selon les cas cochés de la boîte", cmd_draft_candidates, ["/api/veridian/mail.drafts.candidates"])
+    sp.add_argument("--profile", help="boîte (mail:boxes)")
+    sp.add_argument("--limit", type=int)
+    jsonflag(sp)
+
+    sp = add("mail:draft-settings", "consignes de rédaction des brouillons, par boîte ou pour l'espace (sans option : affichage)", cmd_draft_settings,
+             ["/api/veridian/mail.drafts.settings.get", "/api/veridian/mail.drafts.settings.set"])
+    sp.add_argument("--profile", help="boîte (mail:boxes) ; sans lui, les réglages de l'espace")
+    sp.add_argument("--ton", choices=["vous", "tu"])
+    sp.add_argument("--longueur", choices=["court", "moyen", "long"])
+    sp.add_argument("--offre", help="offre à mettre en avant (texte court, '' pour l'effacer)")
+    sp.add_argument("--signature", help="signature (texte, '' pour l'effacer)")
+    sp.add_argument("--tiret-autorise", dest="tiret_autorise", action="store_true", help="autorise le tiret cadratin (défaut : interdit)")
+    sp.add_argument("--phrase", action="append", help="phrase interdite (répétable ; remplace la liste)")
+    sp.add_argument("--clear-phrases", dest="clear_phrases", action="store_true", help="vide la liste des phrases interdites")
+    sp.add_argument("--cas", action="append", help="rendez-vous, devis, info, plus_tard ou toutes (répétable ; remplace)")
+    sp.add_argument("--consignes", help="consignes libres (texte)")
+    sp.add_argument("--consignes-file", dest="consignes_file", help="consignes libres (fichier)")
+    sp.add_argument("--reset", action="store_true", help="la boîte reprend les réglages de l'espace")
+    jsonflag(sp)
 
     sp = add("domains", "domaines d'envoi : statut, verdict DKIM/SPF/DMARC et enregistrements DNS à publier", cmd_domains, ["/api/veridian/sendingDomains.list"])
     jsonflag(sp)

@@ -35,6 +35,21 @@ export interface InboxSearch {
   onglet?: 'message' | 'conversation'
   /** Écrire à cette adresse (lien depuis le CRM). */
   ecrire?: string
+  /** « interet » : tri par intérêt (score décroissant), sinon par date. */
+  tri?: 'interet'
+  /** « oui » dans l'URL : seulement les réponses chaudes (achat, rdv, devis). */
+  chauds?: boolean
+}
+
+/** Classes d'intérêt chaudes (fiche 104) : le filtre « Chauds ». */
+export const HOT_LABELS = ['achat', 'rdv', 'devis'] as const
+
+/** Paramètres de mail.messages.list pour le tri et le filtre d'intérêt. */
+export function interestListParams(s: { tri?: 'interet'; chauds?: boolean }): { sort?: 'interest'; label?: string } {
+  return {
+    sort: s.tri === 'interet' ? 'interest' : undefined,
+    label: s.chauds ? HOT_LABELS.join(',') : undefined
+  }
 }
 
 /** Une seule adresse, sans rien d'autre : ni espace, ni virgule, ni retour à la ligne. */
@@ -59,7 +74,9 @@ export function normalizeInboxSearch(raw: Record<string, unknown>): InboxSearch 
     etat: etat && (STATE_FILTERS as readonly string[]).includes(etat) ? (etat as StateFilter) : undefined,
     q: q ? q.slice(0, 200) : undefined,
     ecrire: ecrire && isRecipient(ecrire) ? ecrire : undefined,
-    onglet: onglet === 'conversation' ? 'conversation' : onglet === 'message' ? 'message' : undefined
+    onglet: onglet === 'conversation' ? 'conversation' : onglet === 'message' ? 'message' : undefined,
+    tri: str(raw.tri) === 'interet' ? 'interet' : undefined,
+    chauds: raw.chauds === true || str(raw.chauds) === 'oui' ? true : undefined
   }
 }
 

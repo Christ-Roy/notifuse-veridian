@@ -1691,6 +1691,10 @@ msgstr "auto"
 msgid "Auto"
 msgstr "Auto"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Auto-reply"
+msgstr "Auto-réponse"
+
 #: src/pages/BroadcastsPage.tsx
 msgid "Auto-send Winner"
 msgstr "Envoyer automatiquement le gagnant"
@@ -2197,6 +2201,14 @@ msgstr "Espacement du bouton"
 msgid "Button Size"
 msgstr "Taille du bouton"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "By date"
+msgstr "Par date"
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "By interest"
+msgstr "Par intérêt"
+
 #: src/pages/SendQueuePage.tsx
 msgid "By reason"
 msgstr "Par raison"
@@ -2505,6 +2517,10 @@ msgstr "Circuit ouvert"
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Classes to never contact"
 msgstr "Classes à ne jamais contacter"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Classifying…"
+msgstr "Classement en cours…"
 
 #: src/components/veridian_connect_ai.tsx
 #~ msgid "Claude Code"
@@ -6597,6 +6613,10 @@ msgstr "L'hôte est obligatoire"
 msgid "Hostinger / Titan"
 msgstr "Hostinger / Titan"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Hot"
+msgstr "Chauds"
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "hours"
 msgstr "heures"
@@ -7055,6 +7075,10 @@ msgstr "Info"
 msgid "Infomaniak"
 msgstr "Infomaniak"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Information request"
+msgstr "Demande d'information"
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Infra limits saved"
 msgstr "Limites de l'infrastructure enregistrées"
@@ -7141,6 +7165,10 @@ msgstr "Nom de l'intégration"
 #: src/components/settings/SettingsSidebar.tsx
 msgid "Integrations"
 msgstr "Intégrations"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "interest score"
+msgstr "score d'intérêt"
 
 #: src/components/settings/veridian_plan_source_badge.tsx
 msgid "Internal Veridian account"
@@ -7486,6 +7514,10 @@ msgstr "Dernière utilisation"
 
 #~ msgid "Last verified {0}"
 #~ msgstr "Dernière vérification : {0}"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Later"
+msgstr "Plus tard"
 
 #: src/components/prospection/veridian_prospection_recent_replies.tsx
 msgid "Latest human replies"
@@ -8076,6 +8108,10 @@ msgstr "Nombre maximal d'emails par MINUTE vers ce fournisseur (VITESSE). Les fr
 msgid "Me (closes when I leave the workspace)"
 msgstr "Moi (se ferme quand je quitte l'espace de travail)"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Meeting"
+msgstr "Rendez-vous"
+
 #: src/components/settings/WorkspaceMembers.tsx
 msgid "Member"
 msgstr "Membre"
@@ -8350,6 +8386,10 @@ msgstr "Analyse native du HTML rendu avant l'envoi. Score de 0 à 10 (au-dessus 
 #: src/layouts/WorkspaceLayout.tsx
 msgid "Navigation menu"
 msgstr "Menu de navigation"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Neutral"
+msgstr "Neutre"
 
 #: src/components/templates/TemplatePreviewDrawer.tsx
 msgid "Neutral profile (no recipient class)"
@@ -9004,6 +9044,10 @@ msgstr "Pas encore vérifié"
 msgid "Not checked yet: publish the records, then click Verify (DNS changes can take a few minutes)."
 msgstr "Pas encore vérifié : publiez les enregistrements, puis cliquez sur Vérifier (un changement DNS peut prendre quelques minutes)."
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Not classified"
+msgstr "Non classé"
+
 #: src/components/analytics/AnalyticsDashboard.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -9036,6 +9080,10 @@ msgstr "Pas dans la liste"
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Not in the rotation"
 msgstr "Hors rotation"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Not interested"
+msgstr "Pas intéressé"
 
 #: src/components/prospection/veridian_watch_texts.ts
 msgid "Not measured"
@@ -9376,6 +9424,10 @@ msgstr "Ou scannez ce code avec l'appareil photo de votre téléphone."
 #: src/components/email_builder/ui/ImportFontInput.tsx
 msgid "Or select a popular Google Font"
 msgstr "Ou sélectionnez une police Google populaire"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Order"
+msgstr "Commande"
 
 #: src/components/mail/veridian_mail_header.tsx
 msgid "Origin"
@@ -10394,6 +10446,10 @@ msgstr "Les e-mails en file ne seront pas envoyés. Les envois en cours se termi
 msgid "Quota denied"
 msgstr "Quota refusé"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Quote"
+msgstr "Devis"
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Rate"
 msgstr "Débit"
@@ -10643,6 +10699,10 @@ msgstr "Recalculée"
 msgid "Reconstructed"
 msgstr "Reconstitué"
 
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Redirection"
+msgstr "Redirection"
+
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
 #: src/components/veridian_a11y.ts
 msgid "Redo"
@@ -10688,6 +10748,10 @@ msgstr "Actualisation des données du contact..."
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Refused"
 msgstr "Refusé"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Refused by the classifier"
+msgstr "Refusé par le classifieur"
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Refused: this access is closed or switched off"
@@ -12747,6 +12811,10 @@ msgstr "Une erreur est survenue. Réessayez."
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Soon"
 msgstr "Bientôt"
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Sort order"
+msgstr "Ordre de tri"
 
 #. placeholder {0}: node.leaf?.source
 #: src/components/segment/input.tsx

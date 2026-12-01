@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Notifuse/notifuse/internal/veridian/classifieur/classifsql"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/dedupsql"
 	"github.com/lib/pq"
 )
@@ -570,7 +571,16 @@ func TestDedupMigration_BackfillMarksExistingDuplicates(t *testing.T) {
 	if !handledAt.Valid || handledBy != "hugo" {
 		t.Errorf("le traitement fait sur la copie passe à l'original: %v %q", handledAt, handledBy)
 	}
-	vis, _, _ := s.List(context.Background(), "ws1", Filter{Direction: DirectionIn, Limit: 200})
+	// La liste lit les colonnes d'intérêt (V92) : ce schéma d'avant V68 les reçoit avant de lister.
+	for _, q := range classifsql.Statements {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("schéma d'intérêt: %v", err)
+		}
+	}
+	vis, _, err := s.List(context.Background(), "ws1", Filter{Direction: DirectionIn, Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(vis) != 6 { // o1, o2, d1, d2, n1, n2
 		t.Errorf("lignes entrantes visibles: %d (attendu 6)", len(vis))
 	}

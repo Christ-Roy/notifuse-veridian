@@ -29,13 +29,17 @@ var readTools = []tool{
 		Resource: domain.PermissionResourceMessageHistory, Method: http.MethodGet, Path: "/api/veridian/mail.messages.list", Paginated: true,
 		Props: map[string]any{"limit": num("nombre de lignes (defaut 25, max 100)"), "cursor": str("next_cursor de l'appel precedent"), "mailbox": str("boite (mailboxes_list)"), "contact_email": str("adresse du contact"), "thread_id": str("fil"),
 			"kind": str("nature, separees par des virgules : sent, reply_human, reply_auto, bounce_hard, bounce_soft, dsn, other"), "direction": str("in ou out"), "handled": boolean("traites seulement, ou a traiter seulement"),
-			"since": str("depuis (RFC 3339)"), "until": str("jusqu'a (RFC 3339)"), "q": str("recherche : objet et adresses"), "body": boolean("chercher aussi dans les corps"), "with_text": boolean("texte de chaque message, citations retirees, 4000 caracteres au plus")}},
+			"since": str("depuis (RFC 3339)"), "until": str("jusqu'a (RFC 3339)"), "q": str("recherche : objet et adresses"), "body": boolean("chercher aussi dans les corps"), "with_text": boolean("texte de chaque message, citations retirees, 4000 caracteres au plus"),
+			"sort": str("interest : les plus interessees d'abord"), "interest_min": num("score d'interet minimum, 0 a 100"), "label": str("classes d'interet separees par des virgules : achat, rdv, devis, info, redirection, plus_tard, neutre, pas_interesse, auto_reponse")}},
 	{Name: "mail_get", Description: "Un message entier : en-tetes, texte, pieces jointes (noms), rebond explique." + third, Resource: domain.PermissionResourceMessageHistory,
 		Method: http.MethodGet, Path: "/api/veridian/mail.messages.get", Props: map[string]any{"id": str("id du message")}, Required: []string{"id"}, Compact: compactMessage},
 	{Name: "mail_thread", Description: "Une conversation entiere, avec ses jalons (premier mail, relances, reponse, rebond)." + third, Resource: domain.PermissionResourceMessageHistory,
 		Method: http.MethodGet, Path: "/api/veridian/mail.threads.get", Props: map[string]any{"thread_id": str("fil"), "contact_email": str("adresse du contact (facultatif)")}, Required: []string{"thread_id"}, Compact: compactMessage},
 	{Name: "mail_threads", Description: "Conversations d'un contact.", Resource: domain.PermissionResourceMessageHistory, Method: http.MethodGet, Path: "/api/veridian/mail.threads.list", Paginated: true,
 		Props: map[string]any{"contact_email": str("adresse du contact"), "limit": num("nombre de fils")}, Required: []string{"contact_email"}},
+	{Name: "mail_priorities", Description: "Reponses humaines non traitees, hors auto-reponses, triees par interet (achat, rdv, devis d'abord ; refus en bas) : contact, objet, extrait, label, score, lien vers le fil. Lecture seule.",
+		Resource: domain.PermissionResourceMessageHistory, Method: http.MethodGet, Path: "/api/veridian/mail.priorities", Paginated: true,
+		Props: map[string]any{"limit": num("nombre de lignes (defaut 50, max 200)"), "cursor": str("next_cursor de l'appel precedent"), "mailbox": str("boite (mailboxes_list)"), "since": str("depuis (RFC 3339)"), "until": str("jusqu'a (RFC 3339)")}},
 
 	{Name: "analytics_schemas", Description: "Ce qu'analytics_query sait mesurer : schemas, mesures, dimensions.", Resource: domain.PermissionResourceMessageHistory, Also: []also{readContacts},
 		Method: http.MethodPost, Path: "/api/analytics.schemas", Props: map[string]any{}, Compact: compactSchemas},
@@ -444,7 +448,7 @@ func compactAccessSettings(raw []byte) []byte {
 		return raw
 	}
 	out := map[string]any{"connection": body["connection"], "accesses": body["accesses"],
-		"ecran": "/console/workspace/" + fmt.Sprint(body["workspace_id"]) + "/settings/mailboxes",
+		"ecran":        "/console/workspace/" + fmt.Sprint(body["workspace_id"]) + "/settings/mailboxes",
 		"mot_de_passe": "jamais rendu ici : la personne le cree ou le regenere a l'ecran (le mot de passe ne passe pas par l'IA)"}
 	b, err := json.Marshal(out)
 	if err != nil {

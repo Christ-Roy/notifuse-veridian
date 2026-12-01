@@ -25,6 +25,7 @@ import {
   DEFAULT_NATURE,
   DEFAULT_STATE,
   handledParam,
+  interestListParams,
   NATURE_KINDS,
   type InboxSearch,
   type NatureFilter,
@@ -58,6 +59,8 @@ export function InboxPage() {
   const etat: StateFilter = search.etat ?? DEFAULT_STATE
   const q = search.q ?? ''
   const boite = search.boite
+  const tri = search.tri
+  const chauds = !!search.chauds
   const ws = workspaceId ?? ''
 
   const setSearch = useCallback(
@@ -71,7 +74,7 @@ export function InboxPage() {
   )
 
   const mailboxesQuery = useMailboxes(workspaceId, canRead)
-  const filters = useMemo(() => ({ boite, nature, etat, q }), [boite, nature, etat, q])
+  const filters = useMemo(() => ({ boite, nature, etat, q, tri, chauds }), [boite, nature, etat, q, tri, chauds])
 
   const listQuery = useInfiniteQuery({
     queryKey: mailKeys.list(ws, filters),
@@ -85,6 +88,7 @@ export function InboxPage() {
         kind: NATURE_KINDS[nature],
         handled: handledParam(etat),
         q: q || undefined,
+        ...interestListParams({ tri, chauds }),
         limit: PAGE_SIZE,
         cursor: pageParam || undefined
       }),
@@ -193,8 +197,8 @@ export function InboxPage() {
     return <Result status="403" title={t`Access denied`} subTitle={t`You need read access to the sending log to open the inbox.`} />
   }
 
-  const filtered = nature !== DEFAULT_NATURE || etat !== DEFAULT_STATE || !!q || !!boite
-  const resetFilters = () => setSearch({ nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined })
+  const filtered = nature !== DEFAULT_NATURE || etat !== DEFAULT_STATE || !!q || !!boite || !!tri || chauds
+  const resetFilters = () => setSearch({ nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, chauds: undefined })
   const mailboxes = mailboxesQuery.data ?? []
   const showDetail = !!selectedId && (!isMobile || !!search.message)
   const showList = !isMobile || !search.message
@@ -381,6 +385,10 @@ export function InboxPage() {
               onNature={(n) => setSearch({ nature: n === DEFAULT_NATURE ? undefined : n, message: undefined })}
               onEtat={(e) => setSearch({ etat: e === DEFAULT_STATE ? undefined : e, message: undefined })}
               onQuery={(value) => setSearch({ q: value || undefined, message: undefined }, true)}
+              tri={tri}
+              onTri={(v) => setSearch({ tri: v === 'interet' ? 'interet' : undefined, message: undefined })}
+              chauds={chauds}
+              onChauds={(v) => setSearch({ chauds: v ? true : undefined, message: undefined })}
             />
           </div>
           <div style={{ flex: 1, overflowY: isMobile ? 'visible' : 'auto' }}>

@@ -45,7 +45,8 @@ const msgColumns = `id, seq, workspace_id, direction, kind, profile_id, mailbox_
 
 // summaryColumns : sans corps ni message brut (le corps texte sert à l'aperçu, déchiffré à la lecture).
 const summaryColumns = `id, seq, direction, kind, profile_id, thread_id, contact_email, from_addr, to_addrs, subject,
-	body_text, occurred_at, sent_at, received_at, attachments, dsn, handled_at, handled_by, labels, duplicate_of`
+	body_text, occurred_at, sent_at, received_at, attachments, dsn, handled_at, handled_by, labels, duplicate_of,
+	interest_label, interest_score, interest_model`
 
 func (s *Store) seal(ws, plain string) (any, error) {
 	if plain == "" {
@@ -508,6 +509,11 @@ type Filter struct {
 	IncludeDuplicates bool
 	// AfterSeq : événements, messages de seq > AfterSeq dans l'ordre d'arrivée croissant.
 	AfterSeq int64
+	// Sort : "interest" trie par intérêt (fiche 104) ; vide = plus récent d'abord.
+	Sort string
+	// InterestMin : score d'intérêt minimum (sort ou filtre) ; Labels : labels d'intérêt acceptés.
+	InterestMin *float64
+	Labels      []string
 }
 
 type cursorT struct {
@@ -615,8 +621,18 @@ func (s *Store) List(ctx context.Context, ws string, f Filter) ([]Summary, strin
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50
 	}
+	if f.Sort == "interest" && !f.BodySearch {
+		return s.listByInterest(ctx, ws, db, f)
+	}
 	var args []any
 	where := f.where(&args, !f.BodySearch)
+	if extra := f.interestWhere(&args, nil); len(extra) > 0 {
+		if where == "" {
+			where = " WHERE " + strings.Join(extra, " AND ")
+		} else {
+			where += " AND " + strings.Join(extra, " AND ")
+		}
+	}
 	if f.BodySearch && f.Q != "" {
 		return s.listBodySearch(ctx, ws, db, f)
 	}
@@ -714,9 +730,11 @@ func (s *Store) scanSummaryRow(ws string, rows *sql.Rows, extra bool) (Summary, 
 		sent, recv, handled sql.NullTime
 		att, dsn            []byte
 		dummy               string
+		ilabel, imodel      sql.NullString
+		iscore              sql.NullFloat64
 	)
 	dest := []any{&sm.ID, &sm.Seq, &dir, &kind, &profile, &sm.ThreadID, &sm.ContactEmail, &sm.From, pq.Array(&to), &sm.Subject,
-		&bt, &sm.OccurredAt, &sent, &recv, &att, &dsn, &handled, &hby, pq.Array(&labels), &dupOf}
+		&bt, &sm.OccurredAt, &sent, &recv, &att, &dsn, &handled, &hby, pq.Array(&labels), &dupOf, &ilabel, &iscore, &imodel}
 	if extra {
 		dest = append(dest, &dummy)
 	}
@@ -725,6 +743,11 @@ func (s *Store) scanSummaryRow(ws string, rows *sql.Rows, extra bool) (Summary, 
 	}
 	sm.Direction, sm.Kind, sm.ProfileID, sm.HandledBy, sm.To, sm.Labels = Direction(dir), Kind(kind), profile.String, hby.String, to, labels
 	sm.DuplicateOf = dupOf.String
+	sm.InterestLabel, sm.InterestModel, sm.InterestAuto = ilabel.String, imodel.String, ilabel.String == LabelAuto
+	if iscore.Valid {
+		v := iscore.Float64
+		sm.InterestScore = &v
+	}
 	if sent.Valid {
 		t := sent.Time
 		sm.SentAt = &t

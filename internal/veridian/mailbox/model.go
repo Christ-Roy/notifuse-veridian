@@ -213,6 +213,11 @@ type Summary struct {
 	Labels      []string   `json:"labels,omitempty"`
 	// DuplicateOf : original dont c'est la copie (seulement avec include_duplicates).
 	DuplicateOf string `json:"duplicate_of,omitempty"`
+	// Intérêt (fiche 104) : label en clair, score 0-100 (nul pour une auto-réponse ou une réponse pas encore classée).
+	InterestLabel string   `json:"interest_label,omitempty"`
+	InterestScore *float64 `json:"interest_score,omitempty"`
+	InterestAuto  bool     `json:"interest_auto,omitempty"`
+	InterestModel string   `json:"interest_model,omitempty"`
 }
 
 // Mailbox est une boîte : une par profil d'envoi et par adresse.
