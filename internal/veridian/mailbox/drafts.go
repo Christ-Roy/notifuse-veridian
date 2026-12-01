@@ -109,6 +109,11 @@ func (s *Store) DraftRaw(ctx context.Context, ws, profileID string, ids []string
 // DraftAppend range un brouillon neuf et rend son uid. Les bornes (nombre, taille cumulée) se vérifient sous verrou de la boîte :
 // deux dépôts simultanés ne peuvent pas dépasser la borne. Un refus ne consomme aucun numéro.
 func (s *Store) DraftAppend(ctx context.Context, ws, profileID string, raw []byte, flags []string, at time.Time) (int64, error) {
+	return s.draftAppend(ctx, ws, profileID, raw, flags, at, nil)
+}
+
+// draftAppend range le brouillon et, si meta n'est pas nil, son origine, dans la même transaction (fiche 84, Brique 1).
+func (s *Store) draftAppend(ctx context.Context, ws, profileID string, raw []byte, flags []string, at time.Time, meta *DraftMeta) (int64, error) {
 	if len(raw) == 0 {
 		return 0, ErrDraftEmpty
 	}
@@ -155,6 +160,11 @@ func (s *Store) DraftAppend(ctx context.Context, ws, profileID string, raw []byt
 	if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_mail_draft (profile_id, uid, raw_eml, size_bytes, flags, internal_at)
 		VALUES ($1, $2, $3, $4, $5, $6)`, profileID, uid, enc, int64(len(raw)), pq.Array(nonNilStr(flags)), at); err != nil {
 		return 0, err
+	}
+	if meta != nil {
+		if err := insertDraftMeta(ctx, tx, profileID, uid, *meta); err != nil {
+			return 0, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

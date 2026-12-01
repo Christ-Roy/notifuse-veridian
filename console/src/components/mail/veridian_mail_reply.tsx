@@ -24,23 +24,35 @@ const MAX_TEXT = 200_000
 // (In-Reply-To posé par le serveur), avec les MÊMES plafonds que les séquences. Rien ne part sans
 // confirmation explicite ; un refus de politique (409) s'affiche avec sa raison.
 
+/** Texte de départ d'une réponse (brouillon) : le composeur s'ouvre prérempli, la relecture reste obligatoire. */
+export interface ReplyPrefill {
+  text: string
+  subject?: string
+  profile?: string
+}
+
 interface ReplyProps {
   workspaceId: string
   message: MailMessage
   mailboxes: readonly Mailbox[]
   onSent?: (result: MailSendResult) => void
+  prefill?: ReplyPrefill
+  /** Ouvre le composeur d'office (brouillon à relire). */
+  startOpen?: boolean
+  /** Change quand on passe à un autre brouillon sur le même message : remonte le composeur. */
+  resetKey?: string
 }
 
-const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onSent }) => {
+const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onSent, prefill, startOpen }) => {
   const { t } = useLingui()
   const { token } = theme.useToken()
   const { errorText } = useMailLabels()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(!!startOpen)
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
-  const [text, setText] = useState('')
-  const [subject, setSubject] = useState(() => replySubject(message.subject))
-  const [profile, setProfile] = useState(() => defaultReplyProfile(message, mailboxes))
+  const [text, setText] = useState(() => prefill?.text ?? '')
+  const [subject, setSubject] = useState(() => prefill?.subject || replySubject(message.subject))
+  const [profile, setProfile] = useState(() => prefill?.profile || defaultReplyProfile(message, mailboxes))
   const [refusal, setRefusal] = useState<MailRefusal | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [queued, setQueued] = useState<MailSendResult | null>(null)
@@ -189,4 +201,4 @@ const ReplyInner: React.FC<ReplyProps> = ({ workspaceId, message, mailboxes, onS
 }
 
 /** Un autre message ouvre une réponse vierge (remontage par identifiant). */
-export const VeridianMailReply: React.FC<ReplyProps> = (props) => <ReplyInner key={props.message.id} {...props} />
+export const VeridianMailReply: React.FC<ReplyProps> = (props) => <ReplyInner key={`${props.message.id}|${props.resetKey ?? ''}`} {...props} />

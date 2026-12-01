@@ -378,3 +378,67 @@ describe('runMailEventStream', () => {
     expect(states.at(-1)).toBe('stopped')
   })
 })
+
+describe('mailService.drafts (brouillons de réponse)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const draft = { id: 'p1:42', origin: 'ia', prepared_by_ai: true, to: ['marie@exemple.fr'], subject: 'Re: devis', body_text: 'Bonjour' }
+
+  it('list : GET avec le profil facultatif, liste vide si absente', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ drafts: [draft], count: 1 })
+    expect(await mailService.drafts.list('ws', 'p1')).toEqual([draft])
+    expect(api.get).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.list?workspace_id=ws&profile_id=p1')
+
+    vi.mocked(api.get).mockResolvedValueOnce({})
+    expect(await mailService.drafts.list('ws')).toEqual([])
+    expect(api.get).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.list?workspace_id=ws')
+  })
+
+  it('create : POST sans origin (brouillon humain) et rend le brouillon', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ draft: { ...draft, origin: 'humain', prepared_by_ai: false } })
+    const created = await mailService.drafts.create({ workspace_id: 'ws', in_reply_to_message: 'm1', text: 'Bonjour' })
+    expect(created.origin).toBe('humain')
+    expect(api.post).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.create', { workspace_id: 'ws', in_reply_to_message: 'm1', text: 'Bonjour' })
+  })
+
+  it('create : un 409 draft_exists remonte tel quel (le contrat porte draft_id)', async () => {
+    const err = new ApiError('draft_exists', 409, { code: 'draft_exists', draft_id: 'p1:42' })
+    vi.mocked(api.post).mockRejectedValueOnce(err)
+    await expect(mailService.drafts.create({ workspace_id: 'ws', in_reply_to_message: 'm1', text: 'x' })).rejects.toBe(err)
+    expect(mailErrorKind(err)).toBe('refused')
+  })
+
+  it('delete : POST avec l identifiant opaque, renvoyé tel quel', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ deleted: true, id: 'p1:42' })
+    expect(await mailService.drafts.delete('ws', 'p1:42')).toEqual({ deleted: true, id: 'p1:42' })
+    expect(api.post).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.delete', { workspace_id: 'ws', id: 'p1:42' })
+  })
+
+  it('settingsGet : profil facultatif en paramètre, espace quand il est absent', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ source: 'espace', settings: {}, instructions: '', cases_disponibles: {} })
+    await mailService.drafts.settingsGet('ws', 'p1')
+    expect(api.get).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.settings.get?workspace_id=ws&profile_id=p1')
+    await mailService.drafts.settingsGet('ws')
+    expect(api.get).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.settings.get?workspace_id=ws')
+  })
+
+  it('settingsSet : enregistre les consignes, et reset envoie reset: true pour une boîte', async () => {
+    const settings = {
+      ton: 'vous' as const,
+      longueur: 'moyen' as const,
+      offre: '',
+      signature: '',
+      tiret_cadratin_interdit: true,
+      phrases_interdites: [],
+      cas: ['toutes' as const],
+      consignes: ''
+    }
+    vi.mocked(api.post).mockResolvedValueOnce({ source: 'espace', settings, instructions: '', cases_disponibles: {} })
+    await mailService.drafts.settingsSet({ workspace_id: 'ws', settings })
+    expect(api.post).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.settings.set', { workspace_id: 'ws', settings })
+
+    vi.mocked(api.post).mockResolvedValueOnce({ source: 'espace', settings, instructions: '', cases_disponibles: {} })
+    await mailService.drafts.settingsSet({ workspace_id: 'ws', profile_id: 'p1', reset: true })
+    expect(api.post).toHaveBeenLastCalledWith('/api/veridian/mail.drafts.settings.set', { workspace_id: 'ws', profile_id: 'p1', reset: true })
+  })
+})

@@ -20,6 +20,7 @@ import { VeridianPlanSettings } from '../components/settings/veridian_plan_setti
 import { VeridianMailboxAccess } from '../components/settings/veridian_mailbox_access'
 import { VeridianSendingDomains } from '../components/settings/veridian_sending_domains'
 import { VeridianColdOutreachSettings } from '../components/settings/veridian_cold_outreach_settings'
+import { VeridianDraftSettings } from '../components/settings/veridian_draft_settings'
 
 const { Sider, Content } = Layout
 
@@ -151,7 +152,13 @@ export function WorkspaceSettingsPage() {
         )
       case 'mailboxes':
         // === Veridian patch === accès de boîte (IMAP, SMTP) : fiche 84.
-        return <VeridianMailboxAccess workspaceId={workspaceId} workspace={workspace} isOwner={isOwner} />
+        return (
+          <>
+            <VeridianMailboxAccess workspaceId={workspaceId} workspace={workspace} isOwner={isOwner} />
+            {/* === Veridian patch === consignes des brouillons IA, par boîte (fiche 84). */}
+            <VeridianDraftSettings workspaceId={workspaceId} />
+          </>
+        )
       case 'domains':
         // === Veridian patch === domaines d'envoi authentifiés : fiche 97.
         return <VeridianSendingDomains workspaceId={workspaceId} />

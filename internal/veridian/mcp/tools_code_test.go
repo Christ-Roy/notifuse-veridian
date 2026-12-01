@@ -27,6 +27,11 @@ func TestCatalog_CeQuiResteDehors(t *testing.T) {
 			assert.False(t, tl.Write, tl.Name)
 			continue
 		}
+		// Consignes de rédaction des brouillons (fiche 84) : lecture seule, le mot « settings » n'y désigne aucun réglage d'envoi.
+		if tl.Path == "/api/veridian/mail.drafts.settings.get" {
+			assert.False(t, tl.Write, tl.Name)
+			continue
+		}
 		assert.False(t, out.MatchString(tl.Path), "%s : %s", tl.Name, tl.Path)
 	}
 }

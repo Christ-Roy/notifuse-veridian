@@ -241,6 +241,70 @@ export interface MailStreamEvent {
   summary: MailSummary
 }
 
+// --- brouillons de réponse (fiche 84) : miroir de internal/veridian/mailbox (DraftView, Settings) ---
+
+export type DraftOrigin = 'humain' | 'ia'
+export type DraftTone = 'vous' | 'tu'
+export type DraftLength = 'court' | 'moyen' | 'long'
+export type DraftCase = 'rendez-vous' | 'devis' | 'info' | 'plus_tard' | 'toutes'
+
+/** Brouillon tel que le serveur le rend. `id` est opaque : à renvoyer tel quel. */
+export interface MailDraft {
+  id: string
+  profile_id?: string
+  origin: DraftOrigin
+  prepared_by_ai: boolean
+  source_message_id?: string
+  from: string
+  to: string[]
+  cc?: string[]
+  subject: string
+  in_reply_to?: string
+  body_text: string
+  has_html: boolean
+  created_at: string
+  size_bytes: number
+}
+
+export interface MailDraftCreate {
+  workspace_id: string
+  in_reply_to_message: string
+  text: string
+  html?: string
+  subject?: string
+  /** Absent ou « humain » pour un brouillon écrit dans la console. */
+  origin?: DraftOrigin
+}
+
+/** Consignes de rédaction (une boîte, ou l'espace entier). */
+export interface DraftSettings {
+  ton: DraftTone
+  longueur: DraftLength
+  offre: string
+  signature: string
+  tiret_cadratin_interdit: boolean
+  phrases_interdites: string[]
+  cas: DraftCase[]
+  consignes: string
+}
+
+export interface DraftSettingsView {
+  profile_id?: string
+  /** boite : réglage propre à la boîte ; espace : réglage de l'espace ; defaut : rien d'enregistré. */
+  source: 'boite' | 'espace' | 'defaut'
+  settings: DraftSettings
+  /** Réglage de l'espace, rendu quand la vue concerne une boîte (repli). */
+  espace?: DraftSettings
+  updated_at?: string
+  updated_by?: string
+  instructions: string
+  cases_disponibles: Record<string, string>
+}
+
+export type DraftSettingsSetRequest =
+  | { workspace_id: string; profile_id?: string; settings: DraftSettings }
+  | { workspace_id: string; profile_id: string; reset: true }
+
 const BASE = '/api/veridian'
 
 /** Query string sans les valeurs vides ni indéfinies. */
@@ -604,6 +668,32 @@ export const mailService = {
 
   attachment: (workspaceId: string, id: string, index: number, fallbackName = 'piece-jointe', signal?: AbortSignal): Promise<MailDownload> =>
     download(`${BASE}/mail.messages.attachment?${mailQuery({ workspace_id: workspaceId, id, index })}`, fallbackName, signal),
+
+  /** Brouillons de réponse (fiche 84) : liste, création, suppression, consignes de rédaction par boîte ou par espace. */
+  drafts: {
+    list: async (workspaceId: string, profileId?: string): Promise<MailDraft[]> => {
+      const res = await api.get<{ drafts?: MailDraft[]; count?: number }>(
+        `${BASE}/mail.drafts.list?${mailQuery({ workspace_id: workspaceId, profile_id: profileId })}`
+      )
+      return res.drafts ?? []
+    },
+
+    /** Crée un brouillon humain (origin absent ou « humain »). 409 `draft_exists` si le message en a déjà un. */
+    create: async (body: MailDraftCreate): Promise<MailDraft> => {
+      const res = await api.post<{ draft: MailDraft }>(`${BASE}/mail.drafts.create`, body)
+      return res.draft
+    },
+
+    delete: (workspaceId: string, id: string): Promise<{ deleted: boolean; id: string }> =>
+      api.post<{ deleted: boolean; id: string }>(`${BASE}/mail.drafts.delete`, { workspace_id: workspaceId, id }),
+
+    settingsGet: (workspaceId: string, profileId?: string): Promise<DraftSettingsView> =>
+      api.get<DraftSettingsView>(`${BASE}/mail.drafts.settings.get?${mailQuery({ workspace_id: workspaceId, profile_id: profileId })}`),
+
+    /** Enregistre les consignes (profile_id absent = espace). `reset: true` : la boîte revient aux réglages de l'espace. */
+    settingsSet: (body: DraftSettingsSetRequest): Promise<DraftSettingsView> =>
+      api.post<DraftSettingsView>(`${BASE}/mail.drafts.settings.set`, body)
+  },
 
   stream: runMailEventStream
 }

@@ -24,6 +24,11 @@ func TestCatalog_AucunOutilNeToucheAuxPlafonds(t *testing.T) {
 			assert.False(t, tl.Write, tl.Name)
 			continue
 		}
+		// Consignes de rédaction des brouillons : lecture seule ; « settings » y désigne des consignes, pas un réglage d'envoi.
+		if tl.Path == "/api/veridian/mail.drafts.settings.get" {
+			assert.False(t, tl.Write, tl.Name)
+			continue
+		}
 		assert.False(t, forbidden.MatchString(tl.Path), "%s : %s", tl.Name, tl.Path)
 	}
 }

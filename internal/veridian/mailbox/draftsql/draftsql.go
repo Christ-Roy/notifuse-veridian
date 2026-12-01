@@ -23,3 +23,30 @@ var Statements = []string{
 		PRIMARY KEY (profile_id, uid)
 	)`,
 }
+
+// AIStatements : brouillons de réponse préparés par l'IA du client (fiche 84, Brique 1) et consignes de rédaction par boîte
+// (Brique 2). V91, Expand seulement.
+//
+// Colonnes ajoutées à veridian_mail_draft : l'origine (humain, ia) et le message reçu auquel le brouillon répond. Un brouillon
+// déposé par IMAP garde les valeurs par défaut (humain, aucun message). Effacer le brouillon efface tout : pas de table à part.
+// veridian_mail_draft_rules : consignes de rédaction. profile_id vide : réglages de l'espace ; une ligne par boîte : sa propre
+// version, qui remplace celle de l'espace en entier (pas de fusion champ à champ, lisible d'un coup d'oeil).
+var AIStatements = []string{
+	`ALTER TABLE veridian_mail_draft ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'humain'`,
+	`ALTER TABLE veridian_mail_draft ADD COLUMN IF NOT EXISTS source_message_id TEXT NOT NULL DEFAULT ''`,
+	`CREATE INDEX IF NOT EXISTS veridian_mail_draft_source ON veridian_mail_draft (source_message_id)
+		WHERE source_message_id <> ''`,
+	`CREATE TABLE IF NOT EXISTS veridian_mail_draft_rules (
+		profile_id              TEXT PRIMARY KEY,
+		ton                     TEXT NOT NULL DEFAULT 'vous' CHECK (ton IN ('vous', 'tu')),
+		longueur                TEXT NOT NULL DEFAULT 'moyen' CHECK (longueur IN ('court', 'moyen', 'long')),
+		offre                   TEXT NOT NULL DEFAULT '' CHECK (char_length(offre) <= 500),
+		signature               TEXT NOT NULL DEFAULT '' CHECK (char_length(signature) <= 1000),
+		tiret_cadratin_interdit BOOLEAN NOT NULL DEFAULT TRUE,
+		phrases_interdites      TEXT[] NOT NULL DEFAULT '{}',
+		cas                     TEXT[] NOT NULL DEFAULT '{toutes}',
+		consignes               TEXT NOT NULL DEFAULT '' CHECK (char_length(consignes) <= 4000),
+		updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_by              TEXT NOT NULL DEFAULT ''
+	)`,
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Button, Empty, Grid, Result, Skeleton, Tabs, theme, Typography } from 'antd'
+import { Alert, Button, Empty, Grid, Result, Segmented, Skeleton, Tabs, theme, Typography } from 'antd'
 import { EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 
@@ -9,6 +9,7 @@ import { useAuth, useWorkspacePermissions } from '../contexts/AuthContext'
 import {
   mailErrorKind,
   mailService,
+  type MailDraft,
   type MailMessage,
   type MailSummary,
   type MailStreamEvent
@@ -21,6 +22,10 @@ import { VeridianMailCompose } from '../components/mail/veridian_mail_compose'
 import { VeridianMailMessageView } from '../components/mail/veridian_mail_message_view'
 import { mailKeys, useMailboxes } from '../components/mail/veridian_mail_queries'
 import { VeridianMailTimeline } from '../components/mail/veridian_mail_timeline'
+// === Veridian patch === dossier « Brouillons » (fiche 84) : liste, fiche et envoi d'un brouillon.
+import { VeridianDraftList } from '../components/mail/veridian_draft_list'
+import { VeridianDraftView } from '../components/mail/veridian_draft_view'
+import { useDrafts } from '../components/mail/veridian_draft_queries'
 import {
   DEFAULT_NATURE,
   DEFAULT_STATE,
@@ -52,6 +57,10 @@ export function InboxPage() {
   const { permissions, loading: loadingPermissions } = useWorkspacePermissions(workspaceId ?? '')
   const { errorText } = useMailLabels()
   const [writing, setWriting] = useState(false)
+  // === Veridian patch === dossier affiché à gauche : la boîte (messages) ou les brouillons. Le brouillon ouvert
+  // est gardé en entier : il reste affiché après son envoi, même une fois retiré de la liste.
+  const [dossier, setDossier] = useState<'boite' | 'brouillons'>('boite')
+  const [draftSel, setDraftSel] = useState<MailDraft>()
   const canRead = !!(permissions?.message_history?.read || permissions?.message_history?.write)
   const timezone = workspaces?.find((w) => w.id === workspaceId)?.settings?.timezone || MAIL_TIMEZONE
 
@@ -74,6 +83,10 @@ export function InboxPage() {
   )
 
   const mailboxesQuery = useMailboxes(workspaceId, canRead)
+  // === Veridian patch === brouillons de l'espace ; la liste suit le filtre de boîte (profil d'envoi).
+  const draftsQuery = useDrafts(workspaceId, canRead)
+  const boiteProfile = mailboxesQuery.data?.find((m) => m.id === boite)?.profile_id
+  const drafts = (draftsQuery.data ?? []).filter((d) => !boiteProfile || d.profile_id === boiteProfile)
   const filters = useMemo(() => ({ boite, nature, etat, q, tri, chauds }), [boite, nature, etat, q, tri, chauds])
 
   const listQuery = useInfiniteQuery({
@@ -175,6 +188,7 @@ export function InboxPage() {
       const tag = target.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return
       if (e.key !== 'j' && e.key !== 'k') return
+      if (dossier !== 'boite') return // === Veridian patch === j/k ne parcourent que les messages
       const list = itemsRef.current
       if (list.length === 0) return
       const idx = list.findIndex((m) => m.id === selectedId)
@@ -186,7 +200,7 @@ export function InboxPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedId, setSearch])
+  }, [selectedId, setSearch, dossier])
 
   const [panel, setPanel] = useState<'message' | 'conversation'>(search.onglet ?? 'message')
   const activePanel = search.onglet ?? panel
@@ -200,8 +214,10 @@ export function InboxPage() {
   const filtered = nature !== DEFAULT_NATURE || etat !== DEFAULT_STATE || !!q || !!boite || !!tri || chauds
   const resetFilters = () => setSearch({ nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, chauds: undefined })
   const mailboxes = mailboxesQuery.data ?? []
-  const showDetail = !!selectedId && (!isMobile || !!search.message)
-  const showList = !isMobile || !search.message
+  // === Veridian patch === en mode brouillons, la liste et la fiche suivent le brouillon choisi (mobile compris)
+  const draftMode = dossier === 'brouillons'
+  const showDetail = draftMode ? !!draftSel : !!selectedId && (!isMobile || !!search.message)
+  const showList = draftMode ? !isMobile || !draftSel : !isMobile || !search.message
 
   const threadBlock = threadQuery.data && (
     <VeridianMailTimeline
@@ -215,7 +231,24 @@ export function InboxPage() {
     />
   )
 
-  const detail = (() => {
+  // === Veridian patch === fiche d'un brouillon (dossier Brouillons)
+  const draftDetail = draftSel ? (
+    <VeridianDraftView
+      key={draftSel.id}
+      workspaceId={workspaceId}
+      draft={draftSel}
+      mailboxes={mailboxes}
+      timezone={timezone}
+      onBack={isMobile ? () => setDraftSel(undefined) : undefined}
+      onDeleted={() => setDraftSel(undefined)}
+    />
+  ) : (
+    <div style={{ padding: 48 }}>
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`Choose a draft to read it.`} />
+    </div>
+  )
+
+  const messageDetail = (() => {
     if (!selectedId) {
       return (
         <div style={{ padding: 48 }}>
@@ -375,45 +408,75 @@ export function InboxPage() {
                 />
               </span>
             </div>
-            <VeridianMailFilters
-              mailboxes={mailboxes}
-              boite={boite}
-              nature={nature}
-              etat={etat}
-              q={q}
-              onBoite={(id) => setSearch({ boite: id, message: undefined })}
-              onNature={(n) => setSearch({ nature: n === DEFAULT_NATURE ? undefined : n, message: undefined })}
-              onEtat={(e) => setSearch({ etat: e === DEFAULT_STATE ? undefined : e, message: undefined })}
-              onQuery={(value) => setSearch({ q: value || undefined, message: undefined }, true)}
-              tri={tri}
-              onTri={(v) => setSearch({ tri: v === 'interet' ? 'interet' : undefined, message: undefined })}
-              chauds={chauds}
-              onChauds={(v) => setSearch({ chauds: v ? true : undefined, message: undefined })}
+            {/* === Veridian patch === sélecteur de dossier : boîte ou brouillons (fiche 84) */}
+            <Segmented
+              block
+              aria-label={t`Folder`}
+              data-testid="inbox-folder"
+              value={dossier}
+              onChange={(v) => {
+                setDossier(v as 'boite' | 'brouillons')
+                setDraftSel(undefined)
+              }}
+              style={{ marginBottom: 10 }}
+              options={[
+                { label: t`Messages`, value: 'boite' },
+                { label: t`Drafts (${drafts.length})`, value: 'brouillons' }
+              ]}
             />
+            {dossier === 'boite' && (
+              <VeridianMailFilters
+                mailboxes={mailboxes}
+                boite={boite}
+                nature={nature}
+                etat={etat}
+                q={q}
+                onBoite={(id) => setSearch({ boite: id, message: undefined })}
+                onNature={(n) => setSearch({ nature: n === DEFAULT_NATURE ? undefined : n, message: undefined })}
+                onEtat={(e) => setSearch({ etat: e === DEFAULT_STATE ? undefined : e, message: undefined })}
+                onQuery={(value) => setSearch({ q: value || undefined, message: undefined }, true)}
+                tri={tri}
+                onTri={(v) => setSearch({ tri: v === 'interet' ? 'interet' : undefined, message: undefined })}
+                chauds={chauds}
+                onChauds={(v) => setSearch({ chauds: v ? true : undefined, message: undefined })}
+              />
+            )}
           </div>
           <div style={{ flex: 1, overflowY: isMobile ? 'visible' : 'auto' }}>
-            <VeridianMailList
-              items={items}
-              selectedId={selectedId}
-              loading={listQuery.isLoading}
-              error={listQuery.error}
-              hasMore={!!listQuery.hasNextPage}
-              loadingMore={listQuery.isFetchingNextPage}
-              filtered={filtered}
-              timezone={timezone}
-              busyId={busyId}
-              onSelect={(id) => setSearch({ message: id, onglet: undefined })}
-              onToggleHandled={(item) => void toggleHandled(item)}
-              onLoadMore={() => void (listQuery.error ? listQuery.refetch() : listQuery.fetchNextPage())}
-              onRetry={() => void listQuery.refetch()}
-              onResetFilters={resetFilters}
-            />
+            {dossier === 'boite' ? (
+              <VeridianMailList
+                items={items}
+                selectedId={selectedId}
+                loading={listQuery.isLoading}
+                error={listQuery.error}
+                hasMore={!!listQuery.hasNextPage}
+                loadingMore={listQuery.isFetchingNextPage}
+                filtered={filtered}
+                timezone={timezone}
+                busyId={busyId}
+                onSelect={(id) => setSearch({ message: id, onglet: undefined })}
+                onToggleHandled={(item) => void toggleHandled(item)}
+                onLoadMore={() => void (listQuery.error ? listQuery.refetch() : listQuery.fetchNextPage())}
+                onRetry={() => void listQuery.refetch()}
+                onResetFilters={resetFilters}
+              />
+            ) : (
+              <VeridianDraftList
+                drafts={drafts}
+                selectedId={draftSel?.id}
+                loading={draftsQuery.isLoading}
+                error={draftsQuery.error}
+                timezone={timezone}
+                onSelect={(id) => setDraftSel(drafts.find((d) => d.id === id))}
+                onRetry={() => void draftsQuery.refetch()}
+              />
+            )}
           </div>
         </aside>
       )}
       {showDetail && (
         <main aria-label={t`Message`} style={{ flex: 1, minWidth: 0, overflowY: isMobile ? 'visible' : 'auto' }}>
-          {detail}
+          {draftMode ? draftDetail : messageDetail}
         </main>
       )}
     </div>

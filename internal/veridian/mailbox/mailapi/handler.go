@@ -63,6 +63,12 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/veridian/mail.messages.update", h.RequireAuth(http.HandlerFunc(h.update)))
 	mux.Handle("POST /api/veridian/mail.messages.send", h.RequireAuth(http.HandlerFunc(h.send)))
 	mux.Handle("POST /api/veridian/mail.messages.reply", h.RequireAuth(http.HandlerFunc(h.reply)))
+	both("/api/veridian/mail.drafts.list", h.draftsList)
+	mux.Handle("POST /api/veridian/mail.drafts.create", h.RequireAuth(http.HandlerFunc(h.draftCreate)))
+	mux.Handle("POST /api/veridian/mail.drafts.delete", h.RequireAuth(http.HandlerFunc(h.draftDelete)))
+	both("/api/veridian/mail.drafts.candidates", h.draftCandidates)
+	both("/api/veridian/mail.drafts.settings.get", h.draftSettingsGet)
+	mux.Handle("POST /api/veridian/mail.drafts.settings.set", h.RequireAuth(http.HandlerFunc(h.draftSettingsSet)))
 }
 
 // params fusionne le corps JSON (POST) et la query string (la query l'emporte).
@@ -185,6 +191,7 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 	var authErr *domain.ErrAuthenticationFailed
 	var unauthorized *domain.ErrUnauthorized
 	var perm *domain.PermissionError
+	var exists *mailbox.ErrDraftExists
 	switch {
 	case errors.As(err, &inv):
 		writeErr(w, http.StatusBadRequest, "invalid_request", inv.Msg)
@@ -198,6 +205,12 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusForbidden, "forbidden", err.Error())
 	case errors.Is(err, ErrNotImplemented):
 		writeErr(w, http.StatusNotImplemented, "not_implemented", err.Error())
+	case errors.As(err, &exists):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "un brouillon existe déjà pour ce message", "code": "draft_exists", "draft_id": exists.ID})
+	case errors.Is(err, mailbox.ErrDraftsFull), errors.Is(err, mailbox.ErrDraftsBytes):
+		writeErr(w, http.StatusConflict, "drafts_full", err.Error())
+	case errors.Is(err, mailbox.ErrDraftTooBig), errors.Is(err, mailbox.ErrDraftEmpty):
+		writeErr(w, http.StatusBadRequest, "invalid_request", err.Error())
 	case errors.As(err, new(*RefusedError)):
 		var re *RefusedError
 		errors.As(err, &re)

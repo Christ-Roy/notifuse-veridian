@@ -44,6 +44,7 @@ var Reserved = map[int]string{
 	88: "Liens",
 	89: "Drafts",
 	90: "Archive",
+	91: "DraftIA",
 	92: "Classif",
 }
 

@@ -107,5 +107,5 @@ func (s *Store) SettleDuplicates(ctx context.Context, ws string) (int64, error) 
 
 // AllSchemaStatements : V63, V68, brouillons, puis intérêt (V92), dans l'ordre des migrations (bases de test).
 func AllSchemaStatements() []string {
-	return append(append(append(append([]string{}, SchemaStatements...), dedupsql.Statements...), draftsql.Statements...), classifsql.Statements...)
+	return append(append(append(append(append([]string{}, SchemaStatements...), dedupsql.Statements...), draftsql.Statements...), draftsql.AIStatements...), classifsql.Statements...)
 }

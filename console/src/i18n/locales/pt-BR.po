@@ -36,11 +36,17 @@ msgstr "... e mais {0} emails"
 msgid "\"{0}\" preset applied below — review the values, then click \"Save changes\" (and the Save button on the Sending window / Excluded classes / Anti-detection cards)."
 msgstr ""
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "\"All\" excludes the other cases."
+msgstr ""
+
 #: src/components/ai-assistant/useAIAssistant.tsx
 msgid "(Cancelled)"
 msgstr "(Cancelado)"
 
 #: src/components/mail/veridian_contact_mail.tsx
+#: src/components/mail/veridian_draft_list.tsx
+#: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_list.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
@@ -1219,6 +1225,10 @@ msgstr "Após {0} horas baseado no maior número de {1}"
 msgid "after date"
 msgstr "depois da data"
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Agency / B2B services"
+msgstr ""
+
 #: src/components/segment/form_leaf.tsx
 msgid "Aggregate"
 msgstr "Agregado"
@@ -1787,9 +1797,15 @@ msgstr "Evite caracteres especiais que podem não ser exibidos corretamente"
 msgid "Back"
 msgstr ""
 
+#: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
 #: src/pages/InboxPage.tsx
 msgid "Back to the list"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Back to the workspace settings"
 msgstr ""
 
 #: src/pages/AnalyticsPage.tsx
@@ -2254,6 +2270,7 @@ msgstr ""
 #: src/components/file_manager/fileManager.tsx
 #: src/components/file_manager/fileManager.tsx
 #: src/components/file_manager/fileManager.tsx
+#: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_reply.tsx
@@ -2279,6 +2296,7 @@ msgstr ""
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/SystemSettingsDrawer.tsx
 #: src/components/settings/veridian_cold_outreach_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
 #: src/components/settings/veridian_mailbox_access.tsx
 #: src/components/settings/veridian_mailbox_create.tsx
 #: src/components/settings/veridian_mailbox_setup.tsx
@@ -2479,6 +2497,10 @@ msgstr ""
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Choose {wanted} as the security setting."
 msgstr "Escolha {wanted} como segurança."
+
+#: src/pages/InboxPage.tsx
+msgid "Choose a draft to read it."
+msgstr ""
 
 #: src/pages/InboxPage.tsx
 msgid "Choose a message to read it in full."
@@ -3898,6 +3920,7 @@ msgstr "padrão"
 #: src/components/email_builder/ui/FontStyleInput.tsx
 #: src/components/sending_profiles/veridian_profile_advanced.tsx
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
+#: src/components/settings/veridian_draft_settings.tsx
 msgid "Default"
 msgstr "Padrão"
 
@@ -4094,9 +4117,18 @@ msgstr "Excluir Template"
 msgid "Delete template?"
 msgstr "Excluir template?"
 
+#: src/components/mail/veridian_draft_view.tsx
+#: src/components/mail/veridian_draft_view.tsx
+msgid "Delete the draft"
+msgstr ""
+
 #: src/pages/TransactionalNotificationsPage.tsx
 msgid "Delete the notification?"
 msgstr "Excluir a notificação?"
+
+#: src/components/mail/veridian_draft_view.tsx
+msgid "Delete this draft?"
+msgstr ""
 
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -4453,8 +4485,23 @@ msgid "Downloaded {0} file(s)"
 msgstr "{0} arquivo(s) baixado(s)"
 
 #: src/components/automations/AutomationCard.tsx
+#: src/components/mail/veridian_draft_view.tsx
 msgid "Draft"
 msgstr "Rascunho"
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Draft settings"
+msgstr ""
+
+#: src/components/mail/veridian_draft_list.tsx
+msgid "Drafts"
+msgstr ""
+
+#. placeholder {0}: drafts.length
+#: src/pages/InboxPage.tsx
+msgid "Drafts ({0})"
+msgstr ""
 
 #: src/components/email_builder/panels/TreePanel.tsx
 msgid "Drag to move this block in the tree"
@@ -6059,6 +6106,7 @@ msgstr "Estatísticas do Fluxo: {0}"
 #: src/components/sending_profiles/veridian_inbox_drawer.tsx
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 #: src/components/settings/veridian_cold_outreach_settings.tsx
+#: src/pages/InboxPage.tsx
 msgid "Folder"
 msgstr ""
 
@@ -6165,12 +6213,25 @@ msgstr "para variáveis de template,"
 msgid "for tracking (not available in templates)."
 msgstr "para rastreamento (não disponível em templates)."
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Forbid the long dash in drafts"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Forbidden phrases"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Forced OFF"
 msgstr ""
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Forced ON"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Formal (vous)"
 msgstr ""
 
 #: src/components/email_builder/MjmlCodeEditor.tsx
@@ -6188,6 +6249,11 @@ msgstr "Encontrados {0} endereços de email"
 
 #: src/components/settings/veridian_plan_settings.tsx
 msgid "Free — unlimited access during your 15-day trial"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Free instructions"
 msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
@@ -7077,6 +7143,8 @@ msgstr ""
 
 #: src/components/mail/veridian_interest_badge.tsx
 msgid "Information request"
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Informal (tu)"
 msgstr ""
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
@@ -7341,6 +7409,10 @@ msgstr ""
 msgid "Its key is deleted: emails from this domain will no longer be signed by us."
 msgstr ""
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Its own settings are deleted."
+msgstr ""
+
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Its visual or MJML version will not be saved: a text model keeps only its text. To keep the rich version, duplicate the model first."
 msgstr ""
@@ -7557,6 +7629,10 @@ msgstr "Deixe em branco para usar a API padrão do Firecrawl (api.firecrawl.dev)
 msgid "Leave empty for full container width"
 msgstr "Deixe vazio para largura total do container"
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Leave empty if there is none"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Leave empty to keep the current password unchanged."
 msgstr ""
@@ -7596,6 +7672,10 @@ msgstr ""
 #: src/components/email_builder/blocks/MjSectionBlock.tsx
 msgid "Left to Right"
 msgstr "Da Esquerda para Direita"
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Length"
+msgstr ""
 
 #: src/components/veridian_connect_ai.tsx
 #~ msgid "Les boutons d'installation sont momentanément indisponibles. Ajoutez cette adresse comme serveur MCP dans votre assistant :"
@@ -7895,6 +7975,10 @@ msgstr "Sair"
 msgid "Logs two messages with the same rendered content sent to the same provider within the window."
 msgstr ""
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Long"
+msgstr ""
+
 #: src/components/templates/TemplatePreviewDrawer.tsx
 msgid "Looks good"
 msgstr ""
@@ -7930,6 +8014,7 @@ msgstr "Mail > Adicionar Conta > Outra Conta de Mail."
 
 #: src/components/mail/veridian_mail_filters.tsx
 #: src/components/mail/veridian_mail_header.tsx
+#: src/components/settings/veridian_draft_settings.tsx
 msgid "Mailbox"
 msgstr ""
 
@@ -8110,6 +8195,8 @@ msgstr "Eu (fecha quando eu sair do espaço de trabalho)"
 
 #: src/components/mail/veridian_interest_badge.tsx
 msgid "Meeting"
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Medium"
 msgstr ""
 
 #: src/components/settings/WorkspaceMembers.tsx
@@ -8165,6 +8252,7 @@ msgstr ""
 
 #: src/components/contacts/ContactDetailsDrawer.tsx
 #: src/components/mail/veridian_mail_list.tsx
+#: src/pages/InboxPage.tsx
 msgid "Messages"
 msgstr "Mensagens"
 
@@ -8388,6 +8476,7 @@ msgid "Navigation menu"
 msgstr ""
 
 #: src/components/mail/veridian_interest_badge.tsx
+#: src/components/settings/veridian_draft_settings.tsx
 msgid "Neutral"
 msgstr ""
 
@@ -8630,6 +8719,10 @@ msgstr ""
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "No DMARC policy: recommended, without it Gmail and Yahoo filter more strictly."
+msgstr ""
+
+#: src/components/mail/veridian_draft_list.tsx
+msgid "No draft waiting for a reply."
 msgstr ""
 
 #: src/components/templates/TemplatePreviewDrawer.tsx
@@ -9123,6 +9216,10 @@ msgstr "Nota: O template será ocultado do seu workspace mas preservado para man
 msgid "Note: This might be caused by an incorrectly structured MJML file. HTML content inside mj-raw should be stored as text content, not as child elements."
 msgstr "Nota: Isso pode ser causado por um arquivo MJML estruturado incorretamente. Conteúdo HTML dentro de mj-raw deve ser armazenado como conteúdo de texto, não como elementos filhos."
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Nothing saved yet: Veridian default values."
+msgstr ""
+
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx
 msgid "Notification created successfully"
 msgstr "Notificação criada com sucesso"
@@ -9203,6 +9300,11 @@ msgstr ""
 
 #: src/components/settings/SMTPBridgeSettings.tsx
 msgid "Off (plaintext)"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Offer to highlight"
 msgstr ""
 
 #: src/components/settings/veridian_mailbox_check.tsx
@@ -10137,6 +10239,11 @@ msgstr ""
 msgid "Powered by Veridian"
 msgstr ""
 
+#: src/components/mail/veridian_draft_list.tsx
+#: src/components/mail/veridian_draft_view.tsx
+msgid "Prepared by AI"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Prevents two identical emails toward the same provider within the window. Default cold = ON, 72h."
 msgstr ""
@@ -10409,6 +10516,10 @@ msgstr "Compra"
 #: src/components/messages/MessageHistoryTab.tsx
 msgid "Push"
 msgstr "Push"
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Put this mailbox back on the workspace settings?"
+msgstr ""
 
 #: src/components/settings/veridian_mailbox_setup.tsx
 msgid "QR code to open the configuration profile on your phone"
@@ -11205,7 +11316,10 @@ msgstr "Retomar Upload"
 #: src/components/analytics/EmailMetricsChart.tsx
 #: src/components/mail/veridian_contact_mail.tsx
 #: src/components/mail/veridian_contact_mail.tsx
+#: src/components/mail/veridian_draft_list.tsx
+#: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_list.tsx
+#: src/components/settings/veridian_draft_settings.tsx
 #: src/pages/InboxPage.tsx
 #: src/pages/InboxPage.tsx
 #: src/pages/SendQueuePage.tsx
@@ -11424,6 +11538,7 @@ msgstr ""
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/SystemSettingsDrawer.tsx
 #: src/components/settings/veridian_cold_outreach_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
 #: src/components/settings/WebhooksSettings.tsx
 #: src/components/templates/CreateTemplateDrawer.tsx
 #: src/components/templates/CreateTemplateDrawer.tsx
@@ -11532,6 +11647,11 @@ msgstr "Agendar para envio posterior"
 #: src/pages/BroadcastsPage.tsx
 msgid "Scheduled"
 msgstr "Agendado"
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Scope of these settings"
+msgstr ""
 
 #: src/components/integrations/FirecrawlIntegration.tsx
 msgid "Scrapes a URL and returns its content as markdown"
@@ -12464,6 +12584,10 @@ msgstr "Configurações"
 msgid "Settings > Mail > Accounts > Add Account > Other > Add Mail Account."
 msgstr "Ajustes > Mail > Contas > Adicionar Conta > Outra > Adicionar Conta de Email."
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Settings saved"
+msgstr ""
+
 #: src/pages/SetupWizard.tsx
 msgid "Setup"
 msgstr "Configuração"
@@ -12490,6 +12614,10 @@ msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_advanced.tsx
 msgid "Share of hard bounces over 7 days above which sending from this domain is frozen. Between 1% and 15%, default 3%."
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Short"
 msgstr ""
 
 #: src/components/settings/veridian_mailbox_parts.tsx
@@ -12565,6 +12693,11 @@ msgstr ""
 
 #: src/pages/CreateWorkspacePage.tsx
 msgid "Sign in with magic link"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Signature"
 msgstr ""
 
 #: src/pages/LogoutPage.tsx
@@ -12895,6 +13028,10 @@ msgstr ""
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
 msgid "Start Fresh"
 msgstr "Começar do Zero"
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Start from a model (fills the form, nothing is saved)"
+msgstr ""
 
 #: src/components/contacts/BulkUpdateDrawer.tsx
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
@@ -13505,6 +13642,10 @@ msgstr ""
 msgid "The app password has exactly 16 characters"
 msgstr ""
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "The assistant writes drafts in the reply composer. A draft is never sent without your reading. These settings are its writing instructions."
+msgstr ""
+
 #: src/components/automations/AutomationCard.tsx
 msgid "The automation will start processing contacts that match the trigger."
 msgstr "A automação começará a processar contatos que correspondem ao gatilho."
@@ -13580,6 +13721,10 @@ msgstr ""
 msgid "The DKIM record of this domain was removed. Emails from this domain now leave without our signature. Publish the DKIM record below again, then click Verify."
 msgstr ""
 
+#: src/components/mail/veridian_draft_view.tsx
+msgid "The draft is lost. Nothing is sent."
+msgstr ""
+
 #~ msgid "The email address that will be used as the SMTP user for authentication"
 #~ msgstr "O endereço de email que será usado como usuário SMTP para autenticação"
 
@@ -13603,6 +13748,10 @@ msgstr ""
 msgid "The following validation errors were found in your import:"
 msgstr "Os seguintes erros de validação foram encontrados na sua importação:"
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "The form is filled in. Nothing is saved until you save."
+msgstr ""
+
 #~ msgid "The Google app password must contain 16 characters"
 #~ msgstr ""
 
@@ -13624,6 +13773,14 @@ msgstr "O link funciona até {until}."
 
 #: src/components/mail/veridian_mail_dsn_card.tsx
 msgid "The mail could not be delivered for now"
+msgstr ""
+
+#: src/components/mail/veridian_draft_view.tsx
+msgid "The mail has been sent, but the draft could not be removed. Delete it by hand."
+msgstr ""
+
+#: src/components/mail/veridian_draft_view.tsx
+msgid "The mail has been sent. The draft is removed."
 msgstr ""
 
 #: src/components/mail/veridian_mail_dsn_card.tsx
@@ -13895,6 +14052,10 @@ msgstr "Esses parâmetros são adicionados automaticamente à URL do broadcast. 
 msgid "These passages are written between the blocks. They keep their Liquid unchanged, and they are edited as code."
 msgstr ""
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "These settings belong to this mailbox."
+msgstr ""
+
 #: src/components/mail/veridian_mail_message_view.tsx
 msgid "This .eml was reconstructed from the stored rendering: it is not the message byte for byte."
 msgstr ""
@@ -13996,6 +14157,10 @@ msgstr ""
 msgid "This domain is already declared in this workspace."
 msgstr ""
 
+#: src/components/mail/veridian_draft_view.tsx
+msgid "This draft is not attached to a received mail, so it cannot be sent as a reply. You can delete it."
+msgstr ""
+
 #: src/pages/SetupWizard.tsx
 msgid "This email will be used for the root administrator account"
 msgstr "Este email será usado para a conta do administrador principal"
@@ -14057,6 +14222,10 @@ msgstr ""
 #: src/components/mail/veridian_mail_reply.tsx
 #~ msgid "This mail will leave with the same limits as the sequences."
 #~ msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "This mailbox uses the workspace settings."
+msgstr ""
 
 #: src/components/mail/veridian_mail_body.tsx
 msgid "This message has no content."
@@ -14269,6 +14438,7 @@ msgstr "A chave privada TLS é obrigatória"
 msgid "to"
 msgstr ""
 
+#: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_compose.tsx
@@ -14348,6 +14518,10 @@ msgstr ""
 
 #: src/components/settings/SystemSettingsDrawer.tsx
 msgid "Token stored (leave empty to keep it)"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Tone"
 msgstr ""
 
 #: src/components/prospection/veridian_prospection_performance.tsx
@@ -14572,6 +14746,10 @@ msgstr "tipo {rendererType} não está implementado"
 
 #: src/components/contacts/BulkActionsBar.tsx
 msgid "Type {selectedCount} to confirm:"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Type a phrase, then Enter"
 msgstr ""
 
 #: src/components/settings/veridian_mailbox_check.tsx
@@ -15393,6 +15571,11 @@ msgstr "Quando habilitado, esses estilos serão adicionados como atributos de es
 msgid "When enabled, user creation will be rejected if a disposable email address is detected"
 msgstr "Quando habilitado, a criação de usuário será rejeitada se um endereço de email descartável for detectado"
 
+#: src/components/settings/veridian_draft_settings.tsx
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "When to prepare a draft"
+msgstr ""
+
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "When you select a block, its settings appear here. Modify colors, text, spacing, alignment, and other properties to customize your email design."
 msgstr "Quando você seleciona um bloco, suas configurações aparecem aqui. Modifique cores, texto, espaçamento, alinhamento e outras propriedades para personalizar o design do seu email."
@@ -15404,6 +15587,14 @@ msgstr "Qual aplicativo você usa?"
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "Who is it for?"
 msgstr "Para quem é?"
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Whole workspace (used by default)"
+msgstr ""
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Wholesaler / e-commerce"
+msgstr ""
 
 #: src/pages/SendQueuePage.tsx
 msgid "Why mails are waiting, and what the last decision was for each."
@@ -15478,6 +15669,10 @@ msgstr ""
 msgid "Working days"
 msgstr ""
 
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Workspace"
+msgstr ""
+
 #. placeholder {0}: values.name
 #: src/pages/CreateWorkspacePage.tsx
 msgid "Workspace \"{0}\" created successfully!"
@@ -15540,6 +15735,10 @@ msgstr ""
 #: src/layouts/WorkspaceLayout.tsx
 msgid "Workspace settings updated successfully"
 msgstr "Configurações do workspace atualizadas com sucesso"
+
+#: src/components/settings/veridian_draft_settings.tsx
+msgid "Workspace settings, used by every mailbox without its own."
+msgstr ""
 
 #: src/pages/AcceptInvitationPage.tsx
 msgid "Workspace:"
