@@ -286,6 +286,8 @@ VERIDIAN_HUB_ISSUER=https://hub.staging.veridian.site
 VERIDIAN_MCP_AUDIENCE=https://notifuse.staging.veridian.site/api/mcp
 VERIDIAN_ACTIONS_AUDIENCE=https://notifuse.staging.veridian.site/api/veridian/actions
 {{ if nomadVarExists "nomad/jobs/notifuse-staging/stack" }}{{ with nomadVar "nomad/jobs/notifuse-staging/stack" }}HUB_INVITATION_SECRET_NOTIFUSE={{ .HUB_INVITATION_SECRET_NOTIFUSE }}{{ end }}{{ end }}
+# Classifieur d'intérêt (fiche 104) : clés lues si elles existent dans nomad/jobs/notifuse-staging ; absentes = rien, sans erreur.
+{{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ if .CLASSIFIEUR_TOKEN }}CLASSIFIEUR_TOKEN={{ .CLASSIFIEUR_TOKEN }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse-staging" }}
 DB_PASSWORD={{ .POSTGRES_PASSWORD }}
 SECRET_KEY={{ .NOTIFUSE_SECRET_KEY }}
