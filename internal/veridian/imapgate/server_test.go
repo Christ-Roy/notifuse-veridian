@@ -208,7 +208,7 @@ func newBench(t *testing.T) *bench {
 	rl.SetPolicy(LimitIP, TriesPerIP, LimitWindow)
 	rl.SetPolicy(LimitAddress, TriesPerAddr, LimitWindow)
 	t.Cleanup(rl.Stop)
-	srv, err := New(Config{TLSConfig: selfSigned(t), Auth: auth, Boxes: boxes, Limiter: rl, Logger: logger.NewLogger()})
+	srv, err := New(Config{TLSConfig: selfSigned(t), Auth: auth, Boxes: boxes, Drafts: stubDrafts{}, Limiter: rl, Logger: logger.NewLogger()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func (b *bench) login(t *testing.T, user string) *imapclient.Client {
 // ---------- épreuves ----------
 
 func TestNew_RefusesCleartext(t *testing.T) {
-	if _, err := New(Config{Auth: &fakeAuth{}, Boxes: &fakeBoxes{}, Logger: logger.NewLogger()}); err == nil {
+	if _, err := New(Config{Auth: &fakeAuth{}, Boxes: &fakeBoxes{}, Drafts: stubDrafts{}, Logger: logger.NewLogger()}); err == nil {
 		t.Fatal("un serveur sans TLS ni entrée TLS devant doit être refusé")
 	}
 }
@@ -257,7 +257,7 @@ func TestListenAndServe_AddressTaken(t *testing.T) {
 	}
 	defer ln.Close()
 	b := newBench(t)
-	srv, err := New(Config{Addr: ln.Addr().String(), TLSConfig: selfSigned(t), Auth: b.auth, Boxes: b.boxes, Limiter: b.srv.cfg.Limiter, Logger: logger.NewLogger()})
+	srv, err := New(Config{Addr: ln.Addr().String(), TLSConfig: selfSigned(t), Auth: b.auth, Boxes: b.boxes, Drafts: stubDrafts{}, Limiter: b.srv.cfg.Limiter, Logger: logger.NewLogger()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,10 +306,10 @@ func TestFolders_ScopedToProfile(t *testing.T) {
 	for _, l := range ls {
 		names = append(names, l.Mailbox)
 	}
-	if strings.Join(names, ",") != "INBOX,Rejets,Sent,Trash" {
+	if strings.Join(names, ",") != "INBOX,Rejets,Sent,Drafts,Trash" {
 		t.Fatalf("dossiers: %v", names)
 	}
-	for folder, want := range map[string]uint32{"INBOX": 1, "Rejets": 1, "Sent": 1, "Trash": 0} {
+	for folder, want := range map[string]uint32{"INBOX": 1, "Rejets": 1, "Sent": 1, "Drafts": 0, "Trash": 0} {
 		d, err := c.Select(folder, nil).Wait()
 		if err != nil || d.NumMessages != want {
 			t.Fatalf("%s: %v %v", folder, d, err)

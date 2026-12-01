@@ -60,6 +60,16 @@ type Boxes interface {
 	BoxSentKnown(ctx context.Context, ws, profileID string, messageIDs []string) (bool, error)
 }
 
+// Drafts : le dossier « Drafts » (SPECIAL-USE \Drafts). Un brouillon se range, se lit et s'efface pour de vrai ; son numéro
+// (uid) ne se réattribue jamais, UIDNEXT ne redescend pas.
+type Drafts interface {
+	DraftIndex(ctx context.Context, ws, profileID string) ([]mailbox.BoxEntry, int64, error)
+	DraftRaw(ctx context.Context, ws, profileID string, ids []string) (map[string][]byte, error)
+	DraftAppend(ctx context.Context, ws, profileID string, raw []byte, flags []string, at time.Time) (int64, error)
+	DraftSetFlags(ctx context.Context, ws, profileID, id string, flags []string) error
+	DraftDelete(ctx context.Context, ws, profileID, id string) error
+}
+
 // Config du serveur. TLSConfig nil n'est accepté qu'avec BehindTLSProxy (TLS terminé par l'entrée publique, réseau privé).
 type Config struct {
 	Addr           string
@@ -74,6 +84,7 @@ type Config struct {
 	MaxConnsPerIP int
 	Auth          Authenticator
 	Boxes         Boxes
+	Drafts        Drafts
 	Limiter       Limiter
 	Logger        logger.Logger
 }
@@ -97,7 +108,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.TLSConfig == nil && !cfg.BehindTLSProxy {
 		return nil, errors.New("serveur IMAP : TLS requis")
 	}
-	if cfg.Auth == nil || cfg.Boxes == nil || cfg.Limiter == nil || cfg.Logger == nil {
+	if cfg.Auth == nil || cfg.Boxes == nil || cfg.Drafts == nil || cfg.Limiter == nil || cfg.Logger == nil {
 		return nil, errors.New("serveur IMAP : dépendance manquante")
 	}
 	s := &Server{cfg: cfg, perAcc: map[string]int{}, open: map[string]map[*session]net.Conn{}, sizes: map[string]int64{}}
@@ -105,7 +116,7 @@ func New(cfg Config) (*Server, error) {
 		NewSession: func(c *imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 			return s.newSession(remoteIP(c.NetConn()), c.NetConn()), nil, nil
 		},
-		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}, imap.CapNamespace: {}, imap.CapESearch: {}},
+		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}, imap.CapNamespace: {}, imap.CapESearch: {}, imap.CapSpecialUse: {}},
 		InsecureAuth: cfg.BehindTLSProxy, // TLS déjà terminé par l'entrée publique ; sinon la session est elle-même en TLS
 		Logger:       imapLogger{cfg.Logger},
 	})

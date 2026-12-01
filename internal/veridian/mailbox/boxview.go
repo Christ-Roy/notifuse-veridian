@@ -19,6 +19,8 @@ const (
 	BoxSent    BoxFolder = "Sent"
 	BoxRejects BoxFolder = "Rejets"
 	BoxTrash   BoxFolder = "Trash"
+	// BoxDrafts : dossier des brouillons, servi par DraftIndex (pas par BoxIndex).
+	BoxDrafts BoxFolder = "Drafts"
 )
 
 // BoxMaxMessages : un dossier montre au plus ses N messages les plus récents.

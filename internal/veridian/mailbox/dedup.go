@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Notifuse/notifuse/internal/veridian/mailbox/draftsql"
 	"strconv"
 	"strings"
 
@@ -105,5 +106,5 @@ func (s *Store) SettleDuplicates(ctx context.Context, ws string) (int64, error) 
 
 // AllSchemaStatements : V63 puis V68, dans l'ordre des migrations (bases de test).
 func AllSchemaStatements() []string {
-	return append(append([]string{}, SchemaStatements...), dedupsql.Statements...)
+	return append(append(append([]string{}, SchemaStatements...), dedupsql.Statements...), draftsql.Statements...)
 }

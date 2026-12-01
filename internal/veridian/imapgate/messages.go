@@ -79,6 +79,9 @@ func inUID(set imap.UIDSet, n, max imap.UID) bool {
 
 // messages lit les messages entiers des rangs donnés.
 func (s *session) messages(idx []int) (map[string]*mailbox.Message, error) {
+	if s.sel != nil && s.sel.draft {
+		return s.draftMessages(idx)
+	}
 	if err := s.alive(); err != nil {
 		return nil, err
 	}
@@ -95,8 +98,57 @@ func (s *session) messages(idx []int) (map[string]*mailbox.Message, error) {
 	return ms, nil
 }
 
+// draftMessages rend les brouillons des rangs donnés, lus comme un message (en-têtes, texte) pour la recherche.
+func (s *session) draftMessages(idx []int) (map[string]*mailbox.Message, error) {
+	raws, err := s.draftRaws(idx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*mailbox.Message, len(raws))
+	for _, i := range idx {
+		e := s.list[i]
+		raw, ok := raws[e.ID]
+		if !ok {
+			continue
+		}
+		p, err := mailbox.ParseRaw(raw)
+		if err != nil {
+			continue
+		}
+		m := &mailbox.Message{Headers: p.Headers, From: p.From, FromName: p.FromName, Subject: p.Subject,
+			BodyText: p.Text, BodyHTMLSanitized: p.HTML, OccurredAt: e.At}
+		if !p.Date.IsZero() {
+			d := p.Date
+			m.SentAt = &d
+		}
+		out[e.ID] = m
+	}
+	return out, nil
+}
+
+// draftRaws lit les octets des brouillons des rangs donnés. Pas de cache de taille : un brouillon n'en a pas besoin.
+func (s *session) draftRaws(idx []int) (map[string][]byte, error) {
+	if err := s.alive(); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(idx))
+	for _, i := range idx {
+		ids = append(ids, s.list[i].ID)
+	}
+	ctx, cancel := opCtx()
+	defer cancel()
+	raws, err := s.srv.cfg.Drafts.DraftRaw(ctx, s.acc.WorkspaceID, s.acc.ProfileID, ids)
+	if err != nil {
+		return nil, s.fail("load", err)
+	}
+	return raws, nil
+}
+
 // load rend les octets des messages des rangs donnés.
 func (s *session) load(idx []int) (map[string][]byte, error) {
+	if s.sel != nil && s.sel.draft {
+		return s.draftRaws(idx)
+	}
 	ms, err := s.messages(idx)
 	if err != nil {
 		return nil, err
@@ -232,7 +284,13 @@ func (s *session) writeFetch(w *imapserver.FetchResponseWriter, e *entry, raw []
 func (s *session) setFlags(e *entry, flags []string) error {
 	ctx, cancel := opCtx()
 	defer cancel()
-	if err := s.srv.cfg.Boxes.BoxSetFlags(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, flags, nil); err != nil {
+	var err error
+	if s.sel.draft {
+		err = s.srv.cfg.Drafts.DraftSetFlags(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, flags)
+	} else {
+		err = s.srv.cfg.Boxes.BoxSetFlags(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, flags, nil)
+	}
+	if err != nil {
 		return s.fail("flags", err)
 	}
 	e.Flags = flags
@@ -308,7 +366,10 @@ func (s *session) remove(e *entry) error {
 	defer cancel()
 	flags := applyFlags(e.Flags, imap.StoreFlagsDel, []imap.Flag{imap.FlagDeleted})
 	var err error
-	if s.sel.box == mailbox.BoxTrash {
+	if s.sel.draft {
+		// Un brouillon effacé part pour de bon : un brouillon remplacé ne survit pas à son remplaçant.
+		err = s.srv.cfg.Drafts.DraftDelete(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID)
+	} else if s.sel.box == mailbox.BoxTrash {
 		err = s.srv.cfg.Boxes.BoxPurge(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, flags)
 	} else {
 		yes := true
@@ -385,21 +446,29 @@ func (s *session) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) e
 		return no(imap.ResponseCodeTryCreate, "dossier inconnu")
 	}
 	toTrash, fromTrash := f.box == mailbox.BoxTrash, s.sel.box == mailbox.BoxTrash
-	if s.readOnly || toTrash == fromTrash {
+	// Un brouillon ne va qu'à la corbeille (il y est effacé, sans copie) ; rien ne se range dans Drafts par MOVE, c'est APPEND.
+	if s.readOnly || f.draft || (s.sel.draft && !toTrash) || (!s.sel.draft && toTrash == fromTrash) {
 		return errReadOnly
 	}
 	idx := s.pick(set)
 	if len(idx) == 0 {
 		return nil
 	}
-	if err := w.WriteCopyData(s.copyData(idx, f)); err != nil {
-		return err
+	if !s.sel.draft {
+		if err := w.WriteCopyData(s.copyData(idx, f)); err != nil {
+			return err
+		}
 	}
 	for k := len(idx) - 1; k >= 0; k-- {
 		i := idx[k]
 		e := s.list[i]
 		ctx, cancel := opCtx()
-		err := s.srv.cfg.Boxes.BoxSetFlags(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, e.Flags, &toTrash)
+		var err error
+		if s.sel.draft {
+			err = s.srv.cfg.Drafts.DraftDelete(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID)
+		} else {
+			err = s.srv.cfg.Boxes.BoxSetFlags(ctx, s.acc.WorkspaceID, s.acc.ProfileID, e.ID, e.Flags, &toTrash)
+		}
 		cancel()
 		if err != nil {
 			return s.fail("move", err)

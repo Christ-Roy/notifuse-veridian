@@ -26,13 +26,16 @@ type folderDef struct {
 	name  string
 	box   mailbox.BoxFolder
 	attrs []imap.MailboxAttr
+	// draft : dossier des brouillons (Drafts), servi par le stockage des brouillons et non par la boîte unifiée.
+	draft bool
 }
 
 var folders = []folderDef{
-	{"INBOX", mailbox.BoxInbox, nil},
-	{"Rejets", mailbox.BoxRejects, nil},
-	{"Sent", mailbox.BoxSent, []imap.MailboxAttr{imap.MailboxAttrSent}},
-	{"Trash", mailbox.BoxTrash, []imap.MailboxAttr{imap.MailboxAttrTrash}},
+	{"INBOX", mailbox.BoxInbox, nil, false},
+	{"Rejets", mailbox.BoxRejects, nil, false},
+	{"Sent", mailbox.BoxSent, []imap.MailboxAttr{imap.MailboxAttrSent}, false},
+	{"Drafts", mailbox.BoxDrafts, []imap.MailboxAttr{imap.MailboxAttrDrafts}, true},
+	{"Trash", mailbox.BoxTrash, []imap.MailboxAttr{imap.MailboxAttrTrash}, false},
 }
 
 func folderOf(name string) (folderDef, bool) {
@@ -188,12 +191,25 @@ func (s *session) uidValidity(f folderDef) uint32 {
 	return v
 }
 
-func (s *session) index(f folderDef) ([]*entry, error) {
+// index rend les entrées d'un dossier et son prochain numéro (UIDNEXT). Pour les brouillons, UIDNEXT est le compteur de la
+// boîte : il ne redescend pas quand le dernier brouillon part.
+func (s *session) index(f folderDef) ([]*entry, imap.UID, error) {
 	ctx, cancel := opCtx()
 	defer cancel()
-	rows, err := s.srv.cfg.Boxes.BoxIndex(ctx, s.acc.WorkspaceID, s.acc.ProfileID, f.box)
-	if err != nil {
-		return nil, s.fail("index", err)
+	var rows []mailbox.BoxEntry
+	var next imap.UID
+	if f.draft {
+		r, n, err := s.srv.cfg.Drafts.DraftIndex(ctx, s.acc.WorkspaceID, s.acc.ProfileID)
+		if err != nil {
+			return nil, 0, s.fail("index", err)
+		}
+		rows, next = r, imap.UID(n)
+	} else {
+		r, err := s.srv.cfg.Boxes.BoxIndex(ctx, s.acc.WorkspaceID, s.acc.ProfileID, f.box)
+		if err != nil {
+			return nil, 0, s.fail("index", err)
+		}
+		rows = r
 	}
 	out := make([]*entry, 0, len(rows))
 	for i := range rows {
@@ -202,7 +218,10 @@ func (s *session) index(f folderDef) ([]*entry, error) {
 		}
 		out = append(out, &entry{BoxEntry: rows[i], uid: imap.UID(rows[i].Seq)})
 	}
-	return out, nil
+	if !f.draft {
+		next = uidNext(out)
+	}
+	return out, next, nil
 }
 
 func uidNext(l []*entry) imap.UID {
@@ -230,14 +249,14 @@ func (s *session) Select(name string, o *imap.SelectOptions) (*imap.SelectData, 
 	if err := s.alive(); err != nil {
 		return nil, err
 	}
-	l, err := s.index(f)
+	l, next, err := s.index(f)
 	if err != nil {
 		return nil, err
 	}
 	s.sel, s.list, s.loaded, s.readOnly = &f, l, time.Now(), o != nil && o.ReadOnly
 	flags := []imap.Flag{imap.FlagSeen, imap.FlagAnswered, imap.FlagFlagged, imap.FlagDeleted, imap.FlagDraft}
 	d := &imap.SelectData{Flags: flags, PermanentFlags: append(append([]imap.Flag{}, flags...), imap.FlagWildcard),
-		NumMessages: uint32(len(l)), UIDNext: uidNext(l), UIDValidity: s.uidValidity(f)}
+		NumMessages: uint32(len(l)), UIDNext: next, UIDValidity: s.uidValidity(f)}
 	for i, e := range l {
 		if !e.has(imap.FlagSeen) {
 			d.FirstUnseenSeqNum = uint32(i + 1)
@@ -260,7 +279,7 @@ func (s *session) Status(name string, o *imap.StatusOptions) (*imap.StatusData, 
 	if err := s.alive(); err != nil {
 		return nil, err
 	}
-	l, err := s.index(f)
+	l, next, err := s.index(f)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +289,7 @@ func (s *session) Status(name string, o *imap.StatusOptions) (*imap.StatusData, 
 		d.NumMessages = &n
 	}
 	if o.UIDNext {
-		d.UIDNext = uidNext(l)
+		d.UIDNext = next
 	}
 	if o.UIDValidity {
 		d.UIDValidity = s.uidValidity(f)
@@ -345,11 +364,14 @@ func (s *session) Unsubscribe(name string) error { return s.Subscribe(name) }
 
 // Append : un client mail dépose dans « Sent » la copie de ce qu'il vient d'envoyer. Le SMTP de Notifuse l'a déjà rangée :
 // la copie est acceptée sans doublon. Tout autre dépôt est refusé, jamais avalé en silence.
-func (s *session) Append(name string, r imap.LiteralReader, _ *imap.AppendOptions) (*imap.AppendData, error) {
+func (s *session) Append(name string, r imap.LiteralReader, o *imap.AppendOptions) (*imap.AppendData, error) {
 	f, ok := folderOf(name)
 	if !ok {
 		_, _ = io.Copy(io.Discard, r)
 		return nil, no(imap.ResponseCodeTryCreate, "dossier inconnu")
+	}
+	if f.draft {
+		return s.appendDraft(f, r, o)
 	}
 	raw, err := io.ReadAll(io.LimitReader(r, mailbox.MaxRawBytes))
 	_, _ = io.Copy(io.Discard, r)
@@ -387,6 +409,49 @@ func (s *session) Append(name string, r imap.LiteralReader, _ *imap.AppendOption
 	return nil, nil
 }
 
+// appendDraft range un brouillon dans Drafts. Le brut est borné par MaxRawBytes (un plus grand est refusé, jamais tronqué) ;
+// les bornes de la boîte (nombre, taille cumulée) refusent avec une raison, sans rien ranger.
+func (s *session) appendDraft(f folderDef, r imap.LiteralReader, o *imap.AppendOptions) (*imap.AppendData, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, mailbox.MaxRawBytes+1))
+	_, _ = io.Copy(io.Discard, r)
+	if err != nil {
+		return nil, s.fail("append", err)
+	}
+	if len(raw) > mailbox.MaxRawBytes {
+		return nil, no(imap.ResponseCodeTooBig, "brouillon trop volumineux (25 Mo maximum)")
+	}
+	if len(raw) == 0 {
+		return nil, no(imap.ResponseCodeCannot, "brouillon vide")
+	}
+	if err := s.alive(); err != nil {
+		return nil, err
+	}
+	at := time.Now()
+	var flags []imap.Flag
+	if o != nil {
+		flags = o.Flags
+		if !o.Time.IsZero() {
+			at = o.Time
+		}
+	}
+	ctx, cancel := opCtx()
+	defer cancel()
+	uid, err := s.srv.cfg.Drafts.DraftAppend(ctx, s.acc.WorkspaceID, s.acc.ProfileID, raw, applyFlags(nil, imap.StoreFlagsAdd, flags), at)
+	switch {
+	case errors.Is(err, mailbox.ErrDraftsFull):
+		return nil, no(imap.ResponseCodeLimit, "trop de brouillons dans cette boite : supprimez-en")
+	case errors.Is(err, mailbox.ErrDraftsBytes):
+		return nil, no(imap.ResponseCodeLimit, "brouillons trop volumineux dans cette boite : supprimez-en")
+	case errors.Is(err, mailbox.ErrDraftTooBig):
+		return nil, no(imap.ResponseCodeTooBig, "brouillon trop volumineux (25 Mo maximum)")
+	case errors.Is(err, mailbox.ErrDraftEmpty):
+		return nil, no(imap.ResponseCodeCannot, "brouillon vide")
+	case err != nil:
+		return nil, s.fail("append", err)
+	}
+	return &imap.AppendData{UIDValidity: s.uidValidity(f), UID: imap.UID(uid)}, nil
+}
+
 // ---------- mises à jour ----------
 
 // refresh relit le dossier et annonce ce qui a changé. allowExpunge faux : les numéros ne peuvent pas bouger, un message
@@ -395,7 +460,7 @@ func (s *session) refresh(w *imapserver.UpdateWriter, allowExpunge, force bool) 
 	if s.sel == nil || (!force && time.Since(s.loaded) < refreshEvery) {
 		return nil
 	}
-	fresh, err := s.index(*s.sel)
+	fresh, _, err := s.index(*s.sel)
 	if err != nil {
 		return err
 	}

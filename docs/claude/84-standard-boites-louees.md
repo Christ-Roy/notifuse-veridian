@@ -69,15 +69,43 @@ l'ancien repli postmaster@ (plus petite adresse tous espaces confondus) tombait 
 ses réponses chez lui. `messagerie-nord-776.fr=robertbrunon`. Le relais nord garde en local archive@ et contact@
 seulement si on le lui demande : depuis le 26/11 il remet tout le reste à `smtp:[mx.veridian.site]:25`.
 
-- Dossiers : `INBOX` (réponses, autres), `Rejets` (rebonds, rapports), `Sent`, `Trash` (masqués). Rien n'est supprimé : purger la
-  corbeille masque, l'API garde tout. UID = `seq`, jamais réattribué. Pas de `Drafts` : un dépôt est refusé, jamais avalé.
+- Dossiers : `INBOX` (réponses, autres), `Rejets` (rebonds, rapports), `Sent`, `Drafts` (brouillons, voir plus bas), `Trash` (masqués).
+  Rien n'est supprimé hors brouillons : purger la corbeille masque, l'API garde tout. UID = `seq`, jamais réattribué. Un dépôt dans
+  `Sent` ou dans un dossier inconnu est refusé, jamais avalé. Capacité SPECIAL-USE annoncée : `Sent` `\Sent`, `Drafts` `\Drafts`,
+  `Trash` `\Trash`.
 - `APPEND` dans `Sent` : accepté sans doublon si Notifuse a envoyé ce Message-ID, refusé sinon.
 - Le mot de passe a 160 bits : la limite par compte protège la base. Elle est par IP **et** par compte en IMAP (un tiers ne verrouille pas
   un client), globale en SMTP. Derrière une entrée TCP, `_PROXY_PROTOCOL=true` est OBLIGATOIRE, sinon toutes les IP se confondent.
 - Récepteur : 250 après rangement en base ; base ou app arrêtée = 451 ou refus de connexion, l'expéditeur réessaie. Adresse portée par
   deux espaces : 451, jamais devinée. IP sur ZEN (PBL comprise) : refusée ; ZEN injoignable : on reçoit. `postmaster@` et `abuse@` servis.
 - Porte SMTP publique : `boxsend/gate.go` (PLAIN et LOGIN, essais par vraie adresse, 3 par connexion), PROXY v2 exigé.
-- Limites connues : pas de `Drafts`, Gmail « Envoyer en tant que » veut 465 ou 587.
+- Limites connues : Gmail « Envoyer en tant que » veut 465 ou 587.
+
+## Brouillons : dossier `Drafts` (01/12/2026)
+
+**Pourquoi** : Apple Mail (comme iOS, Thunderbird, Outlook) enregistre le brouillon en cours sur le serveur, dans le dossier \Drafts. Sans ce
+dossier il visait la racine du compte : APPEND répondait TRYCREATE « dossier inconnu », et Mail affichait « n'a pas pu être déplacé vers la
+boîte aux lettres » (client ilumphotos, capture du 01/12).
+
+**Règle** : un brouillon est STOCKÉ, à part des messages (`veridian_mail_draft`, V89 ; compteur par boîte `veridian_mail_draft_box`).
+- APPEND range le brut (chiffré comme `raw_eml`, drapeaux et date interne conservés). Au-delà de `mailbox.MaxRawBytes` (25 Mo) : TOOBIG, jamais tronqué.
+- SELECT, FETCH, SEARCH le rendent à l'identique. STORE `\Deleted` + EXPUNGE, ou MOVE vers `Trash`, l'EFFACENT pour de bon. C'est ainsi
+  que Mail remplace un brouillon : APPEND du neuf, puis effacement de l'ancien.
+- UID durables et croissants, UIDVALIDITY fixe ; UIDNEXT vient du compteur de la boîte et ne redescend jamais, même après retrait du dernier.
+- Portée : la boîte (profil), comme `Sent`. Isolée des autres boîtes et des autres espaces (base distincte par espace).
+- Bornes : `mailbox.MaxDrafts` (500 brouillons par boîte) et `mailbox.MaxDraftBytes` (100 Mo cumulés). Au-delà, APPEND refusé avec LIMIT et la
+  raison (« supprimez-en »), sous verrou de la boîte, sans consommer de numéro.
+- Refusé comme avant : CREATE, DELETE, RENAME ; MOVE d'un brouillon vers INBOX ou tout autre dossier ; COPY ou MOVE vers `Drafts` (le dépôt
+  se fait par APPEND) ; APPEND vers un dossier inconnu reste TRYCREATE.
+
+**Code** : `internal/veridian/mailbox/drafts.go` (stockage), `draftsql/` (schéma), `internal/migrations/veridian/v89_brouillons.go`,
+passerelle `internal/veridian/imapgate/session.go` (`appendDraft`, `index`) et `messages.go` (FETCH, STORE, EXPUNGE, MOVE).
+**Épreuves** : `mailbox/drafts_pg_test.go` (PostgreSQL réel : aller-retour chiffré, UID jamais réattribué, isolement boîte et espace,
+bornes), `imapgate/drafts_test.go` (client go-imap de bout en bout : LIST avec \Drafts, APPEND, FETCH identique, remplacement, isolement,
+MOVE vers Trash, refus, LIMIT).
+
+**Consigne Apple Mail / iOS** : si le dossier de brouillons n'est pas reconnu, le choisir à la main (Réglages du compte, Brouillons) : il
+s'agit de `Drafts`. Resynchroniser le compte après la mise à jour.
 
 ### Authentification du courrier entrant (26/11/2026, chasse D1)
 

@@ -202,8 +202,9 @@ func wire(h platform.Host) error {
 	}
 	gh.RateLimiter().SetPolicy(imapgate.LimitIP, imapgate.TriesPerIP, imapgate.LimitWindow)
 	gh.RateLimiter().SetPolicy(imapgate.LimitAddress, imapgate.TriesPerAddr, imapgate.LimitWindow)
+	boxStore := mailboxmodule.NewStore(h.WorkspaceRepository()) // boîte unifiée et brouillons (dossier Drafts)
 	server, err = imapgate.New(imapgate.Config{Addr: fmt.Sprintf(":%d", set.Port), TLSConfig: tc, BehindTLSProxy: set.Proxy, ProxyProtocol: set.PROXYv2, TrustedProxies: set.IMAPTrusted, MaxConnsPerIP: set.IMAPMaxPerIP,
-		Auth: guard, Boxes: mailboxmodule.NewStore(h.WorkspaceRepository()), Limiter: gh.RateLimiter(), Logger: h.Logger()})
+		Auth: guard, Boxes: boxStore, Drafts: boxStore, Limiter: gh.RateLimiter(), Logger: h.Logger()})
 	if err != nil {
 		return err
 	}
