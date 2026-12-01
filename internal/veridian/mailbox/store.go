@@ -46,7 +46,7 @@ const msgColumns = `id, seq, workspace_id, direction, kind, profile_id, mailbox_
 // summaryColumns : sans corps ni message brut (le corps texte sert à l'aperçu, déchiffré à la lecture).
 const summaryColumns = `id, seq, direction, kind, profile_id, thread_id, contact_email, from_addr, to_addrs, subject,
 	body_text, occurred_at, sent_at, received_at, attachments, dsn, handled_at, handled_by, labels, duplicate_of,
-	interest_label, interest_score, interest_model`
+	interest_label, interest_score, interest_model, created_at, interest_at`
 
 func (s *Store) seal(ws, plain string) (any, error) {
 	if plain == "" {
@@ -732,9 +732,10 @@ func (s *Store) scanSummaryRow(ws string, rows *sql.Rows, extra bool) (Summary, 
 		dummy               string
 		ilabel, imodel      sql.NullString
 		iscore              sql.NullFloat64
+		ingere, classe      sql.NullTime
 	)
 	dest := []any{&sm.ID, &sm.Seq, &dir, &kind, &profile, &sm.ThreadID, &sm.ContactEmail, &sm.From, pq.Array(&to), &sm.Subject,
-		&bt, &sm.OccurredAt, &sent, &recv, &att, &dsn, &handled, &hby, pq.Array(&labels), &dupOf, &ilabel, &iscore, &imodel}
+		&bt, &sm.OccurredAt, &sent, &recv, &att, &dsn, &handled, &hby, pq.Array(&labels), &dupOf, &ilabel, &iscore, &imodel, &ingere, &classe}
 	if extra {
 		dest = append(dest, &dummy)
 	}
@@ -744,6 +745,14 @@ func (s *Store) scanSummaryRow(ws string, rows *sql.Rows, extra bool) (Summary, 
 	sm.Direction, sm.Kind, sm.ProfileID, sm.HandledBy, sm.To, sm.Labels = Direction(dir), Kind(kind), profile.String, hby.String, to, labels
 	sm.DuplicateOf = dupOf.String
 	sm.InterestLabel, sm.InterestModel, sm.InterestAuto = ilabel.String, imodel.String, ilabel.String == LabelAuto
+	if ingere.Valid {
+		t := ingere.Time
+		sm.IngestedAt = &t
+	}
+	if classe.Valid {
+		t := classe.Time
+		sm.InterestAt = &t
+	}
 	if iscore.Valid {
 		v := iscore.Float64
 		sm.InterestScore = &v

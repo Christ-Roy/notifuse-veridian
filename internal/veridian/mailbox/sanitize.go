@@ -114,11 +114,21 @@ func TextToHTML(text string) string {
 	return `<div style="white-space:pre-wrap">` + esc + `</div>`
 }
 
-// HTMLToText donne un texte lisible depuis du HTML (corps texte absent).
+// styleBlockRe : <style>, <script>, <head> et leur contenu. Sans cela, le CSS d'un mail HTML seul (Mailinblack, Xefi) reste
+// dans le texte, dans l'extrait et dans ce qui part au classifieur (01/12/2026).
+var styleBlockRe = regexp.MustCompile(`(?is)<(style|script|head)\b[^>]*>.*?</(style|script|head)\s*>`)
+
+// commentRe : commentaires HTML (un <!-- ... --> peut contenir du texte technique).
+var commentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// HTMLToText donne un texte lisible depuis du HTML (corps texte absent). Les blocs de style et de script sont retirés
+// avant les balises : leur contenu n'est jamais du texte.
 func HTMLToText(h string) string {
 	if h == "" {
 		return ""
 	}
+	h = commentRe.ReplaceAllString(h, "")
+	h = styleBlockRe.ReplaceAllString(h, "")
 	r := strings.NewReplacer("</p>", "\n\n", "<br>", "\n", "<br/>", "\n", "<br />", "\n", "</div>", "\n", "</tr>", "\n", "</li>", "\n", "</h1>", "\n\n", "</h2>", "\n\n", "</h3>", "\n\n")
 	t := r.Replace(h)
 	t = htmlTags.ReplaceAllString(t, "")

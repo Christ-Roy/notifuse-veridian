@@ -259,7 +259,9 @@ func (s *Store) Priorities(ctx context.Context, ws string, f PriorityFilter) ([]
 	}
 	conds := []string{
 		"direction = 'in'", "handled_at IS NULL", "duplicate_of IS NULL",
-		"kind IN ('reply_human', 'other')", "COALESCE(interest_label, '') <> '" + LabelAuto + "'",
+		// Seule une réponse liée à un envoi part en priorité : « other » regroupe newsletters et messages sans lien (01/12/2026,
+		// décision de main : une newsletter Bouygues remontait en pas_interesse 47). Un message non lié reste visible en mail.list.
+		"kind = 'reply_human'", "COALESCE(interest_label, '') <> '" + LabelAuto + "'",
 	}
 	var args []any
 	if f.MailboxID != "" {

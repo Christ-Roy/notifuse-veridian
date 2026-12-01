@@ -218,6 +218,9 @@ type Summary struct {
 	InterestScore *float64 `json:"interest_score,omitempty"`
 	InterestAuto  bool     `json:"interest_auto,omitempty"`
 	InterestModel string   `json:"interest_model,omitempty"`
+	// IngestedAt : heure d'ingestion en base (created_at) ; InterestAt : heure du classement (délai = interest_at - ingested_at).
+	IngestedAt *time.Time `json:"ingested_at,omitempty"`
+	InterestAt *time.Time `json:"interest_at,omitempty"`
 }
 
 // Mailbox est une boîte : une par profil d'envoi et par adresse.

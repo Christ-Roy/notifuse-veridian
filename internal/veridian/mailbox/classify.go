@@ -38,6 +38,10 @@ func Classify(p *Parsed, raw []byte, linked bool) Verdict {
 		}
 		return v
 	}
+	// Un challenge anti-spam (Mailinblack, Xefi) n'est pas une réponse humaine : c'est un automate qui demande une confirmation.
+	if IsAntispamChallenge(p) {
+		return Verdict{Kind: KindReplyAuto}
+	}
 	if domain.VeridianFromLooksLikeDaemon(p.From) {
 		return Verdict{Kind: KindOther}
 	}

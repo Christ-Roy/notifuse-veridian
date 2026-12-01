@@ -1,0 +1,127 @@
+Delivered-To: destinataire@exemple.fr
+Received: by 2002:a05:7000:b61a:b0:8e3:e95e:bdc9 with SMTP id cn26csp14394859mab;
+        Tue, 1 Dec 2026 05:07:02 -0800 (PST)
+X-Forwarded-Encrypted: i=3; AL+hErFImou771k8jvESdtz21BmBkRvd39E8NByhvYIgGvoxEan6hALF6MXXGUVuhOh32JZmQC5R/nZhVLR2jbRh@gmail.com
+X-Received: by 2002:a05:6000:4b1c:b0:48e:5550:c64c with SMTP id ffacd0b85a97d-4abb0c5d67bmr73735087f8f.14.1796130422263;
+        Tue, 01 Dec 2026 05:07:02 -0800 (PST)
+ARC-Seal: i=2; a=rsa-sha256; t=1796130422; cv=pass;
+        d=google.com; s=arc-20260327;
+        b=MAif43tIciT1evPrYMRqejKQmjmfWBZWErzO33nxKUFg8N6YF/bEjbm+6OX+fMHiu7
+         bd0Hqp2DKXFjLNS+VSfJ0Vivgx4sTHzgw9jlEb5Lyuc7bw981GnDqb9tMf2hyOhZsVf+
+         w7kdqyXPVHbY3NQw1hsxG+rjsNUZypVhPmsuZ2wCqQ7AAkc3sN3Z1AOckzEG4276tvKl
+         MgDRlSKmJe0ZjxiQI8f/9ZFlrEkD7X5ueNDFODtStF1SCjRAgYSnBkSjjdHiKD4m//QC
+         B1Q6Hu2KxHQGHcD3EHe3TabUZU5/4zRHTiw2/wZuyXwwOA0L6txqdDt5CPcaH+7gDa7W
+         SHqA==
+ARC-Message-Signature: i=2; a=rsa-sha256; c=relaxed/relaxed; d=google.com; s=arc-20260327;
+        h=content-transfer-encoding:mime-version:subject:message-id:to:from
+         :date:dkim-signature:feedback-id:dkim-signature:dkim-signature;
+        bh=J2PwPjFBzEPNgPn0GveoI7CMOk0Qr210bY6g6I9IpCg=;
+        fh=z8Trai6rxJY0OqXrHuAZg7gp9tGZS6HGKADVKXoBs0g=;
+        b=lKqSSH9RgwAb6qvnSu1GaM38epIh2EiCqSrvQY/eXSCpE1nxwZhA4qEkz04ueXWHRe
+         tJ5nQ2BIPK/JigfVEAZv4s7Jkk1KT1jxyNU/7I6mjFo7o3UGwufDHNayYf2ZX5eQ+J6V
+         N8YPK/vQjLvfX1Y1k1oq9YWD805ylssQnmHKMJZERjyaXkp5zeJCnGGxL30wUQeVlVQq
+         CL2l+qUN0zdJ2h7MHNWOgObcHyozZa36rn3Ez1VxSQjDQJo3utvnrygPokaXUv5+oHxJ
+         13qxjB4aV2dS1S81F0D08Uuz4Sct8Icwumg7K8dLN44f/gJ6NRSZMQa9EocFmAZXaq28
+         Jzrg==;
+        dara=google.com
+ARC-Authentication-Results: i=2; mx.google.com;
+       dkim=pass header.i=@agence-veridian.fr header.s=cf2024-1 header.b="L/TAXFAm";
+       dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1 header.b=H+nTbGKZ;
+       dkim=pass header.i=@mailinblack.com header.s=invitations header.b=LGdLG+mA;
+       arc=pass (i=1 spf=pass spfdomain=invitations.mailinblack.com dkim=pass dkdomain=mailinblack.com dmarc=pass fromdomain=invitations.mailinblack.com);
+       spf=pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr designates 104.30.8.104 as permitted sender) smtp.mailfrom="SRS0=oLm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr";
+       dmarc=pass (p=QUARANTINE sp=NONE dis=NONE) header.from=invitations.mailinblack.com
+Return-Path: <SRS0=oLm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr>
+Received: from i-bae.cloudflare-email.net (i-bae.cloudflare-email.net. [104.30.8.104])
+        by mx.google.com with ESMTPS id ffacd0b85a97d-4ab728bddb7si70591871f8f.381.2026.12.01.05.07.00
+        for <destinataire@exemple.fr>
+        (version=TLS1_3 cipher=TLS_AES_128_GCM_SHA256 bits=128/128);
+        Tue, 01 Dec 2026 05:07:02 -0800 (PST)
+Received-SPF: pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr designates 104.30.8.104 as permitted sender) client-ip=104.30.8.104;
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@agence-veridian.fr header.s=cf2024-1 header.b="L/TAXFAm";
+       dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1 header.b=H+nTbGKZ;
+       dkim=pass header.i=@mailinblack.com header.s=invitations header.b=LGdLG+mA;
+       arc=pass (i=1 spf=pass spfdomain=invitations.mailinblack.com dkim=pass dkdomain=mailinblack.com dmarc=pass fromdomain=invitations.mailinblack.com);
+       spf=pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr designates 104.30.8.104 as permitted sender) smtp.mailfrom="SRS0=oLm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr";
+       dmarc=pass (p=QUARANTINE sp=NONE dis=NONE) header.from=invitations.mailinblack.com
+DKIM-Signature: v=1; a=rsa-sha256; s=cf2024-1; d=agence-veridian.fr; c=relaxed/relaxed;
+	h=Subject:To:From:Date:Feedback-ID:from:reply-to:cc:resent-date
+	:resent-from:resent-to:resent-cc:in-reply-to:references:list-id:list-help
+	:list-unsubscribe:list-unsubscribe-post:list-subscribe:list-post
+	:list-owner:list-archive:otp-token:otp-token; t=1796130421; x=1796735221; bh=
+	J2PwPjFBzEPNgPn0GveoI7CMOk0Qr210bY6g6I9IpCg=; b=L/TAXFAmMQp9zCVOThOMUwEG5qB
+	DSLovD5+83+jbYgotdJYL+gv3wYeGCjeYLYYtrzW/WtJpoz7pFjnJm7fvpu5oV6hs1YGOSqq3+8
+	6aJUx2KLx32MqxuKYBZNMCivTq4idy1dQ0QzIYFUPhIPEeZMKzhBSs72/BtOM0NuXD14KS18qyv
+	PVS+PnvWNzjkAeQDAGbgSTyuYHJ03QL9+W5FJQbpF05653xqYuqAlwN764MEOjxAC+mxq57DSAn
+	L1B/4iLUJzzyBbRKoPSJjMJjdSFnSlVGTIqqJO9QfvBPoxfh4byh/l8ieVcy4rJZImBSgYItmYu
+	w97aipuizZ69R4w==;
+DKIM-Signature: v=1; a=rsa-sha256; s=cf2024-1; d=cloudflare-email.net; c=relaxed/relaxed;
+	h=Subject:To:From:Date:Feedback-ID:from:reply-to:cc:resent-date
+	:resent-from:resent-to:resent-cc:in-reply-to:references:list-id:list-help
+	:list-unsubscribe:list-unsubscribe-post:list-subscribe:list-post
+	:list-owner:list-archive:otp-token:otp-token; t=1796130421; x=1796735221; bh=
+	J2PwPjFBzEPNgPn0GveoI7CMOk0Qr210bY6g6I9IpCg=; b=H+nTbGKZNEGv670ijZI8pHoGVJh
+	zYAn9n9SmqUfK5IF/XlgajmxqzNbDWL/5kPPVwX1ew4CHuzJLaYmCq2Ll6TCzNTOwh98HuSbYcu
+	U7KxQEFPlif1dWtcQQ41KUq3YMkm9SiTrCQeYeQuq46OoJHtE6ULsYHx0lEF/uCBuf5a6iGE+wK
+	IYjxXf5u/sYHUwXX5eYVQuGxXAVvENI5XCONmpH0PQ5s/L/3SdQWEufRxlIww8fvVRQ3aOwzWBW
+	XKaYuJrWcUQi3bou+YzRnqQocjxgmPNSlnyK/Zpaeh5jMpxLF9ApIHsQauBimg7WbqjMpWU4Srd
+	Pzb8q8GsBfIQ95Q==;
+X-Forwarded-To: destinataire@exemple.fr
+X-Forwarded-For: destinataire@exemple.fr destinataire@exemple.fr
+Feedback-ID: agence-veridian.fr:1:1:Cloudflare
+Received: from mibc-fr-01-da-06.mailinblack.com (137.74.84.64)
+        by cloudflare-email.net (cloudflare) id IPZig32tyjkH
+        for <destinataire@exemple.fr>; Tue, 01 Dec 2026 13:06:58 +0000
+ARC-Seal: i=1; a=rsa-sha256; s=cf2024-1; d=cloudflare-email.net; cv=none;
+	b=AuldmH7gaidY5hWylDYZhMhdB9e/xGg2uiJ2Qq3AxUvQzY9j/CUUQYjdmVfcCdCU4R6EBzxvv
+	8Hw81LshKAHkxzegHuN12u5M1pycxq0tGrkyykhGxNvFMCKFEZJKAxOK1W90LY9E7GBUGMZT3td
+	tBk3oa0YFu9mxWlOYuDyg8utlrv/jVgk94m/Z5diDt+qZNJvDt/q0ZzFZLjNpJ8+iJuUiNfa6JZ
+	4MZTK5d1KHRIWADa3F939tnB9ohaxCZToRcQc+NNPP5OSo1Mza77S/2Qf6CsZiBeFiCa1pQ34yk
+	AGnad0V9ZXV6P2+V0j2RS32uYtEI9yyujoWY+58WieNA==;
+ARC-Message-Signature: i=1; a=rsa-sha256; s=cf2024-1; d=cloudflare-email.net; c=relaxed/relaxed;
+	h=Subject:To:From:Date:from:reply-to:cc:resent-date:resent-from:resent-to
+	:resent-cc:in-reply-to:references:list-id:list-help:list-subscribe
+	:list-post:list-owner:list-archive:otp-token:otp-token; t=1796130418;
+	x=1796735218; bh=J2PwPjFBzEPNgPn0GveoI7CMOk0Qr210bY6g6I9IpCg=; b=aPB2o64OLV
+	YOF6Nu1o68div9h76TIkuAoJiaNGLOMJ/Pgu7W+oiwk4ahcdTapJpEfOEoJzKRoQ4AHdwBpxbaE
+	GdQkjRtImkprp8a8ZNw8E6/xVrfSfWYDNUwkT0LXwBuc1d0KvxLSiMaFJUFiAUmzCVV81ZPf0yO
+	/6R4wTdR7rxh2/4gMgZzU5iOFei1z78ua4dU5ReKGxjbYEZQSz0Ab+97dVFaNR8Rsqy03VCZSR6
+	gCgTkjNttLegPERhntk4098voZc/pkylIzgvNWkvDh0MeL6uxm7/Bt5A9OTH3z4ONr3V+AY0Nc8
+	mzYBcnMa+y/ZUWJgOkPm2tenzORvD/0A==;
+ARC-Authentication-Results: i=1; mx.cloudflare.net;
+	dkim=pass header.d=mailinblack.com header.s=invitations header.b=LGdLG+mA;
+	dmarc=pass header.from=invitations.mailinblack.com policy.dmarc=quarantine;
+	spf=none (mx.cloudflare.net: no SPF records found for postmaster@mibc-fr-01-da-06.mailinblack.com) smtp.helo=mibc-fr-01-da-06.mailinblack.com;
+	spf=pass (mx.cloudflare.net: domain of ap_corporate_gecitech@invitations.mailinblack.com designates 137.74.84.64 as permitted sender) smtp.mailfrom=ap_corporate_gecitech@invitations.mailinblack.com;
+	arc=none smtp.remote-ip=137.74.84.64
+Received-SPF: pass (mx.cloudflare.net: domain of ap_corporate_gecitech@invitations.mailinblack.com designates 137.74.84.64 as permitted sender)
+	receiver=mx.cloudflare.net; client-ip=137.74.84.64; envelope-from="ap_corporate_gecitech@invitations.mailinblack.com"; helo=mibc-fr-01-da-06.mailinblack.com;
+Authentication-Results: mx.cloudflare.net;
+	dkim=pass header.d=mailinblack.com header.s=invitations header.b=LGdLG+mA;
+	dmarc=pass header.from=invitations.mailinblack.com policy.dmarc=quarantine;
+	spf=none (mx.cloudflare.net: no SPF records found for postmaster@mibc-fr-01-da-06.mailinblack.com) smtp.helo=mibc-fr-01-da-06.mailinblack.com;
+	spf=pass (mx.cloudflare.net: domain of ap_corporate_gecitech@invitations.mailinblack.com designates 137.74.84.64 as permitted sender) smtp.mailfrom=ap_corporate_gecitech@invitations.mailinblack.com;
+	arc=none smtp.remote-ip=137.74.84.64
+X-CF-SpamH-Score: 0
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=mailinblack.com;
+	s=invitations; t=1796130417;
+	bh=J2PwPjFBzEPNgPn0GveoI7CMOk0Qr210bY6g6I9IpCg=;
+	h=Date:From:To:Subject:From;
+	b=LGdLG+mAG2Ifrl0rVITg23qrZTuIdazIEpIUz1J7iyfax68QeAt1UNhQPgl7vc2k/
+	 VUpIXkmcHgEMILY5pnbjkW80JI0INOxjk7gBpbilptYtnCj+hRu1mZM90PhKnpHPfT
+	 wBoNS8IN4/aUuNJFjVZ9tBKfdpMHbndNCIaepJeI=
+Received: from mib-engine-internal-hostname (mibc-fr-01.mailinblack.com [52.143.191.218])
+	by mibc-fr-01-da-06.mailinblack.com (Postfix) with ESMTP id 5250620045
+	for <destinataire@exemple.fr>; Tue, 01 Dec 2026 14:06:57 +0100 (CET)
+Date: Tue, 1 Dec 2026 13:06:57 +0000 (UTC)
+From: ap_corporate_gecitech@invitations.mailinblack.com
+To: destinataire@exemple.fr
+Message-ID: <2113032163.24189.1796130417357@mib-daemon-engine-54c5f64c84-nhp5j>
+Subject: Re: Re: Eurobinox et la vente en ligne
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: base64
+X-MIB: zpIJFUOfiS2jxgwz0ZIQiRVDc3k=
+
+<html><head><style>Invitation body{width:100% !important;-webkit-text-size-adjust:100%}</style></head><body><p>Vérification de l'expéditeur : merci de confirmer.</p></body></html>
