@@ -356,7 +356,8 @@ NOTIFUSE_WEBHOOK_TRUSTED_HOSTS=bridge.staging.veridian.site
 # Invitation d'un membre par le Hub (fiches 46 et 86) : secret perdu à la bascule vers Nomad, reposé le 24/11/2026. Variable absente = route 503.
 {{ if nomadVarExists "nomad/jobs/notifuse/stack" }}{{ with nomadVar "nomad/jobs/notifuse/stack" }}HUB_INVITATION_SECRET_NOTIFUSE={{ .HUB_INVITATION_SECRET_NOTIFUSE }}{{ end }}{{ end }}
 # Classifieur d'intérêt (fiche 104) : clés posées dans nomad/jobs/notifuse ; clé absente = ligne absente = fonction éteinte.
-{{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ if .CLASSIFIEUR_TOKEN }}CLASSIFIEUR_TOKEN={{ .CLASSIFIEUR_TOKEN }}{{ end }}{{ end }}
+{{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ end }}
+{{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_TOKEN }}CLASSIFIEUR_TOKEN={{ .CLASSIFIEUR_TOKEN }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse" }}
 DB_PASSWORD={{ .PG_SAAS_PASSWORD }}
 SECRET_KEY={{ .NOTIFUSE_SECRET_KEY }}
