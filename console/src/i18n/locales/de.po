@@ -7141,10 +7141,12 @@ msgstr "Info"
 msgid "Infomaniak"
 msgstr ""
 
-#: src/components/mail/veridian_interest_badge.tsx
-msgid "Information request"
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Informal (tu)"
+msgstr ""
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Information request"
 msgstr ""
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
@@ -8193,10 +8195,12 @@ msgstr ""
 msgid "Me (closes when I leave the workspace)"
 msgstr "Mich (schließt sich, wenn ich den Arbeitsbereich verlasse)"
 
-#: src/components/mail/veridian_interest_badge.tsx
-msgid "Meeting"
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Medium"
+msgstr ""
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Meeting"
 msgstr ""
 
 #: src/components/settings/WorkspaceMembers.tsx

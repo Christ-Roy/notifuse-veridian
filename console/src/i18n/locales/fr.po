@@ -7141,12 +7141,13 @@ msgstr "Info"
 msgid "Infomaniak"
 msgstr "Infomaniak"
 
-#: src/components/mail/veridian_interest_badge.tsx
-msgid "Information request"
-msgstr "Demande d'information"
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Informal (tu)"
 msgstr "Tutoiement (tu)"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Information request"
+msgstr "Demande d'information"
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Infra limits saved"
@@ -8194,12 +8195,13 @@ msgstr "Nombre maximal d'emails par MINUTE vers ce fournisseur (VITESSE). Les fr
 msgid "Me (closes when I leave the workspace)"
 msgstr "Moi (se ferme quand je quitte l'espace de travail)"
 
-#: src/components/mail/veridian_interest_badge.tsx
-msgid "Meeting"
-msgstr "Rendez-vous"
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Medium"
 msgstr "Moyen"
+
+#: src/components/mail/veridian_interest_badge.tsx
+msgid "Meeting"
+msgstr "Rendez-vous"
 
 #: src/components/settings/WorkspaceMembers.tsx
 msgid "Member"
