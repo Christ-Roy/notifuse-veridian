@@ -233,3 +233,12 @@ func TestVeridianProviderClassGate_JitterDisabledExactDelay(t *testing.T) {
 	require.True(t, throttled)
 	assert.Equal(t, 60*time.Second, delay, "jitter OFF → délai nominal exact")
 }
+
+// 02/12/2026 : l'instant d'envoi d'une classe est dispersé (facteur tiré dans ±pct) ; pct<=0 = pas de dispersion.
+func TestVeridianJitterFactorFor(t *testing.T) {
+	assert.Equal(t, 1.0, veridianJitterFactorFor(0, func() float64 { return 0.9 }))
+	assert.Equal(t, 1.0, veridianJitterFactorFor(0.35, nil))
+	assert.InDelta(t, 0.65, veridianJitterFactorFor(0.35, func() float64 { return 0 }), 1e-9)
+	assert.InDelta(t, 1.35, veridianJitterFactorFor(0.35, func() float64 { return 0.999999 }), 1e-4)
+	assert.InDelta(t, 1.0, veridianJitterFactorFor(0.35, func() float64 { return 0.5 }), 1e-9)
+}

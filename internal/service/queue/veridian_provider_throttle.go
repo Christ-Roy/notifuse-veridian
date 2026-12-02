@@ -2,6 +2,7 @@ package queue
 
 import (
 	"fmt"
+	"math/rand"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -125,13 +126,41 @@ func (w *EmailQueueWorker) veridianProviderClassGateVerdict(workspace *domain.Wo
 		count, err := w.messageHistoryRepo.CountSentSinceForClassAndSenderDomain(w.ctx, workspaceID, class, senderDomain, since)
 		return err == nil && count > 0
 	}
+	// 02/12/2026 : l'instant d'envoi d'une classe était le rafraîchissement exact du jeton (1 envoi / 37,0 min pour
+	// security_gateway, 0,027/min) : la dispersion ne touchait que les re-contrôles. Désormais, après chaque envoi
+	// de la classe, le suivant ne part pas avant intervalle × facteur (facteur tiré dans ±pct). Le seau se remplit à
+	// (1 - pct) × intervalle : c'est la retenue qui gouverne, le seau ne bloque plus jamais avant elle.
+	pct := veridianResolveJitterPct(workspace, provider, entry)
+	bucketRate := ratePerMinute
+	if pct > 0 {
+		bucketRate = ratePerMinute / (1 - pct)
+	}
+	key := providerClassKey(entry.IntegrationID, class)
+	now := time.Now()
+	if left, held := w.providerClassLimiter.HoldRemaining(key, now); held && pct > 0 {
+		if left > veridianMaxProviderClassRetryDelay {
+			left = veridianMaxProviderClassRetryDelay
+		}
+		if left < time.Second {
+			left = time.Second
+		}
+		return veridianGateVerdict{
+			Gate: domain.VeridianGateClassRate, Verdict: domain.VeridianVerdictBlock,
+			Value: "dispersion", Limit: fmt.Sprintf("%.3g/min", ratePerMinute),
+			Detail: "class=" + class + " (instant d'envoi dispersé)", Delay: left, Reason: domain.VeridianReasonClassRate,
+		}
+	}
 	var allowed bool
 	if consume {
-		allowed = w.providerClassLimiter.AllowSeeded(entry.IntegrationID, class, ratePerMinute, recentlySent)
+		allowed = w.providerClassLimiter.AllowSeeded(entry.IntegrationID, class, bucketRate, recentlySent)
 	} else {
-		allowed = w.providerClassLimiter.PeekSeeded(entry.IntegrationID, class, ratePerMinute, recentlySent)
+		allowed = w.providerClassLimiter.PeekSeeded(entry.IntegrationID, class, bucketRate, recentlySent)
 	}
 	if allowed {
+		if consume && pct > 0 {
+			interval := time.Duration(60.0 / ratePerMinute * float64(time.Second))
+			w.providerClassLimiter.SetHold(key, now.Add(time.Duration(float64(interval)*veridianJitterFactorFor(pct, rand.Float64))))
+		}
 		return veridianPassVerdict(domain.VeridianGateClassRate, "1 jeton", fmt.Sprintf("%.3g/min", ratePerMinute), "", "class="+class)
 	}
 

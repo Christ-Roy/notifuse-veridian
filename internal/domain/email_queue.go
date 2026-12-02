@@ -46,6 +46,9 @@ const EmailQueuePriorityTransactional = 1
 
 // EmailQueueEntry represents a single email in the queue
 type EmailQueueEntry struct {
+	// VeridianFollowup : palier de relance de la file (non persisté, renseigné au dépilage ; cf. veridian_class_rotation.go).
+	VeridianFollowup bool `json:"-"`
+
 	ID            string               `json:"id"`
 	Status        EmailQueueStatus     `json:"status"`
 	Priority      int                  `json:"priority"`

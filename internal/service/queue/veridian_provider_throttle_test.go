@@ -424,6 +424,7 @@ func (f *fakeQueueMXResolver) LookupMXHosts(_ context.Context, domainName string
 func TestVeridianProviderClassGate_RateDividedByReputationFactor(t *testing.T) {
 	env := newVeridianThrottleTestEnv(t)
 	ws := veridianTestWorkspace(map[string]float64{"ionos": 60}, 6000)
+	ws.Settings.VeridianJitterPct = floatPtr(0) // tests de débit : sans dispersion (fiche 25 / 02-12)
 	entry := veridianTestEntryFrom("e1", "lead@ionos.example", "r@"+repTestDomain, domain.EmailQueuePayload{VeridianProviderClass: "ionos"})
 	entry.IntegrationID = "int-1"
 	env.mockMessageHistoryRepo.EXPECT().
@@ -449,6 +450,7 @@ func TestVeridianProviderClassGate_UsesSharedEffectiveClassRate(t *testing.T) {
 	for _, factor := range []int{1, 2, 4} {
 		env := newVeridianThrottleTestEnv(t)
 		ws := veridianTestWorkspace(rates, 6000)
+		ws.Settings.VeridianJitterPct = floatPtr(0) // tests de débit : sans dispersion (fiche 25 / 02-12)
 		entry := veridianTestEntryFrom("e1", "lead@ionos.example", "r@"+repTestDomain, domain.EmailQueuePayload{VeridianProviderClass: "ionos"})
 		entry.IntegrationID = "int-1"
 		env.mockMessageHistoryRepo.EXPECT().
@@ -466,6 +468,7 @@ func TestVeridianProviderClassGate_UsesSharedEffectiveClassRate(t *testing.T) {
 func TestVeridianProviderClassGateVerdict_ConsumeTrueMatchesLegacyGateAndDescribesTheBucket(t *testing.T) {
 	env := newVeridianThrottleTestEnv(t)
 	ws := veridianTestWorkspace(map[string]float64{"google": 0.5}, 6000)
+	ws.Settings.VeridianJitterPct = floatPtr(0) // tests de débit : sans dispersion (fiche 25 / 02-12)
 	entry := veridianTestEntry("e1", "a@gmail.com", domain.EmailQueuePayload{})
 
 	first := env.worker.veridianProviderClassGateVerdict(ws, nil, entry, true)
@@ -492,6 +495,7 @@ func TestVeridianProviderClassGateVerdict_ConsumeTrueMatchesLegacyGateAndDescrib
 func TestVeridianProviderClassGateVerdict_PeekNeverConsumesNorCreatesTheLimiter(t *testing.T) {
 	env := newVeridianThrottleTestEnv(t)
 	ws := veridianTestWorkspace(map[string]float64{"google": 1}, 6000)
+	ws.Settings.VeridianJitterPct = floatPtr(0) // tests de débit : sans dispersion (fiche 25 / 02-12)
 	entry := veridianTestEntry("e1", "a@gmail.com", domain.EmailQueuePayload{})
 
 	for i := 0; i < 5; i++ {

@@ -283,6 +283,7 @@ func (r *EmailQueueRepository) FetchPending(ctx context.Context, workspaceID str
 		if err != nil {
 			return nil, err
 		}
+		entry.VeridianFollowup = followup
 		cands = append(cands, domain.VeridianFairCandidate{Entry: entry, IsFollowup: followup})
 	}
 

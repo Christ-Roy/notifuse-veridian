@@ -337,6 +337,8 @@ type VeridianMXClassifier struct {
 	mu    sync.RWMutex
 	cache map[string]veridianMXCacheEntry
 
+	editors map[string]veridianEditorEntry // éditeur des passerelles, cf. veridian_gateway_editor.go
+
 	transientFailures atomic.Int64
 
 	now func() time.Time // injectable pour tester l'expiration du cache

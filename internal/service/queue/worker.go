@@ -292,6 +292,7 @@ func (w *EmailQueueWorker) processWorkspace(workspace *domain.Workspace) {
 	if len(entries) == 0 {
 		return
 	}
+	entries = w.veridianRotateEntries(workspace.ID, entries) // tourniquet de classe (veridian_class_rotation.go)
 
 	w.logger.WithFields(map[string]interface{}{
 		"workspace_id": workspace.ID,

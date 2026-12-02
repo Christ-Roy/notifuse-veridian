@@ -107,3 +107,15 @@ func veridianJitterDelay(workspace *domain.Workspace, provider *domain.EmailProv
 	pct := veridianResolveJitterPct(workspace, provider, entry)
 	return veridianApplyJitter(delay, pct, rand.Float64)
 }
+
+// veridianJitterFactorFor tire le facteur multiplicatif de l'instant d'envoi dans [1-pct, 1+pct]. pct<=0 : 1 (pas de
+// dispersion, comportement d'avant). PUR (rng injecté).
+func veridianJitterFactorFor(pct float64, rng func() float64) float64 {
+	if pct <= 0 || rng == nil {
+		return 1
+	}
+	if pct > veridianMaxJitterPct {
+		pct = veridianMaxJitterPct
+	}
+	return 1 + (rng()*2-1)*pct
+}

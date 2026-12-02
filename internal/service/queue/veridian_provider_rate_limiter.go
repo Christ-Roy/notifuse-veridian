@@ -2,6 +2,7 @@ package queue
 
 import (
 	"sync"
+	"time"
 
 	"golang.org/x/time/rate"
 )
@@ -19,6 +20,7 @@ import (
 
 // ProviderClassRateLimiter manages rate limits per {integration, provider class}
 type ProviderClassRateLimiter struct {
+	holds    sync.Map // key -> time.Time : instant avant lequel le prochain envoi de la classe ne part pas (dispersion)
 	limiters sync.Map // map[integrationID+"|"+class]*rate.Limiter
 }
 
@@ -135,8 +137,30 @@ func (prl *ProviderClassRateLimiter) GetStats() map[string]RateLimiterStats {
 
 // Clear removes all rate limiters (useful for testing or shutdown)
 func (prl *ProviderClassRateLimiter) Clear() {
+	prl.holds.Range(func(key, value interface{}) bool {
+		prl.holds.Delete(key)
+		return true
+	})
 	prl.limiters.Range(func(key, value interface{}) bool {
 		prl.limiters.Delete(key)
 		return true
 	})
+}
+
+// HoldRemaining : temps restant avant lequel la classe ne peut pas envoyer (dispersion de l'instant d'envoi).
+func (prl *ProviderClassRateLimiter) HoldRemaining(key string, now time.Time) (time.Duration, bool) {
+	v, ok := prl.holds.Load(key)
+	if !ok {
+		return 0, false
+	}
+	until := v.(time.Time)
+	if !now.Before(until) {
+		return 0, false
+	}
+	return until.Sub(now), true
+}
+
+// SetHold pose l'instant avant lequel le prochain envoi de la classe ne part pas.
+func (prl *ProviderClassRateLimiter) SetHold(key string, until time.Time) {
+	prl.holds.Store(key, until)
 }

@@ -166,3 +166,68 @@ func TestProviderClassRateLimiter_PeekSeededSeesTheRefillAndNeverConsumesIt(t *t
 	assert.True(t, prl.PeekSeeded("i", "google", 1200, nil), "le peek ne l'a pas consommé")
 	assert.True(t, prl.Allow("i", "google", 1200), "le vrai appel obtient encore son jeton")
 }
+
+// 02/12/2026 : la retenue d'instant d'envoi tient jusqu'à son échéance, puis se libère.
+func TestProviderClassRateLimiter_HoldDisperses(t *testing.T) {
+	prl := NewProviderClassRateLimiter()
+	base := time.Date(2026, 12, 2, 7, 0, 0, 0, time.UTC)
+	key := providerClassKey("int-1", "security_gateway")
+
+	_, held := prl.HoldRemaining(key, base)
+	assert.False(t, held, "aucune retenue sans envoi précédent")
+
+	prl.SetHold(key, base.Add(40*time.Minute))
+	left, held := prl.HoldRemaining(key, base.Add(10*time.Minute))
+	require.True(t, held)
+	assert.Equal(t, 30*time.Minute, left)
+
+	_, held = prl.HoldRemaining(key, base.Add(40*time.Minute))
+	assert.False(t, held, "à l'échéance, la classe peut de nouveau envoyer")
+
+	prl.Clear()
+	_, held = prl.HoldRemaining(key, base.Add(10*time.Minute))
+	assert.False(t, held, "Clear retire aussi les retenues")
+}
+
+// Simulation d'une journée sur une classe à 0,027/min (37,04 min nominal) : avec dispersion, les écarts varient et
+// aucun n'est identique ; sans dispersion (pct=0, mutant), ils sont tous identiques au nominal.
+func TestProviderClassHold_SimulatedGapsDispersed(t *testing.T) {
+	cls := 0.027
+	nominal := time.Duration(60.0 / cls * float64(time.Second))
+	run := func(pct float64, draws []float64) []time.Duration {
+		prl := NewProviderClassRateLimiter()
+		key := providerClassKey("int-1", "security_gateway")
+		now := time.Date(2026, 12, 2, 7, 0, 0, 0, time.UTC)
+		var last time.Time
+		var gaps []time.Duration
+		i := 0
+		rng := func() float64 { v := draws[i%len(draws)]; i++; return v }
+		for n := 0; n < 18; n++ {
+			// le worker réessaie jusqu'à ce que la retenue soit échue
+			for {
+				if _, held := prl.HoldRemaining(key, now); !held {
+					break
+				}
+				now = now.Add(time.Minute)
+			}
+			if !last.IsZero() {
+				gaps = append(gaps, now.Sub(last))
+			}
+			last = now
+			prl.SetHold(key, now.Add(time.Duration(float64(nominal)*veridianJitterFactorFor(pct, rng))))
+		}
+		return gaps
+	}
+	draws := []float64{0.02, 0.97, 0.45, 0.8, 0.12, 0.66, 0.31, 0.9, 0.05, 0.58, 0.74, 0.21, 0.99, 0.39, 0.1, 0.83, 0.5}
+	dispersed := run(0.35, draws)
+	distinct := map[time.Duration]bool{}
+	for _, g := range dispersed {
+		distinct[g.Round(time.Second)] = true
+	}
+	assert.Greater(t, len(distinct), len(dispersed)/2, "les écarts doivent se disperser")
+
+	metronome := run(0, draws)
+	for _, g := range metronome {
+		assert.InDelta(t, float64(nominal), float64(g), float64(time.Minute), "mutant pct=0 : écart nominal figé")
+	}
+}
