@@ -56,6 +56,17 @@ describe('veridian_reconcile_rules', () => {
     const old = finding({ id: 'old', resolved_at: '2026-11-28T01:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
     const recent = finding({ id: 'recent', resolved_at: '2026-11-29T01:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
     const manual = finding({ id: 'manual', resolved_at: '2026-11-29T02:00:00Z', resolved_by: 'alice@x.fr', resolution: { how: 'applied' } })
-    expect(autoApplied([old, manual, recent]).map((f) => f.id)).toEqual(['recent', 'old'])
+    const now = new Date('2026-11-29T12:00:00Z')
+    const older = finding({ id: 'older', resolved_at: '2026-11-28T13:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
+    expect(autoApplied([older, manual, recent], now).map((f) => f.id)).toEqual(['recent', 'older'])
+    expect(autoApplied([old, manual, recent], now).map((f) => f.id)).toEqual(['recent'])
+  })
+
+  it('ne montre plus une réparation de plus de 24 h', () => {
+    const now = new Date('2026-12-02T23:00:00Z')
+    const hier = finding({ id: 'hier', resolved_at: '2026-12-01T21:07:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
+    const juste = finding({ id: 'juste', resolved_at: '2026-12-01T23:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto' } })
+    expect(autoApplied([hier, juste], now).map((f) => f.id)).toEqual(['juste'])
+    expect(autoApplied([finding({ resolved_at: 'pas une date', resolved_by: 'auto', resolution: { how: 'applied_auto' } })], now)).toEqual([])
   })
 })

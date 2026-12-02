@@ -73,7 +73,12 @@ describe('ReconcilePage', () => {
     vi.mocked(reconcileService.report).mockResolvedValue(
       report({
         findings: [
-          finding({ id: 'auto1', resolved_at: '2026-11-29T01:00:00Z', resolved_by: 'auto', resolution: { how: 'applied_auto', action: 'reclassify_contacts' } })
+          finding({
+            id: 'auto1',
+            resolved_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+            resolved_by: 'auto',
+            resolution: { how: 'applied_auto', action: 'reclassify_contacts' }
+          })
         ]
       })
     )

@@ -59,7 +59,17 @@ export function isAutoApplied(f: ReconcileFinding): boolean {
   return !!f.resolved_at && f.resolved_by === 'auto' && f.resolution?.how === 'applied_auto'
 }
 
-/** Les écarts réparés automatiquement, les plus récemment réparés d'abord. */
-export function autoApplied(findings: ReconcileFinding[]): ReconcileFinding[] {
-  return findings.filter(isAutoApplied).sort((a, b) => (b.resolved_at ?? '').localeCompare(a.resolved_at ?? ''))
+/**
+ * Fenêtre d'affichage des réparations automatiques. Le passage est horaire : 24 h montrent ce qui vient
+ * d'être réparé. Sans borne, une réparation restait affichée pour toujours (Robert, 02/12/2026 : les cartes
+ * « contacts classés aucune classe » du 01/12 donnaient l'air d'un problème ouvert après leur correction).
+ */
+export const AUTO_APPLIED_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** Les écarts réparés automatiquement dans les dernières 24 h, les plus récemment réparés d'abord. */
+export function autoApplied(findings: ReconcileFinding[], now: Date = new Date()): ReconcileFinding[] {
+  const since = now.getTime() - AUTO_APPLIED_WINDOW_MS
+  return findings
+    .filter((f) => isAutoApplied(f) && Date.parse(f.resolved_at ?? '') >= since)
+    .sort((a, b) => (b.resolved_at ?? '').localeCompare(a.resolved_at ?? ''))
 }
