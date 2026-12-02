@@ -107,6 +107,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
 - `99` **Mon IA, « Connecter Claude »** : seul point d'entrée IA, `data-mon-ia`
 - `104` **intérêt des réponses** (classifieur) · `105` **entrants de prospect** (`scope`, origine)
+- `106` **classe du fournisseur à l'écriture** (trigger V95, worker MX, invariant 6 détecteur seul)
 - `61` nœud webhook des automations : garde SSRF, secret chiffré, HMAC
 - `75` lot L4 : aperçu e-mail en bac à sable, Liquid des contacts, mutants
 - `80` identité : Hub source, `hub_user_id`, lien unique, `/api/hub/*`, code local fermé si relié

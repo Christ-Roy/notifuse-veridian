@@ -72,7 +72,7 @@ func TestIntegration_AutoRepairAppliesOnlySafeFindings(t *testing.T) {
 	assert.Zero(t, inQueue, "son envoi en file est retiré")
 	var tag string
 	require.NoError(t, db.QueryRow(`SELECT custom_string_5 FROM contacts WHERE email = 'a@orange.fr'`).Scan(&tag))
-	assert.Equal(t, "orange", tag, "classe reprise du domaine certain")
+	assert.Equal(t, "freemail_fr", tag, "fiche 106 : le contrôle ne corrige plus la classe, le trigger s'en charge à l'écriture")
 
 	// Ce qui dépend d'un jugement n'est pas touché.
 	require.NoError(t, db.QueryRow(`SELECT status FROM contact_automations WHERE id = 'ca-rep'`).Scan(&st))
@@ -92,9 +92,9 @@ func TestIntegration_AutoRepairAppliesOnlySafeFindings(t *testing.T) {
 	assert.Nil(t, findingByRef(rep.Findings, "classe:freemail_fr->orange"))
 }
 
-// Un écart réparé auto qui revient après un résidu (le rejeu le montrait encore) n'est pas refait
-// pendant la fenêtre de garde : il reste ouvert, à la main.
-func TestIntegration_AutoRepairDoesNotLoopOnAResidual(t *testing.T) {
+// Fiche 106 : le contrôle « classes » ne répare plus rien et ne produit plus de carte. Un contact mal classé est un bug
+// journalisé (EcartsClassesMesures), jamais une réparation automatique.
+func TestIntegration_ClassesDetecteSansReparer(t *testing.T) {
 	db := itDB(t)
 	itSeed(t, db)
 	ctx := context.Background()
@@ -103,19 +103,8 @@ func TestIntegration_AutoRepairDoesNotLoopOnAResidual(t *testing.T) {
 	_, err := svc.AutoRepair(ctx, "ws")
 	require.NoError(t, err)
 
-	// L'écart clos porte la marque de résidu, et la donnée est redevenue fausse.
-	itExec(t, db, `UPDATE veridian_reconcile_finding SET resolution = resolution || '{"residual": true}'::jsonb
-		WHERE subject_ref = 'classe:freemail_fr->orange'`)
-	itExec(t, db, `UPDATE contacts SET custom_string_5 = 'freemail_fr' WHERE email = 'a@orange.fr'`)
-
-	res, err := svc.AutoRepair(ctx, "ws")
-	require.NoError(t, err)
-	assert.Equal(t, 1, res.Skipped, "le résidu n'est pas réparé une seconde fois")
-
 	var tag string
 	require.NoError(t, db.QueryRow(`SELECT custom_string_5 FROM contacts WHERE email = 'a@orange.fr'`).Scan(&tag))
-	assert.Equal(t, "freemail_fr", tag, "aucune réparation auto sur ce résidu")
-	f := findingByRef(itFindings(t, db, false), "classe:freemail_fr->orange")
-	require.NotNil(t, f, "le résidu reste ouvert, à la main")
-	assert.NotNil(t, f.ProposedAction, "il garde son action : un clic suffit")
+	assert.Equal(t, "freemail_fr", tag, "aucune réparation automatique : l'écart est un bug à corriger à la source")
+	assert.Nil(t, findingByRef(itFindings(t, db, false), "classe:freemail_fr->orange"), "pas de carte « Appliqué automatiquement »")
 }

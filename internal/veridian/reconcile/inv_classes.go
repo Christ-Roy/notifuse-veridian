@@ -3,8 +3,10 @@ package reconcile
 import (
 	"context"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/lib/pq"
@@ -83,8 +85,20 @@ func (classesInvariant) Check(ctx context.Context, env Env) ([]Finding, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return judgeClasses(data), nil
+	// Fiche 106 : le classement est posé à l'écriture (trigger V95) et par le worker MX. Ce contrôle ne répare plus rien
+	// et ne produit plus de carte « Appliqué automatiquement ». Un écart restant est un BUG du trigger ou du worker :
+	// journal d'erreur et compteur, pour qu'on le corrige à la source.
+	for _, f := range judgeClasses(data) {
+		n, _ := f.Evidence["count"].(int)
+		EcartsClassesMesures.Add(int64(n))
+		log.Printf("ERREUR classement fournisseur (fiche 106) espace %s : %d contact(s) %s au lieu de « %s » (domaines %v). Bug du trigger ou du worker MX à corriger, rien n'est réparé ici.",
+			env.WorkspaceID, n, f.Observed, f.Evidence["to"], f.Evidence["domains"])
+	}
+	return nil, nil
 }
+
+// EcartsClassesMesures : contacts dont la classe contredit le domaine, vus par le contrôle (0 attendu après V95).
+var EcartsClassesMesures atomic.Int64
 
 // expectedClassFor : la classe certaine d'un domaine, "" si le domaine n'en a pas.
 func expectedClassFor(d string) string {

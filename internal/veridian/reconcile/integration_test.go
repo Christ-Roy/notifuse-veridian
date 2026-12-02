@@ -178,7 +178,7 @@ func TestIntegration_DetectAndRepairEveryInvariant(t *testing.T) {
 	itSeed(t, db)
 	ctx := context.Background()
 	eng := itEngine(t, db)
-	four := []string{"statut_coherent", "compteurs", "classes", "stock"}
+	four := []string{"statut_coherent", "compteurs", "stock"}
 
 	rep, err := eng.Run(ctx, four)
 	require.NoError(t, err)
@@ -187,12 +187,11 @@ func TestIntegration_DetectAndRepairEveryInvariant(t *testing.T) {
 		status[c.Check] = c.Status
 		assert.NotEqual(t, StatusIncomplet, c.Status, "%s : %s", c.Check, c.Error)
 	}
-	for _, code := range []string{"statut_coherent", "compteurs", "classes", "stock"} {
+	for _, code := range []string{"statut_coherent", "compteurs", "stock"} {
 		assert.Equal(t, StatusFindings, status[code], code)
 	}
 
 	want := []string{
-		"classe:freemail_fr->orange", "classe:freemail_fr->laposte", "classe:freemail_fr->free",
 		"replied_enrolled:seq", "terminal_enrolled:seq", "queue_suppressed:seq", "excluded_enrolled:seq",
 		"stats_stockees:seq", "file_deja_envoye:seq",
 		// J0 : 3 comptés partis, 4 contacts ont reçu un mail (le « dup » est reparti en file après un premier envoi).
@@ -230,12 +229,8 @@ func TestIntegration_DetectAndRepairEveryInvariant(t *testing.T) {
 		require.NoError(t, err, ref)
 		return out
 	}
-	assert.EqualValues(t, 1, apply("classe:freemail_fr->orange")["affected"])
-	assert.EqualValues(t, 1, apply("classe:freemail_fr->laposte")["affected"])
-	assert.EqualValues(t, 1, apply("classe:freemail_fr->free")["affected"])
-	var tag string
-	require.NoError(t, db.QueryRow(`SELECT custom_string_5 FROM contacts WHERE email = 'a@orange.fr'`).Scan(&tag))
-	assert.Equal(t, "orange", tag)
+	// Fiche 106 : le classement est posé à l'écriture ; le contrôle « classes » ne propose plus aucune réparation.
+	assert.Nil(t, findingByRef(rep.Findings, "classe:freemail_fr->orange"), "classes : détecteur silencieux, pas de carte")
 
 	assert.EqualValues(t, 1, apply("replied_enrolled:seq")["exited"])
 	var st, reason string
