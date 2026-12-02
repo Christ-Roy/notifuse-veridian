@@ -126,3 +126,25 @@ func TestAdminService_PauseAndResume(t *testing.T) {
 	assert.False(t, r.Paused)
 	assert.Equal(t, []string{"a"}, wake.woken, "la reprise reveille la file du profil")
 }
+
+// Incident 02/12/2026 : le service ne réécrit le workspace que si la confirmation explicite est donnée
+// quand un autre profil tient le rôle transactionnel. Sans confirmation : refus nommé, aucune écriture.
+func TestAdminService_SetUsageRefusesToMoveTheTransactionalRoleWithoutConfirmation(t *testing.T) {
+	svc, repo, auth, _ := newAdminServiceForTest(t)
+	ws := adminTestWorkspace()
+	ws.Settings.TransactionalEmailProviderID = "tx"
+	ws.Integrations[2].Name = "Brevo"
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws1").Times(2).Return(context.Background(), &domain.User{}, writer(), nil)
+	repo.EXPECT().GetByID(gomock.Any(), "ws1").Times(2).Return(ws, nil)
+
+	_, err := svc.SetUsage(context.Background(), domain.VeridianSetUsageRequest{WorkspaceID: "ws1", IntegrationID: "a", Usage: "transactional"})
+	var validation domain.ValidationError
+	require.ErrorAs(t, err, &validation)
+	assert.Contains(t, err.Error(), `"Brevo" (tx)`)
+
+	// Avec la confirmation explicite, le rôle passe et le workspace est écrit une fois.
+	repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil).Times(1)
+	res, err := svc.SetUsage(context.Background(), domain.VeridianSetUsageRequest{WorkspaceID: "ws1", IntegrationID: "a", Usage: "transactional", ReplaceTransactional: true})
+	require.NoError(t, err)
+	assert.Equal(t, "tx", res.PreviousTransactionalIntegrationID)
+}
