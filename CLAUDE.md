@@ -166,6 +166,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `60` capacité d'un profil (lot 6), CLI agent
 - `62` « pourquoi ça n'envoie pas » (V62) : raison de report, `queue.explain`
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
+- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`)
 - `67` liste blanche IMAP/SMTP `NOTIFUSE_TRUSTED_INTERNAL_HOSTS`, owner-only invitations

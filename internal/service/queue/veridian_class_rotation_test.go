@@ -25,6 +25,7 @@ type daySim struct {
 	sameMax   int
 	identical int
 	cv        float64
+	minGap    time.Duration
 }
 
 func simulateGatewayDay(seed int64, pct float64, window int) daySim {
@@ -81,6 +82,11 @@ func simulateGatewayDay(seed int64, pct float64, window int) daySim {
 	res := daySim{}
 	for i := 1; i < len(sends); i++ {
 		res.gaps = append(res.gaps, sends[i].Sub(sends[i-1]))
+	}
+	for i, g := range res.gaps {
+		if i == 0 || g < res.minGap {
+			res.minGap = g
+		}
 	}
 	var sum float64
 	for _, g := range res.gaps {
@@ -147,4 +153,46 @@ func TestClassRotationDay_MutantNoRotationKeepsSeries(t *testing.T) {
 	r := simulateGatewayDay(3, 0.35, 1)
 	t.Logf("mutant fenêtre 1 : serie=%d", r.sameMax)
 	assert.Greater(t, r.sameMax, 2)
+}
+
+// 02/12/2026, jitter 0,60 (cascade posée sur les espaces de prospection) : le seau se recharge à (1 - 0,6) = 0,4 ×
+// intervalle et la retenue tire dans [0,4 ; 1,6] × intervalle. RÈGLE : deux envois de la classe passerelle à moins de
+// 0,4 × intervalle = rouge. Mesures sur 20 graines d'une journée de 18 envois.
+func TestClassRotationDay_At060_RuleAndMetrics(t *testing.T) {
+	cls := 0.027
+	nominal := time.Duration(60.0 / cls * float64(time.Second))
+	floor := time.Duration(0.4 * float64(nominal))
+	var cvMin, cvMax = math.Inf(1), math.Inf(-1)
+	var idMax, seriesMax int
+	shortest := time.Duration(math.MaxInt64)
+	for seed := int64(1); seed <= 20; seed++ {
+		r := simulateGatewayDay(seed, 0.60, veridianClassRotationWindow)
+		t.Logf("pct 0.60 seed %2d : cv=%.3f identiques=%d serie=%d ecart_min=%s", seed, r.cv, r.identical, r.sameMax, r.minGap.Round(time.Second))
+		cvMin, cvMax = math.Min(cvMin, r.cv), math.Max(cvMax, r.cv)
+		idMax = max(idMax, r.identical)
+		seriesMax = max(seriesMax, r.sameMax)
+		if r.minGap < shortest {
+			shortest = r.minGap
+		}
+		assert.GreaterOrEqual(t, r.minGap, floor, "seed %d : écart sous 0,4 x intervalle (rafale)", seed)
+	}
+	t.Logf("SYNTHESE 0.60 : cv min=%.3f max=%.3f ; identiques max=%d ; serie max=%d ; ecart le plus court=%s (plancher 0,4 x intervalle = %s)",
+		cvMin, cvMax, idMax, seriesMax, shortest.Round(time.Second), floor.Round(time.Second))
+}
+
+// Mutant (vu rouge) : même test de règle avec un jitter 0,9 (la borne haute, ou un 20 saisi en pourcentage et borné à
+// 0,9) : le plus court écart descend sous 0,4 x intervalle et la règle échoue.
+func TestClassRotationDay_MutantJitter090BreaksFloor(t *testing.T) {
+	cls := 0.027
+	nominal := time.Duration(60.0 / cls * float64(time.Second))
+	floor := time.Duration(0.4 * float64(nominal))
+	below := 0
+	for seed := int64(1); seed <= 20; seed++ {
+		r := simulateGatewayDay(seed, 0.90, veridianClassRotationWindow)
+		if r.minGap < floor {
+			below++
+		}
+	}
+	t.Logf("mutant jitter 0.90 : graines dont l'écart descend sous 0,4 x intervalle = %d/20", below)
+	assert.Greater(t, below, 0, "mutant rouge : la règle des 0,4 x intervalle doit détecter le jitter 0,9")
 }
