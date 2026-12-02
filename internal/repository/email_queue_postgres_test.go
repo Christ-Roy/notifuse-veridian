@@ -1068,3 +1068,36 @@ func TestEmailQueueRepository_SetDeferral(t *testing.T) {
 		assert.ErrorIs(t, err, boom)
 	})
 }
+
+// Le palier de relance lu par la requête équitable est porté par l'entrée rendue (tourniquet de classe, 02/12).
+func TestEmailQueueRepository_FetchPending_CarriesFollowupTier(t *testing.T) {
+	ctx := context.Background()
+	const fairQuery = `WITH due AS .+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
+	db, mock, cleanup := testutil.SetupMockDB(t)
+	defer cleanup()
+	repo := NewEmailQueueRepositoryWithDB(db)
+
+	now := time.Now().UTC()
+	payloadJSON, _ := json.Marshal(domain.EmailQueuePayload{FromAddress: "s@example.com"})
+	rows := sqlmock.NewRows(fetchPendingCols).AddRow(
+		"fu-1", "pending", 5, "automation", "auto-1", "integ", "smtp",
+		"fu@example.com", "msg-fu", "tpl", payloadJSON, 0, 3,
+		nil, nil, now, now, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true,
+	).AddRow(
+		"j0-1", "pending", 5, "automation", "auto-1", "integ", "smtp",
+		"j0@example.com", "msg-j0", "tpl", payloadJSON, 0, 3,
+		nil, nil, now, now, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, false,
+	)
+	mock.ExpectQuery(fairQuery).WithArgs(10).WillReturnRows(rows)
+
+	entries, err := repo.FetchPending(ctx, "workspace-123", 10)
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	byID := map[string]*domain.EmailQueueEntry{}
+	for _, e := range entries {
+		byID[e.ID] = e
+	}
+	assert.True(t, byID["fu-1"].VeridianFollowup, "la relance porte son palier")
+	assert.False(t, byID["j0-1"].VeridianFollowup, "le premier contact ne l'est pas")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}

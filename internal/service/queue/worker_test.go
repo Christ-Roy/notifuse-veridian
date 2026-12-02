@@ -2803,3 +2803,27 @@ func (stopPipeline) PreSend(*SendContext) bool   { panic("PreSend ne doit pas et
 func (stopPipeline) Record(*SendContext, SendResult) {
 	panic("Record ne doit pas etre appele")
 }
+
+// Le tourniquet de classe est branché au dépilage : deux envois de suite vers la même classe sont séparés par une
+// autre classe quand le lot en contient une. Coupé par VERIDIAN_CLASS_ROTATION=off, le lot garde son ordre.
+func TestWorkerVeridianRotateEntries_SeparatesSameClassWhenPossible(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	w := env.worker
+	mk := func(id, class string) *domain.EmailQueueEntry {
+		return &domain.EmailQueueEntry{ID: id, SourceID: "auto", Priority: 5,
+			Payload: domain.EmailQueuePayload{VeridianProviderClass: class}}
+	}
+	lot := []*domain.EmailQueueEntry{mk("a", "security_gateway"), mk("b", "security_gateway"), mk("c", "ionos")}
+
+	t.Setenv("VERIDIAN_CLASS_ROTATION", "")
+	out := w.veridianRotateEntries("ws-rot", lot)
+	ids := []string{}
+	for _, e := range out {
+		ids = append(ids, e.ID)
+	}
+	assert.Equal(t, []string{"a", "c", "b"}, ids)
+
+	t.Setenv("VERIDIAN_CLASS_ROTATION", "off")
+	off := w.veridianRotateEntries("ws-rot-off", lot)
+	assert.Equal(t, lot, off, "coupe-circuit : ordre d'origine")
+}

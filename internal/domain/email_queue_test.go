@@ -660,3 +660,12 @@ func TestEmailQueueSourceMail(t *testing.T) {
 	assert.NotEqual(t, EmailQueueSourceBroadcast, EmailQueueSourceMail)
 	assert.NotEqual(t, EmailQueueSourceAutomation, EmailQueueSourceMail)
 }
+
+// VeridianFollowup est un état de dépilage : il ne doit jamais sortir dans le JSON d'une entrée (API, journaux).
+func TestEmailQueueEntry_VeridianFollowupNotSerialized(t *testing.T) {
+	e := EmailQueueEntry{ID: "e1", VeridianFollowup: true}
+	b, err := json.Marshal(e)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "followup")
+	assert.NotContains(t, string(b), "VeridianFollowup")
+}

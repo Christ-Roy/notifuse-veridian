@@ -606,3 +606,19 @@ func TestMXClassifier_TransientFailuresCounter(t *testing.T) {
 	assert.Equal(t, ProviderClassOVH, c.ClassifyDomain(context.Background(), "trois.example"))
 	assert.Equal(t, int64(2), c.TransientFailures(), "un succès ne compte pas")
 }
+
+// L'éditeur d'une passerelle a son propre cache : un domaine d'entreprise sans passerelle n'en a aucun, même après
+// une classification, et la classe d'une passerelle reste celle de ClassifyEmail.
+func TestVeridianMXClassifier_EditorIsSeparateFromClass(t *testing.T) {
+	res := &fakeEditorResolver{hosts: map[string][]string{
+		"corp.test": {"mx.corp-internal.test."},
+		"gw.test":   {"mx1.mimecast.com."},
+	}}
+	c := NewVeridianMXClassifier(res)
+	class, editor := c.ClassifyEmailEditor(context.Background(), "a@corp.test")
+	assert.NotEqual(t, ProviderClassSecurityGateway, class)
+	assert.Equal(t, "", editor)
+	class, editor = c.ClassifyEmailEditor(context.Background(), "a@gw.test")
+	assert.Equal(t, c.ClassifyEmail(context.Background(), "a@gw.test"), class)
+	assert.Equal(t, "mimecast", editor)
+}
