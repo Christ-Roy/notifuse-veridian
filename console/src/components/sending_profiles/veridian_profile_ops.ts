@@ -15,7 +15,7 @@ import { marketingProfileIds, smtpSettingsForRequest } from '../settings/veridia
 export class ProfileOperationError extends Error {
   constructor(
     message: string,
-    public code: 'last_profile' | 'unverified' | 'not_found' | 'transactional'
+    public code: 'last_profile' | 'unverified' | 'not_found' | 'transactional' | 'confirm_transactional' | 'confirm_resume'
   ) {
     super(message)
     this.name = 'ProfileOperationError'
@@ -78,11 +78,27 @@ export async function setPaused(workspaceId: string, integrationId: string, paus
   return paused ? emailProfilesStateService.pause(request) : emailProfilesStateService.resume(request)
 }
 
-function applyUsage(workspaceId: string, integrationId: string, usage: EmailProfileUsageKind) {
+// Confirmations explicites d'un changement d'usage (incident 02/12/2026) : le serveur ne déplace jamais
+// le rôle transactionnel d'un autre profil, ni ne lève une pause, sans elles.
+export interface UsageConfirmation {
+  replaceTransactional?: boolean
+  replaceDefault?: boolean
+  resume?: boolean
+}
+
+function applyUsage(
+  workspaceId: string,
+  integrationId: string,
+  usage: EmailProfileUsageKind,
+  confirm: UsageConfirmation = {}
+) {
   return emailProfilesStateService.setUsage({
     workspace_id: workspaceId,
     integration_id: integrationId,
-    usage
+    usage,
+    ...(confirm.replaceTransactional ? { replace_transactional: true } : {}),
+    ...(confirm.replaceDefault ? { replace_default: true } : {}),
+    ...(confirm.resume ? { resume: true } : {})
   })
 }
 
@@ -113,7 +129,8 @@ export async function setRotation(
 export async function setUsage(
   workspaceId: string,
   integrationId: string,
-  usage: 'commercial' | 'transactional' | 'unassigned'
+  usage: 'commercial' | 'transactional' | 'unassigned',
+  confirm: UsageConfirmation = {}
 ): Promise<void> {
   const workspace = await loadWorkspace(workspaceId)
   const integration = findEmailIntegration(workspace, integrationId)
@@ -124,10 +141,27 @@ export async function setUsage(
     if (pool.includes(integrationId) && pool.filter((id) => id !== integrationId).length === 0) {
       throw new ProfileOperationError('The rotation must keep at least one profile', 'last_profile')
     }
+    // Le rôle transactionnel d'un autre profil ne bouge qu'après confirmation (le serveur refuse sinon).
+    const holderId = workspace.settings.transactional_email_provider_id
+    if (holderId && holderId !== integrationId && !confirm.replaceTransactional) {
+      const holder = (workspace.integrations || []).find((i) => i.id === holderId)
+      const holderName = holder ? `${holder.name} (${holderId})` : holderId
+      throw new ProfileOperationError(
+        `Le rôle transactionnel est tenu par ${holderName} : il passera hors service si vous continuez.`,
+        'confirm_transactional'
+      )
+    }
+    // Une pause ne se lève jamais sans confirmation.
+    if (integration.email_provider?.veridian_paused && !confirm.resume) {
+      throw new ProfileOperationError(
+        'Ce profil est en pause : confirmez sa reprise pour en faire le profil transactionnel.',
+        'confirm_resume'
+      )
+    }
   } else if (usage === 'commercial' && !verified) {
     throw new ProfileOperationError('Send a successful test first', 'unverified')
   }
-  await applyUsage(workspaceId, integrationId, usage)
+  await applyUsage(workspaceId, integrationId, usage, confirm)
 }
 
 export function deleteProfile(workspaceId: string, integrationId: string) {

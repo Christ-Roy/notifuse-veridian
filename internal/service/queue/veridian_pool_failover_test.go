@@ -1083,3 +1083,18 @@ func TestVeridianSelectSendable_PacingSlotGivenBackWhenEntryDoesNotLeave(t *test
 	require.NotNil(t, second.Candidate)
 	assert.Equal(t, "nord", second.Candidate.IntegrationID, "créneau rendu : nord envoie e2 tout de suite")
 }
+
+// Incident 02/12/2026 : une entrée mise en file quand le profil était commercial ne doit pas repartir
+// par lui une fois hors service (ni par une épingle d'automatisme qui le désigne).
+func TestVeridianBuildFailoverCandidates_NeverSendsFromAnUnassignedProfile(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := transactionalTestWorkspace(false) // pool [nord], tx non réservé : "tx" est hors service
+	entry := veridianTestEntry("c1", "lead@gmail.com", domain.EmailQueuePayload{FromAddress: "no-reply@tx.example"})
+	entry.IntegrationID = "tx"
+	for _, c := range env.worker.veridianBuildFailoverCandidates(ws, entry, ws.GetIntegrationByID("tx")) {
+		assert.NotEqual(t, "tx", c.IntegrationID, "un profil hors service ne reçoit aucun envoi commercial")
+	}
+	cands := env.worker.veridianBuildFailoverCandidates(ws, entry, ws.GetIntegrationByID("tx"))
+	require.NotEmpty(t, cands, "le pool reste joignable")
+	assert.Equal(t, "nord", cands[0].IntegrationID)
+}

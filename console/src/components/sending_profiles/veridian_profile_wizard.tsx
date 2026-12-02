@@ -8,6 +8,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Radio,
   Result,
   Space,
@@ -28,9 +29,23 @@ import {
   gmailAccountTypeMaxDailyCap,
   type GmailAccountType
 } from '../settings/veridian_email_profiles'
-import { setRotation, setUsage, testProfile } from './veridian_profile_ops'
+import { setRotation, testProfile } from './veridian_profile_ops'
+import { setUsageWithConfirmation } from './veridian_usage_confirm'
 
 const { Text, Paragraph, Link } = Typography
+
+// Demande de confirmation avant de déplacer un rôle tenu par un autre profil (incident 02/12/2026).
+const askUsageConfirmation = (message: string) =>
+  new Promise<boolean>((resolve) => {
+    Modal.confirm({
+      title: 'Confirmer le changement d usage',
+      content: message,
+      okText: 'Confirmer',
+      cancelText: 'Annuler',
+      onOk: () => resolve(true),
+      onCancel: () => resolve(false)
+    })
+  })
 
 export const GMAIL_APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords'
 export const GMAIL_TWO_STEP_URL = 'https://myaccount.google.com/signinoptions/two-step-verification'
@@ -213,7 +228,10 @@ export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, 
     setError(null)
     try {
       if (target === 'rotation') await setRotation(workspaceId, created.id, true)
-      else await setUsage(workspaceId, created.id, 'transactional')
+      else if (!(await setUsageWithConfirmation(workspaceId, created.id, 'transactional', askUsageConfirmation))) {
+        setApplying(false)
+        return
+      }
       onChanged()
       close()
     } catch (err) {

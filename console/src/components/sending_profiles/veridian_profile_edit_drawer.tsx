@@ -7,6 +7,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Radio,
   Select,
   Space,
@@ -24,7 +25,8 @@ import {
 } from '../settings/veridian_email_profiles'
 import { VeridianInboxDrawer } from './veridian_inbox_drawer'
 import { VeridianProfileAdvanced } from './veridian_profile_advanced'
-import { setUsage, updateProfile } from './veridian_profile_ops'
+import { updateProfile } from './veridian_profile_ops'
+import { setUsageWithConfirmation } from './veridian_usage_confirm'
 
 const { Text } = Typography
 
@@ -40,6 +42,19 @@ interface Props {
 type Usage = 'commercial' | 'transactional'
 
 const newSender = (): Sender => ({ id: crypto.randomUUID(), email: '', name: '', is_default: false })
+
+// Demande de confirmation avant de déplacer un rôle tenu par un autre profil (incident 02/12/2026).
+const askUsageConfirmation = (message: string) =>
+  new Promise<boolean>((resolve) => {
+    Modal.confirm({
+      title: 'Confirmer le changement d usage',
+      content: message,
+      okText: 'Confirmer',
+      cancelText: 'Annuler',
+      onOk: () => resolve(true),
+      onCancel: () => resolve(false)
+    })
+  })
 
 export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, onSaved }: Props) {
   const { t } = useLingui()
@@ -110,7 +125,10 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
         provider: () => provider
       })
       const currentUsage: Usage = profile.usage === 'transactional' ? 'transactional' : 'commercial'
-      if (usage !== currentUsage) await setUsage(workspace.id, profile.integration_id, usage)
+      if (usage !== currentUsage) {
+        const applied = await setUsageWithConfirmation(workspace.id, profile.integration_id, usage, askUsageConfirmation)
+        if (!applied) return
+      }
       onSaved()
       onClose()
     } catch (err) {

@@ -263,9 +263,9 @@ func (w *EmailQueueWorker) veridianBuildFailoverCandidatesWithAnchor(
 		// liste est vide (l'entree attend un profil commercial, elle ne part pas par lui).
 		only := []veridianFailoverCandidate{veridianCandidateFromIntegration(assigned, assignedFrom, assignedName)}
 		if entry.Payload.VeridianViaReserved {
-			return only, veridianAnchorInfo{}
+			return veridianDropUnassignedFromCandidates(workspace, only), veridianAnchorInfo{}
 		}
-		return veridianDropReservedFromCandidates(workspace, only), veridianAnchorInfo{}
+		return veridianDropUnassignedFromCandidates(workspace, veridianDropReservedFromCandidates(workspace, only)), veridianAnchorInfo{}
 	}
 
 	byID := make(map[string]domain.VeridianEmailProfile, len(profiles))
@@ -318,8 +318,22 @@ func (w *EmailQueueWorker) veridianBuildFailoverCandidatesWithAnchor(
 			candidates = append(candidates, veridianCandidateFromIntegration(integ, fallbackFrom, fallbackName))
 		}
 	}
-	return veridianDropReservedFromCandidates(workspace, candidates),
+	return veridianDropUnassignedFromCandidates(workspace, veridianDropReservedFromCandidates(workspace, candidates)),
 		veridianAnchorInfo{Found: anchorFound, ID: anchorID, Available: anchorAvailable, Only: anchorFound && anchorAvailable}
+}
+
+// veridianDropUnassignedFromCandidates retire les profils hors service : une entrée commerciale mise en file avant
+// le passage hors service (ou épinglée par une automatisation) ne repart pas par eux. Un mail de boîte n'arrive
+// jamais ici (il reste épinglé à sa boîte, geste humain explicite).
+func veridianDropUnassignedFromCandidates(workspace *domain.Workspace, candidates []veridianFailoverCandidate) []veridianFailoverCandidate {
+	kept := make([]veridianFailoverCandidate, 0, len(candidates))
+	for _, c := range candidates {
+		if !workspace.VeridianProfileInService(c.IntegrationID) {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
 }
 
 func veridianSenderFromProvider(provider *domain.EmailProvider) string {

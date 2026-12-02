@@ -40,7 +40,10 @@ func TestReservedTransactionalProfile(t *testing.T) {
 
 func TestApplyUsage_TransactionalLeavesRotationAndReplacesPrevious(t *testing.T) {
 	ws := usageTestWorkspace([]string{"a", "b"}, "a", "old", "a", "b", "old", "new")
-	res, err := ws.VeridianApplyUsage("new", VeridianUsageRequestTransactional)
+	_, err := ws.VeridianApplyUsage("new", VeridianUsageRequestTransactional)
+	require.Error(t, err, "old tient le rôle : refus sans confirmation")
+	assert.Equal(t, "old", ws.Settings.TransactionalEmailProviderID, "rien n'a bougé après un refus")
+	res, err := ws.VeridianApplyUsage("new", VeridianUsageRequestTransactional, VeridianUsageConfirm{ReplaceTransactional: true})
 	require.NoError(t, err)
 	assert.Equal(t, "new", ws.Settings.TransactionalEmailProviderID)
 	assert.Equal(t, "old", res.PreviousTransactionalIntegrationID)
@@ -98,6 +101,9 @@ func TestApplyUsage_CommercialClearsTransactionalAndFirstProfileBecomesDefault(t
 func TestApplyUsage_SingletonDualIsSplitWhenACommercialProfileJoins(t *testing.T) {
 	ws := usageTestWorkspace(nil, "one", "one", "one", "a")
 	_, err := ws.VeridianApplyUsage("a", VeridianUsageRequestCommercial)
+	require.Error(t, err, "le défaut marketing 'one' passerait à 'a' : refus sans confirmation")
+	assert.Contains(t, err.Error(), `"one"`)
+	_, err = ws.VeridianApplyUsage("a", VeridianUsageRequestCommercial, VeridianUsageConfirm{ReplaceDefault: true})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a"}, ws.Settings.VeridianMarketingEmailProviderIDs)
 	assert.Equal(t, "a", ws.Settings.MarketingEmailProviderID)
@@ -107,7 +113,11 @@ func TestApplyUsage_SingletonDualIsSplitWhenACommercialProfileJoins(t *testing.T
 func TestApplyUsage_TransactionalClearsItsPauseAndUnknownProfileIsRefused(t *testing.T) {
 	ws := usageTestWorkspace([]string{"a", "b"}, "a", "", "a", "b")
 	ws.Integrations[1].EmailProvider.VeridianPaused = true
-	res, err := ws.VeridianApplyUsage("b", VeridianUsageRequestTransactional)
+	_, err := ws.VeridianApplyUsage("b", VeridianUsageRequestTransactional)
+	require.Error(t, err, "pause : refus sans reprise explicite")
+	assert.Contains(t, err.Error(), "is paused")
+	assert.True(t, ws.GetIntegrationByID("b").EmailProvider.VeridianPaused, "la pause n'est pas levée en silence")
+	res, err := ws.VeridianApplyUsage("b", VeridianUsageRequestTransactional, VeridianUsageConfirm{Resume: true})
 	require.NoError(t, err)
 	assert.True(t, res.ClearedPause)
 	assert.False(t, ws.GetIntegrationByID("b").EmailProvider.VeridianPaused)
@@ -150,4 +160,43 @@ func TestVeridianProfileCarriesCommercial(t *testing.T) {
 	assert.False(t, usageTestWorkspace(nil, "a", "", "a").VeridianProfileCarriesCommercial(""))
 	var nilWS *Workspace
 	assert.False(t, nilWS.VeridianProfileCarriesCommercial("a"))
+}
+
+// Incident 02/12/2026 (animalsd) : set-usage transactional a déplacé le rôle de Brevo et levé une pause sans rien dire.
+func TestApplyUsage_NamesTheHolderOfTheTransactionalRole(t *testing.T) {
+	ws := usageTestWorkspace([]string{"log", "x"}, "log", "brevo", "log", "brevo", "x")
+	ws.Integrations[1].Name = "Brevo"
+	_, err := ws.VeridianApplyUsage("log", VeridianUsageRequestTransactional)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"Brevo" (brevo)`, "le refus nomme le profil qui tient le rôle")
+	assert.Equal(t, "brevo", ws.Settings.TransactionalEmailProviderID, "Brevo garde le rôle")
+	assert.Equal(t, []string{"log", "x"}, ws.Settings.VeridianMarketingEmailProviderIDs)
+}
+
+func TestApplyPause_TransactionalNeverLiftedSilently(t *testing.T) {
+	ws := usageTestWorkspace([]string{"a", "b"}, "a", "", "a", "b")
+	ws.Integrations[1].EmailProvider.VeridianPaused = true
+	_, err := ws.VeridianApplyUsage("b", VeridianUsageRequestTransactional, VeridianUsageConfirm{ReplaceTransactional: true})
+	require.Error(t, err, "confirmer le remplacement ne lève pas la pause")
+	assert.True(t, ws.GetIntegrationByID("b").EmailProvider.VeridianPaused)
+}
+
+func TestSetUsageRequestConfirmMapping(t *testing.T) {
+	r := VeridianSetUsageRequest{ReplaceTransactional: true, ReplaceDefault: true, Resume: true}
+	assert.Equal(t, VeridianUsageConfirm{ReplaceTransactional: true, ReplaceDefault: true, Resume: true}, r.Confirm())
+}
+
+// Incident 02/12/2026 : un profil hors service ne doit plus émettre par un chemin automatique
+// (entrée mise en file avant le passage, épingle d'automatisme, copie de redirection).
+func TestProfileInService_UnassignedIsOutOfServiceOnlyInAVeridianConfig(t *testing.T) {
+	native := usageTestWorkspace(nil, "", "", "x")
+	assert.True(t, native.VeridianProfileInService("x"), "workspace natif : comportement d'avant le lot 4")
+
+	ws := usageTestWorkspace([]string{"a"}, "a", "tx", "a", "tx", "hors")
+	assert.True(t, ws.VeridianProfileInService("a"), "membre de la rotation")
+	assert.True(t, ws.VeridianProfileInService("tx"), "profil transactionnel")
+	assert.False(t, ws.VeridianProfileInService("hors"), "hors service : ne part plus")
+	assert.False(t, ws.VeridianProfileInService("ghost"), "inconnu : hors service")
+	var nilWS *Workspace
+	assert.True(t, nilWS.VeridianProfileInService("a"))
 }

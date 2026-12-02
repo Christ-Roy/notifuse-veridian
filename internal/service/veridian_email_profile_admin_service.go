@@ -79,7 +79,7 @@ func (s *veridianEmailProfileAdminService) SetUsage(ctx context.Context, req dom
 	if err != nil {
 		return nil, err
 	}
-	result, err := workspace.VeridianApplyUsage(req.IntegrationID, req.Usage)
+	result, err := workspace.VeridianApplyUsage(req.IntegrationID, req.Usage, req.Confirm())
 	if err != nil {
 		return nil, err
 	}

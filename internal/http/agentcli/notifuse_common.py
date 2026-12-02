@@ -75,7 +75,7 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
   notifuse profiles:gaps [ws] [--json]    EFFECTIF vs théorique : par profil et par classe de messagerie, capacité configurée, utile (stock), envoyé,
                                           habituel (7 j), classes qui MANQUENT par rapport à avant, avec le nombre de contacts à inscrire
   notifuse profiles:link-imap <ws> --id P (--imap I | --none | --scope all|replies)   lie un profil à sa boîte IMAP de retour (owner)
-  notifuse profiles:set-usage <ws> --id P --usage commercial|transactional|unassigned
+  notifuse profiles:set-usage <ws> --id P --usage commercial|transactional|unassigned [--remplacer-transactionnel] [--remplacer-defaut] [--reprendre]
                                                               usage EXCLUSIF d'un profil : rotation commerciale, profil transactionnel réservé, ou hors service (serveur : exclusivité, rotation jamais vidée, profil vérifié)
   notifuse profiles:create <ws> --type smtp|gmail-app-password --name N --from-email E (--secret-stdin | --secret-file F) ...
                                                               crée un profil d'envoi (+ boîte IMAP liée), atomique, owner. Le secret se lit sur stdin ou dans un
@@ -2706,7 +2706,16 @@ def _profile_admin_call(a, route, extra=None):
 
 
 def cmd_profiles_set_usage(a):
-    _profile_admin_call(a, "/api/veridian/emailProfiles.setUsage", {"usage": a.usage})
+    # 02/12/2026 (incident animalsd) : jamais de déplacement silencieux. Le serveur refuse et nomme le profil
+    # qui tient le rôle, ou la pause ; ces drapeaux sont les confirmations explicites.
+    extra = {"usage": a.usage}
+    if a.remplacer_transactionnel:
+        extra["replace_transactional"] = True
+    if a.remplacer_defaut:
+        extra["replace_default"] = True
+    if a.reprendre:
+        extra["resume"] = True
+    _profile_admin_call(a, "/api/veridian/emailProfiles.setUsage", extra)
 
 
 def cmd_profiles_pause(a):
@@ -5463,6 +5472,12 @@ def build_parser(extra=None):
     sp.add_argument("workspace", nargs="?", default=None)
     sp.add_argument("--id", required=True, help="id du profil d'envoi")
     sp.add_argument("--usage", required=True, choices=["commercial", "transactional", "unassigned"])
+    sp.add_argument("--remplacer-transactionnel", dest="remplacer_transactionnel", action="store_true",
+                    help="confirme le déplacement du rôle transactionnel tenu par un autre profil (qui passe hors service)")
+    sp.add_argument("--remplacer-defaut", dest="remplacer_defaut", action="store_true",
+                    help="confirme le passage du profil marketing par défaut à un autre membre de la rotation")
+    sp.add_argument("--reprendre", action="store_true",
+                    help="confirme la levée de la pause d'un profil qui devient transactionnel (sinon refusé)")
     sp.set_defaults(func=cmd_profiles_set_usage, _routes=["/api/veridian/emailProfiles.setUsage"])
 
     sp = sub.add_parser(

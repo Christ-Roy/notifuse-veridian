@@ -1032,3 +1032,21 @@ func TestReplyForward_SystemTransport_LoopAndDefault(t *testing.T) {
 	assert.Equal(t, "pro@send.example", mailer.sent[0].FromAddress)
 	assert.Nil(t, (&VeridianReplyForwarder{system: func() *domain.EmailProvider { return &domain.EmailProvider{} }}).systemProvider())
 }
+
+// Incident 02/12/2026 : la copie d'une réponse ne repart pas par un profil mis hors service.
+func TestReplyForward_UnassignedSendingProfileDoesNotForward(t *testing.T) {
+	ws := forwardWorkspace("client@client.fr")
+	verifiedAt := time.Now()
+	ws.Integrations = append(ws.Integrations, domain.Integration{ID: "pool1", Type: domain.IntegrationTypeEmail,
+		EmailProvider: domain.EmailProvider{
+			Kind:                        domain.EmailProviderKindSMTP,
+			Senders:                     []domain.EmailSender{{ID: "s2", Email: "p2@send.example", IsDefault: true}},
+			VeridianTransportVerifiedAt: &verifiedAt,
+		}})
+	ws.Settings.VeridianMarketingEmailProviderIDs = []string{"pool1"} // prof1 (qui envoyait) est hors service
+	f, repo, mailer := newForwarderForTest(t, ws)
+	msg, det := humanMsg(humanRaw)
+	assert.Equal(t, ReplyForwardSkipNoProfile, f.Forward(context.Background(), "ws1", msg, det))
+	assert.Empty(t, mailer.sent)
+	assert.Empty(t, repo.rows)
+}

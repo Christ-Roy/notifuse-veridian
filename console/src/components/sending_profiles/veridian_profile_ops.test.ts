@@ -202,6 +202,31 @@ describe('écritures de la page Profils d\'envoi', () => {
       expect(workspaceService.updateIntegration).not.toHaveBeenCalled()
     })
 
+    it('transactionnel: demande confirmation avant de déplacer le rôle d un autre profil (incident 02/12/2026)', async () => {
+      load(workspaceWith([integration('a', provider()), integration('brevo', provider()), integration('log', provider())], {
+        veridian_marketing_email_provider_ids: ['a', 'log'],
+        marketing_email_provider_id: 'a',
+        transactional_email_provider_id: 'brevo'
+      }))
+      await expect(setUsage('ws-1', 'log', 'transactional')).rejects.toMatchObject({ code: 'confirm_transactional' })
+      expect(emailProfilesStateService.setUsage).not.toHaveBeenCalled()
+      await setUsage('ws-1', 'log', 'transactional', { replaceTransactional: true })
+      expect(emailProfilesStateService.setUsage).toHaveBeenCalledWith({
+        workspace_id: 'ws-1',
+        integration_id: 'log',
+        usage: 'transactional',
+        replace_transactional: true
+      })
+    })
+
+    it('transactionnel: une pause ne se lève qu avec confirmation de reprise', async () => {
+      load(workspaceWith([integration('a', provider()), integration('b', provider(true, { veridian_paused: true }))], { veridian_marketing_email_provider_ids: ['a', 'b'], marketing_email_provider_id: 'a' }))
+      await expect(setUsage('ws-1', 'b', 'transactional')).rejects.toMatchObject({ code: 'confirm_resume' })
+      expect(emailProfilesStateService.setUsage).not.toHaveBeenCalled()
+      await setUsage('ws-1', 'b', 'transactional', { resume: true })
+      expect(emailProfilesStateService.setUsage).toHaveBeenCalledWith(expect.objectContaining({ resume: true }))
+    })
+
     it('transactionnel: refuse de prendre le seul profil de la rotation', async () => {
       load(workspaceWith([integration('a', provider())], { veridian_marketing_email_provider_ids: ['a'], marketing_email_provider_id: 'a' }))
       await expect(setUsage('ws-1', 'a', 'transactional')).rejects.toMatchObject({ code: 'last_profile' })

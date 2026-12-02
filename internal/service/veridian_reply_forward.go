@@ -224,7 +224,7 @@ func (f *VeridianReplyForwarder) forward(ctx context.Context, workspaceID string
 		return ReplyForwardError, ref.ProfileID
 	}
 	integ := ws.GetIntegrationByID(ref.ProfileID)
-	if integ == nil || integ.Type != domain.IntegrationTypeEmail {
+	if integ == nil || integ.Type != domain.IntegrationTypeEmail || !ws.VeridianProfileInService(ref.ProfileID) {
 		return ReplyForwardSkipNoProfile, ref.ProfileID
 	}
 	provider := integ.EmailProvider
@@ -434,7 +434,7 @@ func (f *VeridianReplyForwarder) ProcessDue(ctx context.Context, workspaceID str
 			break // le bail des copies restantes expire seul : elles reviennent au prochain passage
 		}
 		integ := ws.GetIntegrationByID(job.ProfileID)
-		if integ == nil || integ.Type != domain.IntegrationTypeEmail || len(integ.EmailProvider.VeridianEffectiveReplyForwardTo()) == 0 || integ.EmailProvider.Kind != domain.EmailProviderKindSMTP {
+		if integ == nil || integ.Type != domain.IntegrationTypeEmail || len(integ.EmailProvider.VeridianEffectiveReplyForwardTo()) == 0 || integ.EmailProvider.Kind != domain.EmailProviderKindSMTP || !ws.VeridianProfileInService(job.ProfileID) {
 			// Redirection retiree depuis : on n'envoie plus rien, et ca se voit (failed/disabled).
 			f.finish(ctx, workspaceID, job.ReplyKey, domain.VeridianReplyForwardStatusFailed, "disabled")
 			done++

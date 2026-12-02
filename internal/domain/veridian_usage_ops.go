@@ -26,6 +26,20 @@ const (
 	VeridianUsageRequestUnassigned    = VeridianProfileUsageUnassigned
 )
 
+// VeridianProfileInService dit si un profil peut émettre sans geste humain. Hors service (unassigned)
+// dans un workspace qui a une configuration Veridian (rotation ou profil transactionnel réservé), il ne
+// part plus : ni une entrée mise en file avant le passage hors service, ni une épingle d'automatisme,
+// ni une copie de redirection de réponse. Un workspace natif (ni rotation ni réservé) reste tel qu'avant le lot 4.
+func (w *Workspace) VeridianProfileInService(integrationID string) bool {
+	if w == nil {
+		return true
+	}
+	if len(w.VeridianMarketingEmailProfiles()) == 0 && w.VeridianReservedTransactionalProfileID() == "" {
+		return true
+	}
+	return w.VeridianProfileUsageOf(integrationID) != VeridianProfileUsageUnassigned
+}
+
 // VeridianReservedTransactionalProfileID rend l'identifiant du profil
 // transactionnel RÉSERVÉ : le profil qu'aucun mail commercial ne doit jamais
 // emprunter. Vide quand il n'y en a pas, auquel cas tout reste exactement comme
@@ -68,6 +82,16 @@ type VeridianSetUsageRequest struct {
 	WorkspaceID   string `json:"workspace_id"`
 	IntegrationID string `json:"integration_id"`
 	Usage         string `json:"usage"`
+	// Confirmations explicites (2/12/2026, incident animalsd) : sans elles, set-usage
+	// refuse plutôt que de déplacer un rôle tenu par un autre profil ou de lever une pause.
+	ReplaceTransactional bool `json:"replace_transactional,omitempty"`
+	ReplaceDefault       bool `json:"replace_default,omitempty"`
+	Resume               bool `json:"resume,omitempty"`
+}
+
+// Confirm regroupe les confirmations d'un set-usage (même sens que les champs JSON).
+func (r *VeridianSetUsageRequest) Confirm() VeridianUsageConfirm {
+	return VeridianUsageConfirm{ReplaceTransactional: r.ReplaceTransactional, ReplaceDefault: r.ReplaceDefault, Resume: r.Resume}
 }
 
 func (r *VeridianSetUsageRequest) Validate() error {
@@ -82,6 +106,16 @@ func (r *VeridianSetUsageRequest) Validate() error {
 		return nil
 	}
 	return fmt.Errorf("usage must be one of: commercial, transactional, unassigned")
+}
+
+// VeridianUsageConfirm : ce que l'opérateur accepte explicitement de déplacer.
+//   - ReplaceTransactional : le profil prend le rôle transactionnel tenu par un AUTRE profil (qui sort) ;
+//   - ReplaceDefault : le profil marketing par défaut (singleton) passe à un autre membre de la rotation ;
+//   - Resume : la pause du profil est levée parce qu'il devient transactionnel.
+type VeridianUsageConfirm struct {
+	ReplaceTransactional bool
+	ReplaceDefault       bool
+	Resume               bool
 }
 
 // VeridianSetUsageResult : l'état du profil et du workspace après l'opération.
@@ -172,7 +206,11 @@ func veridianCleanPool(ids []string) []string {
 // autre profil avant d'en retirer le dernier). marketing_email_provider_id reste
 // toujours un membre de la rotation quand elle existe (l'amont s'en sert comme
 // profil par défaut).
-func (w *Workspace) VeridianApplyUsage(integrationID, usage string) (*VeridianSetUsageResult, error) {
+func (w *Workspace) VeridianApplyUsage(integrationID, usage string, confirms ...VeridianUsageConfirm) (*VeridianSetUsageResult, error) {
+	var confirm VeridianUsageConfirm
+	if len(confirms) > 0 {
+		confirm = confirms[0]
+	}
 	integrationID = strings.TrimSpace(integrationID)
 	integration, err := w.veridianEmailProfileOrError(integrationID)
 	if err != nil {
@@ -229,6 +267,14 @@ func (w *Workspace) VeridianApplyUsage(integrationID, usage string) (*VeridianSe
 		if wasCommercial && len(effectiveBefore) == 1 {
 			return nil, NewValidationError("this would empty the commercial rotation: add another commercial profile first")
 		}
+		// Le rôle transactionnel n'est jamais déplacé en silence : un autre profil le tient, on le nomme.
+		if holder := w.veridianTransactionalHolder(integrationID); holder != nil && !confirm.ReplaceTransactional {
+			return nil, NewValidationError(fmt.Sprintf("the transactional role is held by %q (%s): it would go offline; confirm with replace_transactional (--remplacer-transactionnel) to move it", holder.Name, holder.ID))
+		}
+		// Une pause ne se lève jamais en silence.
+		if integration.EmailProvider.VeridianPaused && !confirm.Resume {
+			return nil, NewValidationError(fmt.Sprintf("profile %q (%s) is paused: confirm with resume (--reprendre) to lift the pause and make it transactional", integration.Name, integrationID))
+		}
 		pool = removeFromPool(pool, integrationID)
 		if currentT != "" && currentT != integrationID {
 			result.PreviousTransactionalIntegrationID = currentT
@@ -261,6 +307,10 @@ func (w *Workspace) VeridianApplyUsage(integrationID, usage string) (*VeridianSe
 			}
 		}
 		if !member {
+			// Le profil marketing par défaut d'un AUTRE profil passerait au premier membre : on le dit d'abord.
+			if other := w.GetIntegrationByID(singleton); singleton != "" && singleton != integrationID && other != nil && other.Type == IntegrationTypeEmail && other.EmailProvider.Kind != "" && !confirm.ReplaceDefault {
+				return nil, NewValidationError(fmt.Sprintf("the default marketing profile is %q (%s): it would move to another member of the rotation; confirm with replace_default (--remplacer-defaut) to move it", other.Name, other.ID))
+			}
 			w.Settings.MarketingEmailProviderID = pool[0]
 		}
 	} else {
@@ -292,6 +342,20 @@ func (w *Workspace) VeridianApplyUsage(integrationID, usage string) (*VeridianSe
 		result.Paused = refreshed.EmailProvider.VeridianPaused
 	}
 	return result, nil
+}
+
+// veridianTransactionalHolder rend le profil qui tient le rôle transactionnel
+// d'un AUTRE profil que integrationID (nil sinon, ou si ce n'est pas un profil email existant).
+func (w *Workspace) veridianTransactionalHolder(integrationID string) *Integration {
+	current := strings.TrimSpace(w.Settings.TransactionalEmailProviderID)
+	if current == "" || current == integrationID {
+		return nil
+	}
+	holder := w.GetIntegrationByID(current)
+	if holder == nil || holder.Type != IntegrationTypeEmail || holder.EmailProvider.Kind == "" {
+		return nil
+	}
+	return holder
 }
 
 func (w *Workspace) setVeridianPaused(integrationID string, paused bool) {
