@@ -155,8 +155,31 @@ func TestVeridianResolveJitterPct_Cascade(t *testing.T) {
 			want:      0,
 		},
 		{
-			name:      "valeur > 0.9 clampée à 0.9",
-			workspace: &domain.Workspace{Settings: domain.WorkspaceSettings{VeridianJitterPct: floatPtr(3)}},
+			name:      "fraction entre 0.9 et 1 clampée à 0.9",
+			workspace: &domain.Workspace{Settings: domain.WorkspaceSettings{VeridianJitterPct: floatPtr(0.95)}},
+			provider:  &domain.EmailProvider{},
+			entry:     &domain.EmailQueueEntry{},
+			want:      veridianMaxJitterPct,
+		},
+		{
+			// animalsd, 02/12/2026 : 20 posé à la main voulait dire 20 %. Lu comme fraction puis clampé à
+			// 0.9, il autorisait deux envois d'une même classe à 0.1 × l'intervalle (quasi-rafale).
+			name:      "valeur > 1 = pourcentage : 20 -> 0.2, pas 0.9",
+			workspace: &domain.Workspace{Settings: domain.WorkspaceSettings{VeridianJitterPct: floatPtr(20)}},
+			provider:  &domain.EmailProvider{},
+			entry:     &domain.EmailQueueEntry{},
+			want:      0.2,
+		},
+		{
+			name:      "pourcentage au niveau infra : 35 -> 0.35",
+			workspace: &domain.Workspace{},
+			provider:  &domain.EmailProvider{VeridianJitterPct: floatPtr(35)},
+			entry:     &domain.EmailQueueEntry{},
+			want:      0.35,
+		},
+		{
+			name:      "pourcentage au-delà du plafond : 150 -> 0.9",
+			workspace: &domain.Workspace{Settings: domain.WorkspaceSettings{VeridianJitterPct: floatPtr(150)}},
 			provider:  &domain.EmailProvider{},
 			entry:     &domain.EmailQueueEntry{},
 			want:      veridianMaxJitterPct,

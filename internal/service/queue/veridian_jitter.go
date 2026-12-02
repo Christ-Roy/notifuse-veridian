@@ -88,6 +88,12 @@ func veridianResolveJitterPct(workspace *domain.Workspace, provider *domain.Emai
 		// Aucun niveau défini : défaut cold (le gate n'est atteint qu'en cold).
 		pct = veridianDefaultJitterPct
 	}
+	// Une valeur > 1 ne peut pas être une fraction (le plafond est 0.9) : c'est un pourcentage écrit à la main
+	// (CLI, API brute). 02/12/2026, animalsd = 20 : lu comme fraction puis clampé à 0.9, il ouvrait des écarts
+	// de 0.1 × l'intervalle. On lit donc 20 comme 20 %.
+	if pct > 1 {
+		pct /= 100
+	}
 	if pct < 0 {
 		return 0
 	}
