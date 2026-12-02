@@ -109,3 +109,19 @@ Message-ID est cité par In-Reply-To ou References (mode `reference`, avec sujet
 « dernier envoi à ce contact ». Absent : mode `identite` (adresse seule). Mutant « sans référence » vu rouge.
 
 Preuve prod (02/12/2026, a452b27f servi) : `mail:get robertbrunon --id a127dc4b-501e-40bb-80a5-c953849885a8` affiche « ↳ notre envoi (reference) », sujet « Re: Cave de Saint Chinian : un graveur laser à Sèvres ? », 19/11/2026 13:26 ; capture de la liste Prospects filtrée sur « Chinian » : ligne en « En réponse à notre message » ; la fiche de la réponse affiche le même bloc (libellé « À qui on a écrit » absent de cette version prod). CI a452b27f : échec transitoire staging « redirect count exceeded », relancé.
+
+## Envoi commercial et reclassement V96 (02/12/2026)
+
+Règle : un prospect ne naît que d'un envoi commercial (campagne ou automation, lien `broadcast_id` / `automation_id`) ou d'une identité d'un profil d'usage commercial. Un envoi manuel, transactionnel ou logistique n'en crée jamais. Le registre d'identités ne retient que les profils commerciaux (`IdentityOwnersOf`). V96 (`Reclassement`, lot Prosp) recalcule tous les entrants dans les deux sens, amorce `IdentitesCommerciales` (16 adresses au 02/12).
+
+Mesure prod, 30 jours depuis le 02/11, avant (fichiers du jour) / après (4ff02f46 servi) :
+- animalsd : prospect 721 → 701, hors 12 → 32. Sortis 31 : fournisseurs et logistique ASD (asd38, alpina-savoie, petfood-concept, rpinformatique). Entrés 11 : rebonds et désabonnements de campagne.
+- robertbrunon : prospect 311 → 313, hors 184 → 182. Sortis : une demande interne (identité `robert.brunon@veridian.site`, plus commerciale) et deux mails CRM internes.
+- greenbeamcraft : prospect 521 → 522, hors 0.
+- Preuves : « Gravure laser » (dont pfdelolivier, lamagnanerie04) et vin-saintchinian restent prospects.
+
+Bascule ASD Logistique (7d570cd3) : `profiles:set-usage --usage transactional` n'a pas seulement changé l'usage. Il a déplacé le rôle transactionnel de Brevo (9db409c1) vers Logistique et levé la pause. Brevo remis en transactionnel (`profiles:set-usage 9db409c1… --usage transactional`) ; état : Logistique `unassigned`, non en pause, pas de conflit. Retour à l'état d'origine (commercial, en pause) : `profiles:set-usage 7d570cd3… --usage commercial` puis `profiles:pause` (décision de main).
+
+Épreuves : `lourd` ne transmet pas `VERIDIAN_TEST_POSTGRES_DSN` (les tests PG sont ignorés en silence) ; exécution réelle par conteneur Go sur un réseau Docker privé. Mutants vus rouges : envoi sans filtre commercial (M1), journal sans filtre (M2), registre sans filtre d'usage (M3), reclassement sans retrait (M4). Console : 77 tests verts, mutant de `excludeRefus` rouge puis restauré.
+
+Écarts babacargarnie1e990 : les cartes « contacts classés aucune classe » du 01/12 21:07 restaient dans l'historique « Appliqué automatiquement » malgré V95 (a3ce8165 servi). Corrigé par b0d72362 (historique limité aux 24 h).
