@@ -1264,6 +1264,7 @@ msgstr "Aligner en haut"
 msgid "Alignment"
 msgstr "Alignement"
 
+#: src/components/mail/veridian_mail_filters.tsx
 #: src/pages/TemplatesPage.tsx
 msgid "All"
 msgstr "Tout"
@@ -7117,6 +7118,10 @@ msgstr "Boîte de réception"
 msgid "Inbox deleted"
 msgstr "Boîte supprimée"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Inbox view"
+msgstr "Vue de la boîte"
+
 #: src/components/mail/veridian_mail_menu.tsx
 msgid "Inbox, {count} replies to handle"
 msgstr "Boîte de réception, {count} réponses à traiter"
@@ -8426,6 +8431,10 @@ msgstr "Surveiller le statut de livraison des messages et les événements webho
 #: src/components/veridian_a11y.ts
 msgid "More actions"
 msgstr "Plus d'actions"
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "More filters"
+msgstr "Plus de filtres"
 
 #: src/components/common/veridian_folder_ui.tsx
 msgid "Move \"{sourceLabel}\" to…"
@@ -10883,6 +10892,10 @@ msgstr "Actualiser la liste"
 msgid "Refreshing contact data..."
 msgstr "Actualisation des données du contact..."
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Refusals"
+msgstr "Refus"
+
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Refused"
 msgstr "Refusé"
@@ -11092,6 +11105,7 @@ msgid "Replied"
 msgstr "A répondu"
 
 #: src/components/analytics/EmailMetricsChart.tsx
+#: src/components/mail/veridian_mail_filters.tsx
 #: src/components/mail/veridian_mail_labels.ts
 msgid "Replies"
 msgstr "Réponses"

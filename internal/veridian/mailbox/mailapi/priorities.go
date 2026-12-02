@@ -32,6 +32,12 @@ func parseInterest(p params, lp *ListParams) error {
 		}
 		lp.Labels = append(lp.Labels, l)
 	}
+	for _, l := range p.list("exclude_label") {
+		if !ValidInterestLabel(l) {
+			return invalid("exclude_label inconnu %q", l)
+		}
+		lp.ExcludeLabels = append(lp.ExcludeLabels, l)
+	}
 	return nil
 }
 

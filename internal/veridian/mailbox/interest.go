@@ -176,6 +176,10 @@ func (f Filter) interestWhere(args *[]any, w []string) []string {
 		*args = append(*args, pq.Array(f.Labels))
 		w = append(w, fmt.Sprintf("interest_label = ANY($%d)", len(*args)))
 	}
+	if len(f.ExcludeLabels) > 0 {
+		*args = append(*args, pq.Array(f.ExcludeLabels))
+		w = append(w, fmt.Sprintf("COALESCE(interest_label, '') <> ALL($%d)", len(*args)))
+	}
 	return w
 }
 

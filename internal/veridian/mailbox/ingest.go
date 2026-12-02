@@ -184,7 +184,7 @@ func (g *Ingestor) IngestRaw(ctx context.Context, ws string, box BoxInfo, ref Ma
 		text = HTMLToText(p.HTML)
 	}
 	// Entrant de prospect (fiche 105) : la règle unique, calculée une fois à l'ingestion.
-	prospect, err := g.store.ProspectOf(ctx, ws, contact, p.Subject, append(append([]string{}, p.To...), p.Cc...), linked)
+	prospect, err := g.store.ProspectOf(ctx, ws, contact, p.Subject, append(append([]string{}, p.To...), p.Cc...), linked && (link.BroadcastID != "" || link.AutomationID != ""))
 	if err != nil {
 		return nil, false, err
 	}

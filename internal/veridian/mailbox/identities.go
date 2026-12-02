@@ -18,8 +18,8 @@ type IdentityProvider interface {
 	Owners(ctx context.Context) (map[string][]string, error)
 }
 
-// IdentityOwnersOf rend, pour chaque adresse d'envoi des intégrations e-mail de ces espaces (minuscules), l'espace qui la possède
-// (le premier qui la déclare). Fonction pure : aucun espace en dur ; une nouvelle identité est reconnue dès qu'un espace la déclare.
+// IdentityOwnersOf rend, pour chaque adresse d'envoi des intégrations e-mail COMMERCIALES de ces espaces (minuscules),
+// l'espace qui la possède (le premier qui la déclare). Fonction pure : aucun espace en dur ; une nouvelle identité est reconnue dès qu'un espace la déclare.
 func IdentityOwnersOf(spaces []*domain.Workspace) map[string][]string {
 	out := map[string][]string{}
 	for _, w := range spaces {
@@ -27,7 +27,9 @@ func IdentityOwnersOf(spaces []*domain.Workspace) map[string][]string {
 			continue
 		}
 		for _, in := range w.Integrations {
-			if in.Type != domain.IntegrationTypeEmail {
+			// Registre commercial seulement (fiche 105, 02/12) : une adresse de profil transactionnel ou logistique n'est
+			// jamais une identité de campagne, même si elle a envoyé quelque chose.
+			if in.Type != domain.IntegrationTypeEmail || w.VeridianProfileUsageOf(in.ID) != domain.VeridianProfileUsageCommercial {
 				continue
 			}
 			for _, s := range in.EmailProvider.Senders {

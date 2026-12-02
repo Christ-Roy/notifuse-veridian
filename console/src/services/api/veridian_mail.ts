@@ -195,6 +195,8 @@ export interface MailListParams {
   sort?: 'interest'
   /** classes d'intérêt séparées par des virgules, ex. « achat,rdv,devis » */
   label?: string
+  /** classes d'intérêt écartées (vue « Réponses » : pas_interesse) */
+  exclude_label?: string
   /** Périmètre (fiche 105) : prospect (défaut), hors_prospection, all */
   scope?: 'prospect' | 'hors_prospection' | 'all'
 }
@@ -356,6 +358,7 @@ export function mailListQuery(p: MailListParams): string {
     cursor: p.cursor,
     sort: p.sort,
     label: p.label,
+    exclude_label: p.exclude_label,
     scope: p.scope
   })
 }

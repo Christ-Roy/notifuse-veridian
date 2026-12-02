@@ -19,6 +19,14 @@ export const DEFAULT_STATE: StateFilter = 'tous'
 export type PerimetreFilter = 'prospects' | 'hors' | 'tous'
 export type MailScope = 'prospect' | 'hors_prospection' | 'all'
 
+/** Vue par défaut de la boîte (fiche 105, 02/12) : trois choix, rien d'autre sur la barre. */
+export type VueFilter = 'chauds' | 'reponses' | 'tout'
+export const VUE_FILTERS: readonly VueFilter[] = ['chauds', 'reponses', 'tout']
+export const DEFAULT_VUE: VueFilter = 'reponses'
+
+/** Étiquette d'intérêt du refus poli : la vue « Réponses » ne l'affiche pas (sauf « Refus » dans Plus de filtres). */
+export const REFUS_LABEL = 'pas_interesse'
+
 export const PERIMETRE_FILTERS: readonly PerimetreFilter[] = ['prospects', 'hors', 'tous']
 export const DEFAULT_PERIMETRE: PerimetreFilter = 'prospects'
 
@@ -48,8 +56,12 @@ export interface InboxSearch {
   onglet?: 'message' | 'conversation'
   /** Écrire à cette adresse (lien depuis le CRM). */
   ecrire?: string
-  /** « interet » : tri par intérêt (score décroissant), sinon par date. */
-  tri?: 'interet'
+  /** Tri : « interet » par défaut (score décroissant), « date » sur demande (Plus de filtres). */
+  tri?: 'interet' | 'date'
+  /** Vue : chauds, réponses (défaut) ou tout. */
+  vue?: VueFilter
+  /** « oui » : afficher aussi les refus polis (Plus de filtres). */
+  refus?: boolean
   /** « oui » dans l'URL : seulement les réponses chaudes (achat, rdv, devis). */
   chauds?: boolean
   /** Périmètre (fiche 105) : prospects par défaut, hors prospection, tout. */
@@ -59,12 +71,31 @@ export interface InboxSearch {
 /** Classes d'intérêt chaudes (fiche 104) : le filtre « Chauds ». */
 export const HOT_LABELS = ['achat', 'rdv', 'devis'] as const
 
-/** Paramètres de mail.messages.list pour le tri et le filtre d'intérêt. */
-export function interestListParams(s: { tri?: 'interet'; chauds?: boolean }): { sort?: 'interest'; label?: string } {
+/** Paramètres de mail.messages.list pour le tri et le filtre d'intérêt. Tri par intérêt sauf « date » demandé. */
+export function interestListParams(s: { tri?: 'interet' | 'date'; chauds?: boolean; excludeRefus?: boolean }): {
+  sort?: 'interest'
+  label?: string
+  exclude_label?: string
+} {
   return {
-    sort: s.tri === 'interet' ? 'interest' : undefined,
-    label: s.chauds ? HOT_LABELS.join(',') : undefined
+    sort: s.tri === 'date' ? undefined : 'interest',
+    label: s.chauds ? HOT_LABELS.join(',') : undefined,
+    exclude_label: s.excludeRefus ? REFUS_LABEL : undefined
   }
+}
+
+/**
+ * Ce que la vue demande à la liste. « Réponses » : les réponses de prospects (reply_human et other), sans le refus poli.
+ * « Chauds » : seulement les réponses chaudes. « Tout » : tous les mails du périmètre prospects. Une nature choisie dans
+ * Plus de filtres remplace celle de la vue.
+ */
+export function vueListParams(
+  vue: VueFilter,
+  natureChoisie: NatureFilter | undefined,
+  refus: boolean
+): { kind: MailKind[] | undefined; chauds: boolean; excludeRefus: boolean } {
+  const kind = natureChoisie ? NATURE_KINDS[natureChoisie] : vue === 'reponses' ? NATURE_KINDS.reponses : undefined
+  return { kind, chauds: vue === 'chauds', excludeRefus: vue === 'reponses' && !refus }
 }
 
 /** Une seule adresse, sans rien d'autre : ni espace, ni virgule, ni retour à la ligne. */
@@ -83,6 +114,8 @@ export function normalizeInboxSearch(raw: Record<string, unknown>): InboxSearch 
   const q = str(raw.q)
   const ecrire = str(raw.ecrire)
   const perimetre = str(raw.perimetre)
+  const vue = str(raw.vue)
+  const tri = str(raw.tri)
   return {
     message: str(raw.message),
     boite: str(raw.boite),
@@ -91,7 +124,9 @@ export function normalizeInboxSearch(raw: Record<string, unknown>): InboxSearch 
     q: q ? q.slice(0, 200) : undefined,
     ecrire: ecrire && isRecipient(ecrire) ? ecrire : undefined,
     onglet: onglet === 'conversation' ? 'conversation' : onglet === 'message' ? 'message' : undefined,
-    tri: str(raw.tri) === 'interet' ? 'interet' : undefined,
+    tri: tri === 'interet' || tri === 'date' ? tri : undefined,
+    vue: vue && (VUE_FILTERS as readonly string[]).includes(vue) ? (vue as VueFilter) : undefined,
+    refus: raw.refus === true || str(raw.refus) === 'oui' ? true : undefined,
     chauds: raw.chauds === true || str(raw.chauds) === 'oui' ? true : undefined,
     perimetre: perimetre && (PERIMETRE_FILTERS as readonly string[]).includes(perimetre) ? (perimetre as PerimetreFilter) : undefined
   }

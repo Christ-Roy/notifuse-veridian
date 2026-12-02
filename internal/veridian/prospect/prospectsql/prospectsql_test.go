@@ -26,12 +26,21 @@ func TestRuleSQL_ParenthesesEquilibrees(t *testing.T) {
 	}
 }
 
-// Chaque branche de la règle apparaît une fois : un copier-coller qui en double une change le résultat sans bruit.
+// Chaque branche de la règle apparaît le nombre de fois attendu : un copier-coller qui en double une change le résultat
+// sans bruit. Les branches « envoi » (journal et envois enregistrés) ne comptent que les envois commerciaux (fiche 105, V96).
 func TestRuleSQL_CinqBranches(t *testing.T) {
 	sql := RuleSQL("$1::text", "$2::text", "$3::boolean", "$4::text[]", "$5::text[]")
-	for _, morceau := range []string{"o.kind = 'sent' AND lower(o.contact_email)", "h.contact_email) = lower($1::text)", "NOT veridian_webmail_domain", "veridian_own_domain", "veridian_subject_key($2::text) IN"} {
-		if n := strings.Count(sql, morceau); n != 1 {
-			t.Errorf("%q apparaît %d fois, attendu 1", morceau, n)
+	attendu := map[string]int{
+		"h.contact_email) = lower($1::text) AND (h.broadcast_id IS NOT NULL OR h.automation_id IS NOT NULL)": 1, // branche 2 (journal)
+		"lower(o.contact_email) = lower($1::text))":                                                          1, // branche 2 (envoi enregistré)
+		"NOT veridian_webmail_domain":                                                                        1, // branche 3
+		"veridian_subject_key($2::text) IN":                                                                  1, // branche 4
+		"veridian_own_domain":                                                                                1, // branche 5
+		"o.kind = 'sent' AND (COALESCE(o.link->>'broadcast_id'":                                              2, // branches 2 et 4
+	}
+	for morceau, n := range attendu {
+		if got := strings.Count(sql, morceau); got != n {
+			t.Errorf("%q apparaît %d fois, attendu %d", morceau, got, n)
 		}
 	}
 }

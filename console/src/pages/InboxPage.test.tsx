@@ -144,6 +144,7 @@ describe('page Boîte de réception', () => {
   it('filtre de nature : « Bounces » interroge les deux natures de rebond et met l’URL à jour', async () => {
     renderMail(<InboxPage />)
     await screen.findAllByTestId('mail-row')
+    await user.click(screen.getByRole('button', { name: /More filters/ }))
     await user.click(screen.getByRole('radio', { name: 'Bounces' }))
     await waitFor(() => expect(mailService.list).toHaveBeenCalledWith(expect.objectContaining({ kind: ['bounce_hard', 'bounce_soft'] })))
     expect(store.get().nature).toBe('rebonds')
@@ -154,6 +155,7 @@ describe('page Boîte de réception', () => {
   it('« To handle » demande les messages non traités', async () => {
     renderMail(<InboxPage />)
     await screen.findAllByTestId('mail-row')
+    await user.click(screen.getByRole('button', { name: /More filters/ }))
     await user.click(screen.getByText('To handle'))
     await waitFor(() => expect(mailService.list).toHaveBeenCalledWith(expect.objectContaining({ handled: false })))
     expect(store.get().etat).toBe('a_traiter')

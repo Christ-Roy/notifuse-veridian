@@ -10,14 +10,35 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
+// espace : un espace dont l'intégration e-mail « int-<id> » est un profil COMMERCIAL (usage commercial) et porte ces adresses.
 func espace(id string, adresses ...string) *domain.Workspace {
 	var senders []domain.EmailSender
 	for _, a := range adresses {
 		senders = append(senders, domain.EmailSender{Email: a})
 	}
-	return &domain.Workspace{ID: id, Integrations: domain.Integrations{{
-		Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: senders},
-	}}}
+	return &domain.Workspace{ID: id,
+		Settings: domain.WorkspaceSettings{VeridianMarketingEmailProviderIDs: []string{"int-" + id}},
+		Integrations: domain.Integrations{{
+			ID: "int-" + id, Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: senders},
+		}}}
+}
+
+// Seuls les profils COMMERCIAUX forment le registre : un profil logistique ou transactionnel n'est jamais une identité de
+// campagne (fiche 105, 02/12 : « Logistique ASD » classait les commandes fournisseurs en « réponse à une campagne »).
+func TestIdentityOwnersOf_ProfilCommercialSeulement(t *testing.T) {
+	w := &domain.Workspace{ID: "animalsd",
+		Settings: domain.WorkspaceSettings{VeridianMarketingEmailProviderIDs: []string{"int-commercial"}},
+		Integrations: domain.Integrations{
+			{ID: "int-commercial", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "commerciale@animalsd.fr"}}}},
+			{ID: "int-logistique", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "logistique@animalsd.fr"}}}},
+		}}
+	got := IdentityOwnersOf([]*domain.Workspace{w})
+	if _, ok := got["commerciale@animalsd.fr"]; !ok {
+		t.Errorf("l'adresse du profil commercial doit être une identité : %v", got)
+	}
+	if _, ok := got["logistique@animalsd.fr"]; ok {
+		t.Errorf("l'adresse d'un profil non commercial ne doit pas être une identité : %v", got)
+	}
 }
 
 // Les identités viennent de tous les espaces, dédupliquées, en minuscules ; une intégration non e-mail est ignorée.

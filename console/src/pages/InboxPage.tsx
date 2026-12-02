@@ -27,17 +27,18 @@ import { VeridianDraftList } from '../components/mail/veridian_draft_list'
 import { VeridianDraftView } from '../components/mail/veridian_draft_view'
 import { useDrafts } from '../components/mail/veridian_draft_queries'
 import {
-  DEFAULT_NATURE,
   DEFAULT_PERIMETRE,
   DEFAULT_STATE,
+  DEFAULT_VUE,
   handledParam,
   interestListParams,
-  NATURE_KINDS,
   scopeParam,
+  vueListParams,
   type InboxSearch,
   type NatureFilter,
   type PerimetreFilter,
-  type StateFilter
+  type StateFilter,
+  type VueFilter
 } from '../components/mail/veridian_mail_rules'
 
 const { Text, Title } = Typography
@@ -67,12 +68,16 @@ export function InboxPage() {
   const canRead = !!(permissions?.message_history?.read || permissions?.message_history?.write)
   const timezone = workspaces?.find((w) => w.id === workspaceId)?.settings?.timezone || MAIL_TIMEZONE
 
-  const nature: NatureFilter = search.nature ?? DEFAULT_NATURE
+  // Vue par défaut « Réponses » ; la nature, le traitement, le périmètre, les refus et le tri sont repliés (Plus de filtres).
+  const vue: VueFilter = search.vue ?? DEFAULT_VUE
+  const nature: NatureFilter | undefined = search.nature
+  const refus = !!search.refus
   const etat: StateFilter = search.etat ?? DEFAULT_STATE
   const q = search.q ?? ''
   const boite = search.boite
-  const tri = search.tri
-  const chauds = !!search.chauds
+  const tri: 'interet' | 'date' = search.tri ?? 'interet'
+  const listeVue = vueListParams(vue, nature, refus)
+  const chauds = listeVue.chauds || !!search.chauds
   const perimetre: PerimetreFilter = search.perimetre ?? DEFAULT_PERIMETRE
   const ws = workspaceId ?? ''
 
@@ -91,7 +96,7 @@ export function InboxPage() {
   const draftsQuery = useDrafts(workspaceId, canRead)
   const boiteProfile = mailboxesQuery.data?.find((m) => m.id === boite)?.profile_id
   const drafts = (draftsQuery.data ?? []).filter((d) => !boiteProfile || d.profile_id === boiteProfile)
-  const filters = useMemo(() => ({ boite, nature, etat, q, tri, chauds, perimetre }), [boite, nature, etat, q, tri, chauds, perimetre])
+  const filters = useMemo(() => ({ boite, vue, nature, refus, etat, q, tri, chauds, perimetre }), [boite, vue, nature, refus, etat, q, tri, chauds, perimetre])
 
   const listQuery = useInfiniteQuery({
     queryKey: mailKeys.list(ws, filters),
@@ -102,10 +107,10 @@ export function InboxPage() {
       mailService.list({
         workspace_id: ws,
         mailbox: boite,
-        kind: NATURE_KINDS[nature],
+        kind: listeVue.kind,
         handled: handledParam(etat),
         q: q || undefined,
-        ...interestListParams({ tri, chauds }),
+        ...interestListParams({ tri, chauds, excludeRefus: listeVue.excludeRefus }),
         scope: scopeParam(perimetre),
         limit: PAGE_SIZE,
         cursor: pageParam || undefined
@@ -216,9 +221,9 @@ export function InboxPage() {
     return <Result status="403" title={t`Access denied`} subTitle={t`You need read access to the sending log to open the inbox.`} />
   }
 
-  const filtered = nature !== DEFAULT_NATURE || etat !== DEFAULT_STATE || !!q || !!boite || !!tri || chauds || perimetre !== DEFAULT_PERIMETRE
+  const filtered = vue !== DEFAULT_VUE || !!nature || etat !== DEFAULT_STATE || !!q || !!boite || !!search.tri || refus || perimetre !== DEFAULT_PERIMETRE
   const resetFilters = () =>
-    setSearch({ nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, chauds: undefined, perimetre: undefined })
+    setSearch({ vue: undefined, nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, refus: undefined, chauds: undefined, perimetre: undefined })
   const mailboxes = mailboxesQuery.data ?? []
   // === Veridian patch === en mode brouillons, la liste et la fiche suivent le brouillon choisi (mobile compris)
   const draftMode = dossier === 'brouillons'
@@ -434,19 +439,21 @@ export function InboxPage() {
               <VeridianMailFilters
                 mailboxes={mailboxes}
                 boite={boite}
-                nature={nature}
-                etat={etat}
-                q={q}
                 onBoite={(id) => setSearch({ boite: id, message: undefined })}
-                onNature={(n) => setSearch({ nature: n === DEFAULT_NATURE ? undefined : n, message: undefined })}
-                onEtat={(e) => setSearch({ etat: e === DEFAULT_STATE ? undefined : e, message: undefined })}
+                vue={vue}
+                onVue={(v) => setSearch({ vue: v === DEFAULT_VUE ? undefined : v, chauds: undefined, message: undefined })}
+                q={q}
                 onQuery={(value) => setSearch({ q: value || undefined, message: undefined }, true)}
-                tri={tri}
-                onTri={(v) => setSearch({ tri: v === 'interet' ? 'interet' : undefined, message: undefined })}
-                chauds={chauds}
-                onChauds={(v) => setSearch({ chauds: v ? true : undefined, message: undefined })}
+                nature={nature}
+                onNature={(n) => setSearch({ nature: n, message: undefined })}
+                etat={etat}
+                onEtat={(e) => setSearch({ etat: e === DEFAULT_STATE ? undefined : e, message: undefined })}
                 perimetre={perimetre}
                 onPerimetre={(p) => setSearch({ perimetre: p === DEFAULT_PERIMETRE ? undefined : p, message: undefined })}
+                refus={refus}
+                onRefus={(v) => setSearch({ refus: v ? true : undefined, message: undefined })}
+                tri={tri}
+                onTri={(v) => setSearch({ tri: v === 'interet' ? undefined : 'date', message: undefined })}
               />
             )}
           </div>

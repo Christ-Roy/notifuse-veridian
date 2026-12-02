@@ -47,7 +47,7 @@ describe('filtres d URL et paramètres de liste', () => {
 
   it('traduit le tri et le filtre chaud en paramètres de mail.messages.list', () => {
     expect(interestListParams({ tri: 'interet', chauds: true })).toEqual({ sort: 'interest', label: 'achat,rdv,devis' })
-    expect(interestListParams({})).toEqual({ sort: undefined, label: undefined })
+    expect(interestListParams({})).toEqual({ sort: 'interest', label: undefined })
     expect([...HOT_LABELS]).toEqual(['achat', 'rdv', 'devis'])
   })
 })

@@ -227,6 +227,8 @@ type ListParams struct {
 	Sort        string
 	InterestMin *float64
 	Labels      []string
+	// ExcludeLabels : labels écartés (vue « Réponses » : pas_interesse).
+	ExcludeLabels []string
 	// Scope : prospect (défaut), hors_prospection ou all (fiche 105).
 	Scope string
 }
@@ -262,7 +264,7 @@ func (s *Service) List(ctx context.Context, p ListParams) ([]mailbox.Summary, st
 		MailboxID: p.Mailbox, ContactEmail: p.Contact, ThreadID: p.Thread, Kinds: p.Kinds, Direction: p.Direction,
 		Handled: p.Handled, Since: p.Since, Until: p.Until, Q: p.Q, BodySearch: p.BodySearch, WithText: p.WithText, Limit: p.Limit,
 		Cursor: p.Cursor, AfterSeq: p.AfterSeq, IncludeDuplicates: p.IncludeDuplicates,
-		Sort: p.Sort, InterestMin: p.InterestMin, Labels: p.Labels, Scope: p.Scope,
+		Sort: p.Sort, InterestMin: p.InterestMin, Labels: p.Labels, ExcludeLabels: p.ExcludeLabels, Scope: p.Scope,
 	})
 }
 

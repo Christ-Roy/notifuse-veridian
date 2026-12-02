@@ -515,6 +515,8 @@ type Filter struct {
 	// InterestMin : score d'intérêt minimum (sort ou filtre) ; Labels : labels d'intérêt acceptés.
 	InterestMin *float64
 	Labels      []string
+	// ExcludeLabels : labels d'intérêt écartés (la vue « Réponses » écarte les refus polis, pas_interesse).
+	ExcludeLabels []string
 	// Scope : prospect (défaut de l'API : entrants de prospect et tous les envois), hors_prospection, all (fiche 105).
 	Scope string
 }

@@ -30,16 +30,25 @@ func (f fixedIdentitiesMulti) Owners(context.Context) (map[string][]string, erro
 
 var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr": "greenbeamcraft", "relance@autre-espace.fr": "autre-espace"}
 
-// seedHistorique : ce que l'espace a déjà écrit (journal d'envoi) et nos envois enregistrés.
+// seedHistorique : ce que l'espace a déjà écrit. Les contacts « campagne » ont reçu un envoi de campagne (broadcast_id) ;
+// « manuel@zeta.fr » a reçu un envoi sans campagne (manuel ou transactionnel) : il ne crée jamais de prospect (fiche 105, V96).
 func seedHistorique(t *testing.T, db *sql.DB) {
 	t.Helper()
 	for _, c := range []string{"client@acme.fr", "jean@gmail.com", "bounce@cible.fr"} {
-		if _, err := db.Exec(`INSERT INTO message_history (id, contact_email) VALUES ($1, $2)`, "mh-"+c, c); err != nil {
+		if _, err := db.Exec(`INSERT INTO message_history (id, contact_email, broadcast_id) VALUES ($1, $2, 'bc-test')`, "mh-"+c, c); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if _, err := db.Exec(`INSERT INTO message_history (id, contact_email) VALUES ('mh-manuel', 'manuel@zeta.fr')`); err != nil {
+		t.Fatal(err)
+	}
+	// env-1 : envoi d'automation de prospection (commercial). env-2 : envoi manuel, sans campagne.
+	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, link)
+		VALUES ('env-1', 'out', 'sent', 't-env', 'autre@beta.fr', 'nous@veridian.site', 'Gravure laser pour Pompes Funebres', NOW(), '{"automation_id":"auto-test"}')`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at)
-		VALUES ('env-1', 'out', 'sent', 't-env', 'autre@beta.fr', 'nous@veridian.site', 'Gravure laser pour Pompes Funebres', NOW())`); err != nil {
+		VALUES ('env-2', 'out', 'sent', 't-env2', 'manuel@zeta.fr', 'logistique@animalsd.fr', 'Devis manuel', NOW())`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -76,6 +85,9 @@ func TestProspect_Regle(t *testing.T) {
 		{"webmail deja ecrit lui-meme (sa propre adresse)", "jean@gmail.com", "Salut", false, true, nil},
 		{"Re: reprenant notre objet", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, nil},
 		{"sans Re: meme objet : hors prospection", "pfdelolivier@laposte.net", "Gravure laser pour Pompes Funebres", false, false, nil},
+		{"envoi manuel sans campagne : son destinataire repond, hors prospection", "manuel@zeta.fr", "Re: Devis manuel", false, false, nil},
+		{"journal sans campagne (transactionnel) : son expediteur n'est pas un prospect", "manuel@zeta.fr", "Bonjour", false, false, nil},
+		{"fournisseur qui repond a notre logistique (identite non commerciale) : hors prospection", "adv@petfood-concept.com", "RE: CDE 026 ASD- CONFIRMATION DE COMMANDE", false, false, []string{"logistique@animalsd.fr"}},
 		{"Instagram", "no-reply@mail.instagram.com", "Bienvenue", false, false, nil},
 		{"Google", "no-reply@accounts.google.com", "Alerte de securite", false, false, nil},
 		{"newsletter", "news@newsletter-bouygues.fr", "Offres du mois", false, false, nil},
@@ -358,5 +370,42 @@ func TestProspect_OrigineIdentiteDansDeuxEspaces(t *testing.T) {
 	}
 	if o == nil || o.Mode != "reference" || o.ID != "68099f93-envoi" || o.Subject == "" || o.OccurredAt.IsZero() {
 		t.Fatalf("origine (cas réel) : %+v, attendu mode reference avec l'envoi du second espace", o)
+	}
+}
+
+// Reclassement (migration V96, fiche 105) : un fournisseur classé prospect à tort sort ; une vraie réponse à une identité
+// commerciale reste. Le test joue le SQL de V96 tel quel, sur les lignes déjà en base.
+func TestProspect_Reclassement(t *testing.T) {
+	_, db := testStore(t)
+	seedHistorique(t, db)
+	lignes := []struct{ id, from, subject, to, link string }{
+		{"r-fournisseur", "adv@petfood-concept.com", "RE: CDE 026 ASD- CONFIRMATION DE COMMANDE", "logistique@animalsd.fr", `{"sent_message_id":"env-2"}`},
+		{"r-vrai", "vrai@client.fr", "Re: Gravure laser pour Pompes Funebres", "nous@veridian.site", `{"automation_id":"auto-test"}`},
+		{"r-campagne", "info@vin-saintchinian.com", "Re : Re: Cave de Saint Chinian", "jean-claude.benard@messagerie-nord-776.fr", ""},
+	}
+	for _, l := range lignes {
+		var link any
+		if l.link != "" {
+			link = l.link
+		}
+		if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, to_addrs, subject, occurred_at, link, prospect)
+			VALUES ($1, 'in', 'reply_human', 't-'||$1, $2, $2, ARRAY[$3]::text[], $4, NOW(), $5, TRUE)`, l.id, l.from, l.to, l.subject, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range prospectsql.Reclassement {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("V96: %v", err)
+		}
+	}
+	want := map[string]bool{"r-fournisseur": false, "r-vrai": true, "r-campagne": true}
+	for id, w := range want {
+		var got bool
+		if err := db.QueryRow(`SELECT prospect FROM veridian_mail_message WHERE id = $1`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != w {
+			t.Errorf("%s : prospect=%v, attendu %v", id, got, w)
+		}
 	}
 }
