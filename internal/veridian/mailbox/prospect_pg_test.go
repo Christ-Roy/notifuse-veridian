@@ -11,6 +11,14 @@ import (
 // Tests PostgreSQL de la règle « entrant de prospect » (fiche 105) : une cellule par branche, les faux positifs
 // qu'on refuse (Instagram, Google, newsletter, collègue webmail), la migration V93 et le périmètre de l'API.
 
+// fixedIdentities : registre de test (adresses d'envoi de tous les espaces). Une seconde identité, d'un autre espace,
+// est ajoutée ici sans toucher au code de la règle (test « seconde identité reconnue sans code »).
+type fixedIdentities []string
+
+func (f fixedIdentities) Identities(context.Context) ([]string, error) { return f, nil }
+
+var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr", "relance@autre-espace.fr"}
+
 // seedHistorique : ce que l'espace a déjà écrit (journal d'envoi) et nos envois enregistrés.
 func seedHistorique(t *testing.T, db *sql.DB) {
 	t.Helper()
@@ -40,6 +48,7 @@ func entrant(t *testing.T, db *sql.DB, id, kind, from, subject string, linkedTo 
 
 func TestProspect_Regle(t *testing.T) {
 	s, db := testStore(t)
+	s.SetIdentities(identitesTest)
 	seedHistorique(t, db)
 	ctx := context.Background()
 	cas := []struct {
@@ -63,6 +72,7 @@ func TestProspect_Regle(t *testing.T) {
 		{"Re: adresse a notre domaine, envoi fait depuis un autre espace (Gravure)", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
 		{"Re: adresse a un tiers : pas de signal", "x@laposte.net", "Re: Bonjour", false, false, []string{"quelquun@exemple.org"}},
 		{"Re avec espace insecable devant les deux-points (Outlook FR), adresse a notre domaine", "info@vin-saintchinian.com", "Re\u00a0: Re: Cave de Saint Chinian : un graveur laser", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"Re insecable, sans identite : seule la marque de reponse prouve la reponse (adresse a notre domaine)", "info@vin-saintchinian.com", "Re\u00a0: Cave de Saint Chinian", false, true, []string{"robert@veridian.site"}},
 		{"RE : avec espace fine insecable, sans destinataire reconnu", "x@laposte.net", "RE\u202f: Cave", false, false, []string{"quelquun@exemple.org"}},
 		{"sans objet, expediteur ecrit depuis une identite de campagne d'un autre espace", "contact@domaineericgelly.fr", "", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
 		{"reponse automatique a une identite de campagne", "hotel-labrador@exemple.fr", "Réponse automatique : Hotel", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
@@ -195,6 +205,7 @@ func TestProspect_PerimetreEtOrigine(t *testing.T) {
 // (notre message n'est pas dans cette base) mais dit à quelle identité on avait écrit.
 func TestProspect_OrigineIdentite(t *testing.T) {
 	s, db := testStore(t)
+	s.SetIdentities(identitesTest)
 	seedHistorique(t, db)
 	ctx := context.Background()
 	entrant(t, db, "i-gbc", "other", "contact@domaineericgelly.fr", "", "")
@@ -219,6 +230,7 @@ func TestProspect_OrigineIdentite(t *testing.T) {
 
 func TestProspect_Mutants(t *testing.T) {
 	s, db := testStore(t)
+	s.SetIdentities(identitesTest)
 	seedHistorique(t, db)
 	ctx := context.Background()
 	entrant(t, db, "m-webmail", "other", "marie@gmail.com", "Salut", "")
@@ -231,5 +243,40 @@ func TestProspect_Mutants(t *testing.T) {
 	}
 	if ok {
 		t.Fatal("un domaine webmail ne doit jamais faire de collègue")
+	}
+}
+
+// Seconde identité, d'un autre espace, sans code : la règle la reconnaît dès qu'elle figure dans le registre.
+func TestProspect_SecondeIdentiteReconnue(t *testing.T) {
+	s, db := testStore(t)
+	seedHistorique(t, db)
+	s.SetIdentities(fixedIdentities{"relance@autre-espace.fr"})
+	ok, err := s.ProspectOf(context.Background(), "ws1", "client@nouveau.fr", "Oui", []string{"relance@autre-espace.fr"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("une identité du registre doit être reconnue sans changement de code")
+	}
+	s.SetIdentities(fixedIdentities{})
+	ok, _ = s.ProspectOf(context.Background(), "ws1", "client@nouveau.fr", "Oui", []string{"relance@autre-espace.fr"}, false)
+	if ok {
+		t.Fatal("sans identité dans le registre, la règle ne doit pas la reconnaître")
+	}
+}
+
+// DMARC et rapports techniques adressés à une identité ne sont jamais prospects.
+func TestProspect_TechniquesExclus(t *testing.T) {
+	s, db := testStore(t)
+	seedHistorique(t, db)
+	s.SetIdentities(identitesTest)
+	for _, from := range []string{"dmarc@microsoft.com", "noreply@service.example", "postmaster@fai.example", "mailer-daemon@relay.example"} {
+		ok, err := s.ProspectOf(context.Background(), "ws1", from, "Report", []string{"jean-claude.benard@messagerie-nord-776.fr"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok {
+			t.Errorf("%s : rapport technique adressé à une identité, ne doit pas être prospect", from)
+		}
 	}
 }

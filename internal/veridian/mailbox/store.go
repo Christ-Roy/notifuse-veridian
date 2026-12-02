@@ -30,8 +30,9 @@ type SecretProvider func(ctx context.Context, workspaceID string) (string, error
 
 // Store persiste la boîte unifiée dans la base de chaque workspace.
 type Store struct {
-	db     DBProvider
-	secret SecretProvider
+	db         DBProvider
+	secret     SecretProvider
+	identities IdentityProvider
 }
 
 // NewStore construit le store.

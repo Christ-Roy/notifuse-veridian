@@ -54,7 +54,10 @@ func (c *secretCache) get(ctx context.Context, ws string) (string, error) {
 // NewStore rend un dépôt de la boîte unifiée pour les autres modules (même clé de chiffrement par workspace).
 func NewStore(repo domain.WorkspaceRepository) *mailbox.Store {
 	sc := &secretCache{repo: repo, keys: map[string]string{}}
-	return mailbox.NewStore(func(ctx context.Context, ws string) (*sql.DB, error) { return repo.GetConnection(ctx, ws) }, sc.get)
+	st := mailbox.NewStore(func(ctx context.Context, ws string) (*sql.DB, error) { return repo.GetConnection(ctx, ws) }, sc.get)
+	// Identités d'envoi de tous les espaces (fiche 105, lot a) : cache de 5 min, vidé à la modification d'un profil.
+	st.SetIdentities(mailbox.NewIdentityRegistry(repo.List, 5*time.Minute))
+	return st
 }
 
 type templateHost interface {

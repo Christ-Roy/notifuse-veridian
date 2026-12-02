@@ -35,8 +35,8 @@ func (s *Store) ProspectOf(ctx context.Context, ws, contact, subject string, to 
 		return false, err
 	}
 	var ok bool
-	err = db.QueryRowContext(ctx, `SELECT `+prospectsql.RuleSQL("$1::text", "$2::text", "$3::boolean", "$4::text[]"),
-		strings.ToLower(contact), subject, linked, pq.Array(to)).Scan(&ok)
+	err = db.QueryRowContext(ctx, `SELECT `+prospectsql.RuleSQL("$1::text", "$2::text", "$3::boolean", "$4::text[]", "$5::text[]"),
+		strings.ToLower(contact), subject, linked, pq.Array(to), pq.Array(s.identityAddrs(ctx))).Scan(&ok)
 	if err != nil {
 		return false, fmt.Errorf("règle entrant de prospect: %w", err)
 	}
@@ -155,6 +155,7 @@ func (s *Store) attachOrigines(ctx context.Context, db *sql.DB, rows []Summary) 
 // (envoi trouvé) sont exclus.
 func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string) (map[string]string, error) {
 	out := map[string]string{}
+	idents := s.identityAddrs(ctx)
 	rows, err := db.QueryContext(ctx, `SELECT id, to_addrs FROM veridian_mail_message WHERE id = ANY($1)`, pq.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("identités d'envoi: %w", err)
@@ -167,7 +168,7 @@ func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string
 			return nil, err
 		}
 		for _, a := range to {
-			for _, ident := range prospectsql.CampaignIdentities {
+			for _, ident := range idents {
 				if strings.EqualFold(strings.TrimSpace(a), ident) {
 					out[id] = ident
 				}

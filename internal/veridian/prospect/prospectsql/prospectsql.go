@@ -35,9 +35,13 @@ var WebmailDomains = []string{
 // OwnDomains : domaines d'adresses d'envoi Veridian (une réponse qui leur est adressée répond à un de nos mails).
 var OwnDomains = []string{"veridian.site", "agences-veridian.fr", "agence-veridian.fr", "veridian.fr", "messagerie-nord-776.fr"}
 
-// CampaignIdentities : adresses d'envoi des campagnes (tous espaces confondus). Un mail qui leur est adressé répond à
-// un envoi. Liste fermée : un domaine entier (messagerie-nord-776.fr) reçoit aussi des rapports DMARC et des copies.
+// CampaignIdentities : amorce de la migration V94 seulement. La règle à l'ingestion reçoit les identités du registre
+// (mailbox.IdentityRegistry : intégrations de tous les espaces) en paramètre, jamais cette liste.
 var CampaignIdentities = []string{"jean-claude.benard@messagerie-nord-776.fr"}
+
+// technicalSenders : expéditeurs techniques exclus de la règle « adressé à une identité » (rapports DMARC, rebonds,
+// notifications automatiques) : leur adresse n'est pas une conversation avec un prospect.
+const technicalSenders = `^(no-?reply|noreply|notifications?|dmarc|dmarcreports?|postmaster|mailer-daemon|bounces?)`
 
 // Espaces insécables et fines (Outlook FR écrit « Re<NBSP>: »), à traiter comme des espaces.
 const nbspChars = "   "
@@ -51,7 +55,7 @@ const reMarque = `^[ \t` + nbspChars + `]*(re|fwd?|fw|tr|aw|sv|réponse automati
 var Statements = append([]string{
 	`ALTER TABLE veridian_mail_message ADD COLUMN IF NOT EXISTS prospect BOOLEAN`,
 	`CREATE INDEX IF NOT EXISTS idx_vmm_prospect ON veridian_mail_message (prospect, occurred_at DESC)`,
-}, append(Functions, `UPDATE veridian_mail_message m SET prospect = `+RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)")+`
+}, append(Functions, `UPDATE veridian_mail_message m SET prospect = `+RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", "'{}'::text[]")+`
 		WHERE m.direction = 'in' AND m.prospect IS NULL`)...)
 
 // Functions : les fonctions SQL de la règle, recréées à chaque version.
@@ -68,11 +72,12 @@ var Functions = []string{
 // Rattrapage (V94, 02/12/2026) : recrée les fonctions et ne fait que promouvoir. Un entrant déjà marqué prospect
 // ne redevient jamais hors prospection ici : aucun faux négatif introduit par le rattrapage.
 var Rattrapage = append(append([]string{}, Functions...), `UPDATE veridian_mail_message m SET prospect = TRUE
-		WHERE m.direction = 'in' AND m.prospect IS NOT TRUE AND `+RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)"))
+		WHERE m.direction = 'in' AND m.prospect IS NOT TRUE AND `+RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", "ARRAY["+sqlList(CampaignIdentities)+"]::text[]"))
 
-// RuleSQL rend l'expression booléenne de la règle. contact, subject, linked et to (destinataires et copie, text[]) sont
-// des fragments SQL (paramètres $n ou colonnes), pour que l'ingestion et le rattrapage évaluent exactement la même règle.
-func RuleSQL(contact, subject, linked, to string) string {
+// RuleSQL rend l'expression booléenne de la règle. contact, subject, linked, to (destinataires et copie, text[]) et
+// identities (adresses d'envoi, text[]) sont des fragments SQL (paramètres $n ou colonnes) : l'ingestion et le rattrapage
+// évaluent exactement la même règle.
+func RuleSQL(contact, subject, linked, to, identities string) string {
 	dom := "split_part(lower(" + contact + "), '@', 2)"
 	return fmt.Sprintf(`((%[3]s)
 		OR EXISTS (SELECT 1 FROM message_history h WHERE lower(h.contact_email) = lower(%[1]s))
@@ -81,8 +86,9 @@ func RuleSQL(contact, subject, linked, to string) string {
 		OR (lower(%[4]s) ~ '%[6]s' AND veridian_subject_key(%[4]s) <> ''
 			AND veridian_subject_key(%[4]s) IN (SELECT veridian_subject_key(o.subject) FROM veridian_mail_message o WHERE o.direction = 'out' AND o.kind = 'sent'))
 		OR (lower(%[4]s) ~ '%[6]s' AND EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE veridian_own_domain(split_part(lower(a), '@', 2))))
-		OR EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE lower(a) = ANY (ARRAY[%[7]s]::text[])))`,
-		contact, dom, linked, subject, to, reMarque, sqlList(CampaignIdentities))
+		OR (EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE lower(a) = ANY (%[7]s))
+			AND lower(split_part(%[1]s, '@', 1)) !~ '%[8]s'))`,
+		contact, dom, linked, subject, to, reMarque, identities, technicalSenders)
 }
 
 func sqlList(vals []string) string {
