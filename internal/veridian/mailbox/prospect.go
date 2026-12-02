@@ -45,7 +45,7 @@ func (s *Store) ProspectOf(ctx context.Context, ws, contact, subject string, to 
 
 // originesOf rend, pour chaque message id, notre message d'origine : l'envoi rattaché par Message-ID, à défaut le dernier
 // envoi à ce contact. Les ids sans origine n'apparaissent pas.
-func (s *Store) originesOf(ctx context.Context, db *sql.DB, ids []string) (map[string]Origine, error) {
+func (s *Store) originesOf(ctx context.Context, ws string, db *sql.DB, ids []string) (map[string]Origine, error) {
 	out := map[string]Origine{}
 	if len(ids) == 0 {
 		return out, nil
@@ -85,7 +85,7 @@ func (s *Store) originesOf(ctx context.Context, db *sql.DB, ids []string) (map[s
 	// Sans envoi dans cet espace : si le mail est adressé à une identité de campagne, il répond à un envoi fait depuis un
 	// autre espace (fiche 105, v94). L'origine le dit, sans lien : notre message n'est pas dans cette base.
 	if len(sentIDs) == 0 {
-		return out, s.setIdentityOrigines(ctx, db, ids, out)
+		return out, s.setIdentityOrigines(ctx, ws, db, ids, out)
 	}
 	srows, err := db.QueryContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message WHERE id = ANY($1)`, pq.Array(sentIDs))
 	if err != nil {
@@ -112,33 +112,75 @@ func (s *Store) originesOf(ctx context.Context, db *sql.DB, ids []string) (map[s
 		o.Lien = "/inbox?message=" + o.ID + "&onglet=conversation"
 		out[p.mine] = o
 	}
-	return out, s.setIdentityOrigines(ctx, db, ids, out)
+	return out, s.setIdentityOrigines(ctx, ws, db, ids, out)
 }
 
+// identHit : une adresse d'envoi reconnue dans un message, et l'espace qui la possède.
+type identHit struct{ addr, owner string }
+
 // setIdentityOrigines pose, pour les messages sans envoi trouvé dans cet espace mais adressés à une identité de
-// campagne, l'origine « identite » (fiche 105, v94) : l'envoi est dans un autre espace, sans lien.
-func (s *Store) setIdentityOrigines(ctx context.Context, db *sql.DB, ids []string, out map[string]Origine) error {
-	ident, err := s.campaignIdentityOf(ctx, db, ids)
+// campagne, l'origine : notre envoi retrouvé dans l'espace propriétaire par In-Reply-To / References (mode « reference »),
+// à défaut « identite » (adresse seulement). Fiche 105, lot a et ce lot.
+func (s *Store) setIdentityOrigines(ctx context.Context, ws string, db *sql.DB, ids []string, out map[string]Origine) error {
+	hits, err := s.campaignIdentityOf(ctx, db, ids)
 	if err != nil {
 		return err
 	}
-	for id, addr := range ident {
+	for id, h := range hits {
+		// Un envoi cité par In-Reply-To est plus sûr que « le dernier envoi à ce contact » : il l'emporte.
+		if prev, ok := out[id]; ok && prev.Mode != "dernier_envoi" {
+			continue
+		}
+		if o, ok := s.referenceOrigine(ctx, db, id, h.owner); ok {
+			out[id] = o
+			continue
+		}
 		if _, ok := out[id]; !ok {
-			out[id] = Origine{From: addr, Mode: "identite"}
+			out[id] = Origine{From: h.addr, Mode: "identite"}
 		}
 	}
 	return nil
 }
 
+// referenceOrigine retrouve notre message d'origine : son Message-ID est cité par In-Reply-To ou References du mail reçu,
+// et il est dans l'espace propriétaire de l'identité. Absent : false (le mode identité reste).
+func (s *Store) referenceOrigine(ctx context.Context, db *sql.DB, id, owner string) (Origine, bool) {
+	if owner == "" {
+		return Origine{}, false
+	}
+	var inReply sql.NullString
+	var refs pq.StringArray
+	if err := db.QueryRowContext(ctx, `SELECT in_reply_to, references_ids FROM veridian_mail_message WHERE id = $1`, id).Scan(&inReply, &refs); err != nil {
+		return Origine{}, false
+	}
+	cands := CandidateIDs(inReply.String, []string(refs))
+	if len(cands) == 0 {
+		return Origine{}, false
+	}
+	odb, err := s.db(ctx, owner)
+	if err != nil {
+		return Origine{}, false
+	}
+	var o Origine
+	err = odb.QueryRowContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message
+		WHERE direction = 'out' AND kind = 'sent' AND message_id = ANY($1)
+		ORDER BY occurred_at DESC LIMIT 1`, pq.Array(storedFormsOf(owner, cands))).Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt)
+	if err != nil {
+		return Origine{}, false
+	}
+	o.Mode = "reference"
+	return o, true
+}
+
 // attachOrigines pose l'origine sur les entrants de prospect d'une liste.
-func (s *Store) attachOrigines(ctx context.Context, db *sql.DB, rows []Summary) error {
+func (s *Store) attachOrigines(ctx context.Context, ws string, db *sql.DB, rows []Summary) error {
 	var ids []string
 	for i := range rows {
 		if rows[i].Direction == DirectionIn && rows[i].Prospect != nil && *rows[i].Prospect {
 			ids = append(ids, rows[i].ID)
 		}
 	}
-	orig, err := s.originesOf(ctx, db, ids)
+	orig, err := s.originesOf(ctx, ws, db, ids)
 	if err != nil {
 		return err
 	}
@@ -151,11 +193,10 @@ func (s *Store) attachOrigines(ctx context.Context, db *sql.DB, rows []Summary) 
 	return nil
 }
 
-// campaignIdentityOf rend, pour chaque message adressé à une identité de campagne, cette adresse. Les ids déjà pourvus
-// (envoi trouvé) sont exclus.
-func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string) (map[string]string, error) {
-	out := map[string]string{}
-	idents := s.identityAddrs(ctx)
+// campaignIdentityOf rend, pour chaque message adressé à une identité de campagne, l'adresse et son espace propriétaire.
+func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string) (map[string]identHit, error) {
+	out := map[string]identHit{}
+	owners := s.identityOwners(ctx)
 	rows, err := db.QueryContext(ctx, `SELECT id, to_addrs FROM veridian_mail_message WHERE id = ANY($1)`, pq.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("identités d'envoi: %w", err)
@@ -168,10 +209,9 @@ func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string
 			return nil, err
 		}
 		for _, a := range to {
-			for _, ident := range idents {
-				if strings.EqualFold(strings.TrimSpace(a), ident) {
-					out[id] = ident
-				}
+			key := strings.ToLower(strings.TrimSpace(a))
+			if owner, ok := owners[key]; ok {
+				out[id] = identHit{addr: key, owner: owner}
 			}
 		}
 	}
@@ -192,7 +232,7 @@ func (s *Store) OrigineOf(ctx context.Context, ws, id string) (*Origine, error) 
 	if dir != string(DirectionIn) || (prospect.Valid && !prospect.Bool) {
 		return nil, nil
 	}
-	orig, err := s.originesOf(ctx, db, []string{id})
+	orig, err := s.originesOf(ctx, ws, db, []string{id})
 	if err != nil {
 		return nil, err
 	}

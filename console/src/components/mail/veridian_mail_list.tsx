@@ -93,9 +93,11 @@ const Row: React.FC<RowProps> = ({ item, selected, timezone, onSelect, onToggleH
                 <>
                   {t`In reply to our message`} « {item.origine.subject || t`(no subject)`} » · {exactDate(item.origine.occurred_at, timezone)}
                   {' '}
-                  <a href={item.origine.lien} onClick={(e) => e.stopPropagation()} style={{ color: token.colorPrimaryText }}>
-                    {t`View our message`}
-                  </a>
+                  {item.origine.lien && (
+                    <a href={item.origine.lien} onClick={(e) => e.stopPropagation()} style={{ color: token.colorPrimaryText }}>
+                      {t`View our message`}
+                    </a>
+                  )}
                 </>
               )}
             </span>

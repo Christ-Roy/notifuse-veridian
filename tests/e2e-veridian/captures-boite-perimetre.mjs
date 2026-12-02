@@ -24,7 +24,7 @@ const vue = async (nom, url) => {
   const texte = await page.evaluate(() => document.body.innerText)
   const b = await page.screenshot({ type: 'jpeg', quality: 70 })
   console.log(`CAPTURE ${nom} ${b.toString('base64')}`)
-  return { motif: texte.includes(MOTIF), origine: texte.includes('En réponse à notre message'), filtre: texte.includes('Hors prospection') }
+  return { motif: texte.includes(MOTIF), origine: texte.includes('En réponse à notre message') || texte.includes('Réponse à une campagne'), filtre: texte.includes('Hors prospection') }
 }
 const inbox = `${base}/console/workspace/${WS}/inbox`
 res.prospects = await vue('boite_prospects', inbox)

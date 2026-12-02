@@ -14,14 +14,14 @@ import (
 // « Senders » d'une intégration e-mail : chaque profil d'envoi en a une. Un mail adressé à l'une d'elles répond à un
 // de nos envois, même quand l'envoi a été fait depuis un autre espace.
 type IdentityProvider interface {
-	Identities(ctx context.Context) ([]string, error)
+	// Owners rend chaque adresse d'envoi (minuscules) et l'identifiant de l'espace qui la possède.
+	Owners(ctx context.Context) (map[string]string, error)
 }
 
-// IdentitiesOf rend les adresses d'envoi des intégrations e-mail de ces espaces, en minuscules, sans doublon, triées.
-// Fonction pure : aucun espace en dur, une nouvelle identité est reconnue dès qu'un espace la déclare.
-func IdentitiesOf(spaces []*domain.Workspace) []string {
-	seen := map[string]bool{}
-	var out []string
+// IdentityOwnersOf rend, pour chaque adresse d'envoi des intégrations e-mail de ces espaces (minuscules), l'espace qui la possède
+// (le premier qui la déclare). Fonction pure : aucun espace en dur ; une nouvelle identité est reconnue dès qu'un espace la déclare.
+func IdentityOwnersOf(spaces []*domain.Workspace) map[string]string {
+	out := map[string]string{}
 	for _, w := range spaces {
 		if w == nil {
 			continue
@@ -32,13 +32,27 @@ func IdentitiesOf(spaces []*domain.Workspace) []string {
 			}
 			for _, s := range in.EmailProvider.Senders {
 				a := strings.ToLower(strings.TrimSpace(s.Email))
-				if a == "" || seen[a] {
+				if a == "" {
 					continue
 				}
-				seen[a] = true
-				out = append(out, a)
+				if _, ok := out[a]; !ok {
+					out[a] = w.ID
+				}
 			}
 		}
+	}
+	return out
+}
+
+// IdentitiesOf rend les adresses d'envoi de ces espaces, en minuscules, triées.
+func IdentitiesOf(spaces []*domain.Workspace) []string {
+	return sortedKeys(IdentityOwnersOf(spaces))
+}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
@@ -51,7 +65,7 @@ type IdentityRegistry struct {
 	ttl    time.Duration
 	mu     sync.Mutex
 	loaded time.Time
-	addrs  []string
+	addrs  map[string]string
 }
 
 // NewIdentityRegistry : list rend tous les espaces (dépôt des espaces).
@@ -59,9 +73,9 @@ func NewIdentityRegistry(list func(ctx context.Context) ([]*domain.Workspace, er
 	return &IdentityRegistry{list: list, ttl: ttl}
 }
 
-// Identities rend les adresses connues. En cas d'échec de lecture, la dernière liste bonne reste en service : une panne
-// de la liste des espaces ne fait pas tomber la reconnaissance des réponses.
-func (r *IdentityRegistry) Identities(ctx context.Context) ([]string, error) {
+// Owners rend les identités connues et leur espace propriétaire. En cas d'échec de lecture, la dernière liste bonne
+// reste en service : une panne de la liste des espaces ne fait pas tomber la reconnaissance des réponses.
+func (r *IdentityRegistry) Owners(ctx context.Context) (map[string]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.loaded.IsZero() && time.Since(r.loaded) < r.ttl {
@@ -71,9 +85,15 @@ func (r *IdentityRegistry) Identities(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return r.addrs, err
 	}
-	r.addrs = IdentitiesOf(spaces)
+	r.addrs = IdentityOwnersOf(spaces)
 	r.loaded = time.Now()
 	return r.addrs, nil
+}
+
+// Identities rend les adresses connues, triées.
+func (r *IdentityRegistry) Identities(ctx context.Context) ([]string, error) {
+	m, err := r.Owners(ctx)
+	return sortedKeys(m), err
 }
 
 // Invalidate force la relecture au prochain appel (profil d'envoi modifié).
@@ -86,14 +106,16 @@ func (r *IdentityRegistry) Invalidate() {
 // SetIdentities branche la source des identités d'envoi (nil : aucune identité reconnue).
 func (s *Store) SetIdentities(p IdentityProvider) { s.identities = p }
 
-// identityAddrs rend les identités d'envoi connues, vide sans source ou en cas d'erreur (le reste de la règle tient).
-func (s *Store) identityAddrs(ctx context.Context) []string {
+// identityOwners rend les identités d'envoi connues et leur espace, vide sans source ou en cas d'erreur (le reste de la règle tient).
+func (s *Store) identityOwners(ctx context.Context) map[string]string {
 	if s.identities == nil {
 		return nil
 	}
-	addrs, err := s.identities.Identities(ctx)
-	if err != nil {
-		return addrs
-	}
-	return addrs
+	m, _ := s.identities.Owners(ctx)
+	return m
+}
+
+// identityAddrs rend les identités d'envoi connues, triées.
+func (s *Store) identityAddrs(ctx context.Context) []string {
+	return sortedKeys(s.identityOwners(ctx))
 }

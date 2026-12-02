@@ -141,7 +141,7 @@ const MessageViewInner: React.FC<Props> = ({ workspaceId, message, mailboxes, ti
               <>
                 {t`In reply to our message`} « {message.origine.subject || t`(no subject)`} » · {exactDate(message.origine.occurred_at, timezone)}
                 {' '}
-                <a href={message.origine.lien}>{t`View our message`}</a>
+                {message.origine.lien && <a href={message.origine.lien}>{t`View our message`}</a>}
               </>
             )}
           </div>

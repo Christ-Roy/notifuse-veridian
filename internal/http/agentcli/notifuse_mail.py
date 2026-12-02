@@ -81,8 +81,9 @@ def _origines(items):
         if o and o.get("mode") == "identite":
             out.append(f"  ↳ réponse à une campagne envoyée depuis {o.get('from') or '-'} (envoi hors de cet espace)")
         elif o:
+            lien = f" · lien {o.get('lien')}" if o.get("lien") else " · envoi hors de cet espace"
             out.append(f"  ↳ notre envoi ({o.get('mode', '')}) : {o.get('from') or '-'} · « {o.get('subject') or '(sans objet)'} » · "
-                       f"{nc._ts(o.get('occurred_at'))} · id {o.get('id')}")
+                       f"{nc._ts(o.get('occurred_at'))} · id {o.get('id')}{lien}")
     return out
 
 

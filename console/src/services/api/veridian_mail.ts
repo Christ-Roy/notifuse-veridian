@@ -130,7 +130,7 @@ export interface MailOrigine {
   from: string
   subject?: string
   occurred_at?: string
-  mode: 'lien' | 'dernier_envoi' | 'identite'
+  mode: 'lien' | 'dernier_envoi' | 'reference' | 'identite'
   lien?: string
 }
 

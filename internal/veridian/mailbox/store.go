@@ -680,7 +680,7 @@ func (s *Store) List(ctx context.Context, ws string, f Filter) ([]Summary, strin
 			next = encodeCursor(last.OccurredAt, last.Seq)
 		}
 	}
-	if err := s.attachOrigines(ctx, db, out); err != nil {
+	if err := s.attachOrigines(ctx, ws, db, out); err != nil {
 		return nil, "", err
 	}
 	return out, next, nil

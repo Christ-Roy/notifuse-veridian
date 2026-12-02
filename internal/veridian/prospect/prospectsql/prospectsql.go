@@ -35,8 +35,9 @@ var WebmailDomains = []string{
 // OwnDomains : domaines d'adresses d'envoi Veridian (une réponse qui leur est adressée répond à un de nos mails).
 var OwnDomains = []string{"veridian.site", "agences-veridian.fr", "agence-veridian.fr", "veridian.fr", "messagerie-nord-776.fr"}
 
-// CampaignIdentities : amorce de la migration V94 seulement. La règle à l'ingestion reçoit les identités du registre
-// (mailbox.IdentityRegistry : intégrations de tous les espaces) en paramètre, jamais cette liste.
+// CampaignIdentities : amorce du rattrapage historique V94 seulement (une migration SQL n'a pas accès au registre).
+// La règle à l'ingestion reçoit les identités du registre (mailbox.IdentityRegistry : intégrations de tous les
+// espaces) en paramètre ; cette liste n'y entre jamais. Une nouvelle identité d'envoi n'a donc pas besoin d'ajout ici.
 var CampaignIdentities = []string{"jean-claude.benard@messagerie-nord-776.fr"}
 
 // technicalSenders : expéditeurs techniques exclus de la règle « adressé à une identité » (rapports DMARC, rebonds,

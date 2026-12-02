@@ -13,11 +13,11 @@ import (
 
 // fixedIdentities : registre de test (adresses d'envoi de tous les espaces). Une seconde identité, d'un autre espace,
 // est ajoutée ici sans toucher au code de la règle (test « seconde identité reconnue sans code »).
-type fixedIdentities []string
+type fixedIdentities map[string]string
 
-func (f fixedIdentities) Identities(context.Context) ([]string, error) { return f, nil }
+func (f fixedIdentities) Owners(context.Context) (map[string]string, error) { return f, nil }
 
-var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr", "relance@autre-espace.fr"}
+var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr": "greenbeamcraft", "relance@autre-espace.fr": "autre-espace"}
 
 // seedHistorique : ce que l'espace a déjà écrit (journal d'envoi) et nos envois enregistrés.
 func seedHistorique(t *testing.T, db *sql.DB) {
@@ -250,7 +250,7 @@ func TestProspect_Mutants(t *testing.T) {
 func TestProspect_SecondeIdentiteReconnue(t *testing.T) {
 	s, db := testStore(t)
 	seedHistorique(t, db)
-	s.SetIdentities(fixedIdentities{"relance@autre-espace.fr"})
+	s.SetIdentities(fixedIdentities{"relance@autre-espace.fr": "autre-espace"})
 	ok, err := s.ProspectOf(context.Background(), "ws1", "client@nouveau.fr", "Oui", []string{"relance@autre-espace.fr"}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -278,5 +278,41 @@ func TestProspect_TechniquesExclus(t *testing.T) {
 		if ok {
 			t.Errorf("%s : rapport technique adressé à une identité, ne doit pas être prospect", from)
 		}
+	}
+}
+
+// Origine résolue par In-Reply-To : notre envoi, dans l'espace propriétaire de l'identité, donne l'objet, la date et l'adresse.
+func TestProspect_OrigineParReference(t *testing.T) {
+	s, db := testStore(t)
+	s.SetIdentities(identitesTest)
+	ctx := context.Background()
+	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, message_id)
+		VALUES ('envoi-vin', 'out', 'sent', 't-vin', 'info@vin-saintchinian.com', 'jean-claude.benard@messagerie-nord-776.fr',
+		'Gravure laser pour Cave de Saint Chinian', '2026-11-20T10:00:00Z', 'greenbeamcraft_3f1c2a9e-7b4d-4e8f-9a1b-2c3d4e5f6a7b')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, to_addrs, in_reply_to, prospect)
+		VALUES ('reponse-vin', 'in', 'other', 't-vin', 'info@vin-saintchinian.com', 'info@vin-saintchinian.com', 'Re : Gravure laser pour Cave de Saint Chinian',
+		NOW(), '{"jean-claude.benard@messagerie-nord-776.fr"}', '<3f1c2a9e-7b4d-4e8f-9a1b-2c3d4e5f6a7b@messagerie-nord-776.fr>', TRUE)`); err != nil {
+		t.Fatal(err)
+	}
+	o, err := s.OrigineOf(ctx, "ws1", "reponse-vin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o == nil || o.Mode != "reference" || o.ID != "envoi-vin" || o.Subject != "Gravure laser pour Cave de Saint Chinian" || o.From != "jean-claude.benard@messagerie-nord-776.fr" || o.OccurredAt.IsZero() {
+		t.Fatalf("origine par référence : %+v", o)
+	}
+	// Notre envoi introuvable : le mode identité reste, sans sujet ni date inventés.
+	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, to_addrs, in_reply_to, prospect)
+		VALUES ('reponse-orpheline', 'in', 'other', 't-orph', 'x@exemple.fr', 'x@exemple.fr', 'Re : autre', NOW(), '{"jean-claude.benard@messagerie-nord-776.fr"}', '<inconnu@ailleurs.fr>', TRUE)`); err != nil {
+		t.Fatal(err)
+	}
+	o, err = s.OrigineOf(ctx, "ws1", "reponse-orpheline")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o == nil || o.Mode != "identite" || o.Subject != "" || !o.OccurredAt.IsZero() {
+		t.Fatalf("message introuvable : %+v, attendu mode identite sans sujet ni date", o)
 	}
 }

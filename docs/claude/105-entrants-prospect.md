@@ -97,3 +97,13 @@ lisibles d'un filtre, à trancher par Robert :
 - Console : `veridian_mail_perimetre.test.ts`, `InboxPage.test.tsx` et `veridian_mail_rules.test.ts` mis à jour ; chaînes lingui
   et msgstr français ajoutés à `fr.po`.
 - Non fait ici : capture de la console en prod (`scripts/e2e/csp-parcours-prod.py`) et compte réel après bascule.
+
+## Lot (b) abandonné (02/12/2026)
+
+Contrôle « expéditeur contacté depuis l'identité dans l'espace propriétaire » : abandonné. Sous la garde actuelle (adressé à une identité, expéditeur technique exclu), il ne retrouve aucun cas que la règle ne retient pas déjà ; il ne servirait que si la garde était resserrée, et Robert veut d'abord zéro faux négatif.
+
+## Origine résolue par référence (02/12/2026)
+
+Pour un entrant adressé à une identité, l'origine est retrouvée dans l'espace propriétaire de l'identité : notre envoi dont le
+Message-ID est cité par In-Reply-To ou References (mode `reference`, avec sujet, date et adresse). Un envoi cité l'emporte sur
+« dernier envoi à ce contact ». Absent : mode `identite` (adresse seule). Mutant « sans référence » vu rouge.

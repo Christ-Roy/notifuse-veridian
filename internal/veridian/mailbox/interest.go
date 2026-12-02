@@ -330,7 +330,7 @@ func (s *Store) Priorities(ctx context.Context, ws string, f PriorityFilter) ([]
 	for _, p := range out {
 		ids = append(ids, p.ID)
 	}
-	orig, err := s.originesOf(ctx, db, ids)
+	orig, err := s.originesOf(ctx, ws, db, ids)
 	if err != nil {
 		return nil, "", err
 	}
