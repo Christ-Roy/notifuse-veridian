@@ -46,7 +46,7 @@ const msgColumns = `id, seq, workspace_id, direction, kind, profile_id, mailbox_
 // summaryColumns : sans corps ni message brut (le corps texte sert à l'aperçu, déchiffré à la lecture).
 const summaryColumns = `id, seq, direction, kind, profile_id, thread_id, contact_email, from_addr, to_addrs, subject,
 	body_text, occurred_at, sent_at, received_at, attachments, dsn, handled_at, handled_by, labels, duplicate_of,
-	interest_label, interest_score, interest_model, created_at, interest_at`
+	interest_label, interest_score, interest_model, created_at, interest_at, prospect`
 
 func (s *Store) seal(ws, plain string) (any, error) {
 	if plain == "" {
@@ -139,16 +139,16 @@ func (s *Store) args(m *Message) ([]any, error) {
 		strings.ToLower(m.ContactEmail), m.From, m.FromName, pq.Array(nonNilStr(m.To)), pq.Array(nonNilStr(m.Cc)),
 		m.Subject, m.SentAt, m.ReceivedAt, m.OccurredAt, string(hdr), bt, bh, raw, m.BodySource, m.SizeBytes,
 		m.Truncated, string(att), dsn, link, nullStr(m.SentRef), m.HandledAt, nullStr(m.HandledBy),
-		pq.Array(nonNilStr(m.Labels)),
+		pq.Array(nonNilStr(m.Labels)), m.Prospect,
 	}, nil
 }
 
 const insertCols = `id, workspace_id, direction, kind, profile_id, mailbox_integration_id, mailbox_folder,
 	mailbox_uid_validity, mailbox_uid, message_id, in_reply_to, references_ids, thread_id, contact_email, from_addr,
 	from_name, to_addrs, cc_addrs, subject, sent_at, received_at, occurred_at, headers, body_text, body_html_sanitized,
-	raw_eml, body_source, size_bytes, truncated, attachments, dsn, link, sent_ref, handled_at, handled_by, labels`
+	raw_eml, body_source, size_bytes, truncated, attachments, dsn, link, sent_ref, handled_at, handled_by, labels, prospect`
 
-const insertPlaceholders = `$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24,$25,$26,$27,$28,$29,$30::jsonb,$31::jsonb,$32::jsonb,$33,$34,$35,$36`
+const insertPlaceholders = `$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24,$25,$26,$27,$28,$29,$30::jsonb,$31::jsonb,$32::jsonb,$33,$34,$35,$36,$37`
 
 // InsertInbound enregistre un mail reçu. Idempotent : la même boîte, le même UID (ou le même
 // Message-ID dans la même boîte, si l'UIDVALIDITY a changé) ne crée pas de doublon.
@@ -514,6 +514,8 @@ type Filter struct {
 	// InterestMin : score d'intérêt minimum (sort ou filtre) ; Labels : labels d'intérêt acceptés.
 	InterestMin *float64
 	Labels      []string
+	// Scope : prospect (défaut de l'API : entrants de prospect et tous les envois), hors_prospection, all (fiche 105).
+	Scope string
 }
 
 type cursorT struct {
@@ -580,6 +582,12 @@ func (f Filter) where(args *[]any, withQ bool) string {
 	}
 	if f.Direction != "" {
 		add("direction={1}", string(f.Direction))
+	}
+	switch f.Scope {
+	case ScopeProspect:
+		w = append(w, "(direction = 'out' OR prospect IS NOT FALSE)")
+	case ScopeOutside:
+		w = append(w, "direction = 'in' AND prospect IS FALSE")
 	}
 	if f.Handled != nil {
 		if *f.Handled {
@@ -671,6 +679,9 @@ func (s *Store) List(ctx context.Context, ws string, f Filter) ([]Summary, strin
 			next = encodeCursor(last.OccurredAt, last.Seq)
 		}
 	}
+	if err := s.attachOrigines(ctx, db, out); err != nil {
+		return nil, "", err
+	}
 	return out, next, nil
 }
 
@@ -733,9 +744,10 @@ func (s *Store) scanSummaryRow(ws string, rows *sql.Rows, extra bool) (Summary, 
 		ilabel, imodel      sql.NullString
 		iscore              sql.NullFloat64
 		ingere, classe      sql.NullTime
+		prosp               sql.NullBool
 	)
 	dest := []any{&sm.ID, &sm.Seq, &dir, &kind, &profile, &sm.ThreadID, &sm.ContactEmail, &sm.From, pq.Array(&to), &sm.Subject,
-		&bt, &sm.OccurredAt, &sent, &recv, &att, &dsn, &handled, &hby, pq.Array(&labels), &dupOf, &ilabel, &iscore, &imodel, &ingere, &classe}
+		&bt, &sm.OccurredAt, &sent, &recv, &att, &dsn, &handled, &hby, pq.Array(&labels), &dupOf, &ilabel, &iscore, &imodel, &ingere, &classe, &prosp}
 	if extra {
 		dest = append(dest, &dummy)
 	}
@@ -744,6 +756,10 @@ func (s *Store) scanSummaryRow(ws string, rows *sql.Rows, extra bool) (Summary, 
 	}
 	sm.Direction, sm.Kind, sm.ProfileID, sm.HandledBy, sm.To, sm.Labels = Direction(dir), Kind(kind), profile.String, hby.String, to, labels
 	sm.DuplicateOf = dupOf.String
+	if prosp.Valid {
+		v := prosp.Bool
+		sm.Prospect = &v
+	}
 	sm.InterestLabel, sm.InterestModel, sm.InterestAuto = ilabel.String, imodel.String, ilabel.String == LabelAuto
 	if ingere.Valid {
 		t := ingere.Time

@@ -104,7 +104,9 @@ describe('page Boîte de réception', () => {
     renderMail(<InboxPage />)
     const rows = await screen.findAllByTestId('mail-row')
     expect(rows).toHaveLength(2) // m-reply et m-human-2 (les seules reply_human)
-    expect(mailService.list).toHaveBeenCalledWith(expect.objectContaining({ workspace_id: WS, kind: ['reply_human'], limit: 30 }))
+    expect(mailService.list).toHaveBeenCalledWith(
+      expect.objectContaining({ workspace_id: WS, kind: ['reply_human', 'other'], scope: 'prospect', limit: 30 })
+    )
     const view = await screen.findByTestId('message-view')
     expect(within(view).getByRole('heading', { level: 2 })).toHaveTextContent('Compléments articulaires')
     expect(within(view).getByTestId('mail-body-frame').getAttribute('sandbox')).not.toContain('allow-scripts')

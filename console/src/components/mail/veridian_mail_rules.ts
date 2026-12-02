@@ -15,9 +15,22 @@ export const STATE_FILTERS: readonly StateFilter[] = ['a_traiter', 'traites', 't
 export const DEFAULT_NATURE: NatureFilter = 'reponses'
 export const DEFAULT_STATE: StateFilter = 'tous'
 
-/** Natures de mail couvertes par chaque filtre de la liste. */
+/** Périmètre (fiche 105) : prospects (défaut), hors prospection, tout. Traduit en paramètre `scope` de l'API. */
+export type PerimetreFilter = 'prospects' | 'hors' | 'tous'
+export type MailScope = 'prospect' | 'hors_prospection' | 'all'
+
+export const PERIMETRE_FILTERS: readonly PerimetreFilter[] = ['prospects', 'hors', 'tous']
+export const DEFAULT_PERIMETRE: PerimetreFilter = 'prospects'
+
+export function scopeParam(p: PerimetreFilter): MailScope {
+  if (p === 'hors') return 'hors_prospection'
+  if (p === 'tous') return 'all'
+  return 'prospect'
+}
+
+/** Natures de mail couvertes par chaque filtre de la liste. Une réponse de prospect peut être classée « other » (fiche 105). */
 export const NATURE_KINDS: Record<NatureFilter, MailKind[] | undefined> = {
-  reponses: ['reply_human'],
+  reponses: ['reply_human', 'other'],
   auto: ['reply_auto'],
   rebonds: ['bounce_hard', 'bounce_soft'],
   envoyes: ['sent'],
@@ -39,6 +52,8 @@ export interface InboxSearch {
   tri?: 'interet'
   /** « oui » dans l'URL : seulement les réponses chaudes (achat, rdv, devis). */
   chauds?: boolean
+  /** Périmètre (fiche 105) : prospects par défaut, hors prospection, tout. */
+  perimetre?: PerimetreFilter
 }
 
 /** Classes d'intérêt chaudes (fiche 104) : le filtre « Chauds ». */
@@ -67,6 +82,7 @@ export function normalizeInboxSearch(raw: Record<string, unknown>): InboxSearch 
   const onglet = str(raw.onglet)
   const q = str(raw.q)
   const ecrire = str(raw.ecrire)
+  const perimetre = str(raw.perimetre)
   return {
     message: str(raw.message),
     boite: str(raw.boite),
@@ -76,7 +92,8 @@ export function normalizeInboxSearch(raw: Record<string, unknown>): InboxSearch 
     ecrire: ecrire && isRecipient(ecrire) ? ecrire : undefined,
     onglet: onglet === 'conversation' ? 'conversation' : onglet === 'message' ? 'message' : undefined,
     tri: str(raw.tri) === 'interet' ? 'interet' : undefined,
-    chauds: raw.chauds === true || str(raw.chauds) === 'oui' ? true : undefined
+    chauds: raw.chauds === true || str(raw.chauds) === 'oui' ? true : undefined,
+    perimetre: perimetre && (PERIMETRE_FILTERS as readonly string[]).includes(perimetre) ? (perimetre as PerimetreFilter) : undefined
   }
 }
 

@@ -42,7 +42,7 @@ export function useLastUnhandledReply(workspaceId: string | undefined, count: nu
   return useQuery({
     queryKey: [...mailKeys.lastReply(workspaceId ?? ''), count],
     queryFn: async (): Promise<MailSummary | null> => {
-      const res = await mailService.list({ workspace_id: workspaceId as string, kind: ['reply_human'], handled: false, limit: 1 })
+      const res = await mailService.list({ workspace_id: workspaceId as string, kind: ['reply_human'], handled: false, limit: 1, scope: 'prospect' })
       return res.messages[0] ?? null
     },
     enabled: !!workspaceId && enabled,

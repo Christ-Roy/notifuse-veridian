@@ -35,7 +35,7 @@ const mb = (over: Partial<Mailbox>): Mailbox => ({ id: 'p1', address: 'a@x.fr', 
 
 describe('filtres de la liste', () => {
   it('chaque filtre de nature couvre les bonnes natures', () => {
-    expect(NATURE_KINDS.reponses).toEqual(['reply_human'])
+    expect(NATURE_KINDS.reponses).toEqual(['reply_human', 'other'])
     expect(NATURE_KINDS.auto).toEqual(['reply_auto'])
     expect(NATURE_KINDS.rebonds).toEqual(['bounce_hard', 'bounce_soft'])
     expect(NATURE_KINDS.envoyes).toEqual(['sent'])

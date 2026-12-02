@@ -139,6 +139,8 @@ type Message struct {
 	ProfileID   string    `json:"profile_id,omitempty"`
 	// Mailbox : boîte source et UID IMAP (entrants). nil pour les sortants.
 	Mailbox *MailboxRef `json:"mailbox_ref,omitempty"`
+	// Prospect : entrant de prospect (fiche 105) ; nil pour un envoi et pour une ligne pas encore calculée.
+	Prospect *bool `json:"-"`
 
 	MessageID  string   `json:"message_id,omitempty"`
 	InReplyTo  string   `json:"in_reply_to,omitempty"`
@@ -188,6 +190,17 @@ type Message struct {
 }
 
 // Summary est la ligne de liste (sans corps entier, avec un aperçu).
+// Origine : le message que nous avions envoyé et auquel répond un entrant de prospect (fiche 105). Mode « lien » : rattaché
+// par Message-ID ; « dernier_envoi » : à défaut, le dernier envoi à ce contact.
+type Origine struct {
+	ID         string    `json:"id"`
+	From       string    `json:"from"`
+	Subject    string    `json:"subject"`
+	OccurredAt time.Time `json:"occurred_at"`
+	Mode       string    `json:"mode"`
+	Lien       string    `json:"lien"`
+}
+
 type Summary struct {
 	ID           string    `json:"id"`
 	Seq          int64     `json:"seq"`
@@ -221,6 +234,10 @@ type Summary struct {
 	// IngestedAt : heure d'ingestion en base (created_at) ; InterestAt : heure du classement (délai = interest_at - ingested_at).
 	IngestedAt *time.Time `json:"ingested_at,omitempty"`
 	InterestAt *time.Time `json:"interest_at,omitempty"`
+	// Prospect : entrant de prospect (fiche 105), nul pour un envoi et pour une ligne pas encore calculée.
+	Prospect *bool `json:"prospect,omitempty"`
+	// Origine : notre message d'origine (entrant de prospect seulement), avec son lien.
+	Origine *Origine `json:"origine,omitempty"`
 }
 
 // Mailbox est une boîte : une par profil d'envoi et par adresse.

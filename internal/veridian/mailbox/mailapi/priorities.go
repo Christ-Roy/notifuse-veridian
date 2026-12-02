@@ -59,6 +59,9 @@ type PriorityView struct {
 	Auto         bool     `json:"auto"`
 	Model        string   `json:"model,omitempty"`
 	Lien         string   `json:"lien"`
+
+	// Origine : notre message d'origine (fiche 105).
+	Origine *mailbox.Origine `json:"origine,omitempty"`
 }
 
 // Priorities : mail.priorities. Lecture seule, droit de lecture de la messagerie.
@@ -104,7 +107,7 @@ func (h *Handler) priorities(w http.ResponseWriter, r *http.Request) {
 			ID: it.ID, ThreadID: it.ThreadID, ProfileID: it.ProfileID, ContactEmail: it.ContactEmail, From: it.From,
 			Subject: it.Subject, Extrait: it.Preview, OccurredAt: it.OccurredAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 			Label: it.Label, Score: it.Score, Auto: false, Model: it.Model,
-			Lien: fmt.Sprintf("/inbox?message=%s&onglet=conversation", it.ID),
+			Lien: fmt.Sprintf("/inbox?message=%s&onglet=conversation", it.ID), Origine: it.Origine,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"priorities": out, "next_cursor": next})

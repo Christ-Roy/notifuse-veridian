@@ -1,0 +1,185 @@
+package mailbox
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+
+	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
+)
+
+// Tests PostgreSQL de la règle « entrant de prospect » (fiche 105) : une cellule par branche, les faux positifs
+// qu'on refuse (Instagram, Google, newsletter, collègue webmail), la migration V93 et le périmètre de l'API.
+
+// seedHistorique : ce que l'espace a déjà écrit (journal d'envoi) et nos envois enregistrés.
+func seedHistorique(t *testing.T, db *sql.DB) {
+	t.Helper()
+	for _, c := range []string{"client@acme.fr", "jean@gmail.com", "bounce@cible.fr"} {
+		if _, err := db.Exec(`INSERT INTO message_history (id, contact_email) VALUES ($1, $2)`, "mh-"+c, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at)
+		VALUES ('env-1', 'out', 'sent', 't-env', 'autre@beta.fr', 'nous@veridian.site', 'Gravure laser pour Pompes Funebres', NOW())`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// entrant : une ligne entrante, sans calcul (prospect NULL), comme une ligne d'avant V93.
+func entrant(t *testing.T, db *sql.DB, id, kind, from, subject string, linkedTo string) {
+	t.Helper()
+	var link any
+	if linkedTo != "" {
+		link = `{"sent_message_id":"` + linkedTo + `","match_type":"message_id"}`
+	}
+	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, link)
+		VALUES ($1, 'in', $2, 't-'||$1, $3, $3, $4, NOW(), $5)`, id, kind, from, subject, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProspect_Regle(t *testing.T) {
+	s, db := testStore(t)
+	seedHistorique(t, db)
+	ctx := context.Background()
+	cas := []struct {
+		nom, contact, subject string
+		linked                bool
+		want                  bool
+		to                    []string
+	}{
+		{"rattache a un envoi", "inconnu@x.fr", "Votre devis", true, true, nil},
+		{"expediteur deja contacte (journal)", "client@acme.fr", "Bonjour", false, true, nil},
+		{"expediteur deja ecrit (envoi enregistre)", "autre@beta.fr", "Oui", false, true, nil},
+		{"collegue d'un domaine contacte", "martin@acme.fr", "Devis", false, true, nil},
+		{"webmail : pas un collegue de jean@gmail.com", "marie@gmail.com", "Salut", false, false, nil},
+		{"webmail deja ecrit lui-meme (sa propre adresse)", "jean@gmail.com", "Salut", false, true, nil},
+		{"Re: reprenant notre objet", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, nil},
+		{"sans Re: meme objet : hors prospection", "pfdelolivier@laposte.net", "Gravure laser pour Pompes Funebres", false, false, nil},
+		{"Instagram", "no-reply@mail.instagram.com", "Bienvenue", false, false, nil},
+		{"Google", "no-reply@accounts.google.com", "Alerte de securite", false, false, nil},
+		{"newsletter", "news@newsletter-bouygues.fr", "Offres du mois", false, false, nil},
+		{"adresse vide", "", "Re: x", false, false, nil},
+		{"Re: adresse a notre domaine, envoi fait depuis un autre espace (Gravure)", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"Re: adresse a un tiers : pas de signal", "x@laposte.net", "Re: Bonjour", false, false, []string{"quelquun@exemple.org"}},
+		{"Fwd: d'un prospect a notre adresse", "takai@free.fr", "Fwd: Takai Karate : un graveur laser", false, true, []string{"robert.brunon@veridian.site"}},
+		{"reponse automatique a notre adresse", "mediateur@mediateur-mobilians.fr", "Réponse automatique : Speedy : un graveur laser", false, true, []string{"r.brunon@agence-veridian.fr"}},
+		{"newsletter a notre adresse sans prefixe de reponse", "news@newsletter-x.fr", "Offres du mois", false, false, []string{"robert.brunon@veridian.site"}},
+	}
+	for _, c := range cas {
+		got, err := s.ProspectOf(ctx, "ws1", c.contact, c.subject, c.to, c.linked)
+		if err != nil {
+			t.Fatalf("%s: %v", c.nom, err)
+		}
+		if got != c.want {
+			t.Errorf("%s: prospect=%v, attendu %v", c.nom, got, c.want)
+		}
+	}
+}
+
+// Rattrapage (migration V93) : la même règle, appliquée aux lignes déjà en base, sans toucher aux sorties.
+func TestProspect_Rattrapage(t *testing.T) {
+	_, db := testStore(t)
+	seedHistorique(t, db)
+	entrant(t, db, "r-rebond", "bounce_hard", "bounce@cible.fr", "Undelivered", "")
+	entrant(t, db, "r-auto", "reply_auto", "client@acme.fr", "Absence", "")
+	entrant(t, db, "r-insta", "other", "no-reply@mail.instagram.com", "Bienvenue", "")
+	entrant(t, db, "r-lie", "reply_human", "inconnu@x.fr", "Devis", "env-1")
+	entrant(t, db, "r-gravure", "other", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", "")
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET to_addrs = '{"jean-claude.benard@messagerie-nord-776.fr"}' WHERE id = 'r-gravure'`); err != nil {
+		t.Fatal(err)
+	}
+	last := prospectsql.Statements[len(prospectsql.Statements)-1]
+	if _, err := db.Exec(last); err != nil {
+		t.Fatalf("rattrapage: %v", err)
+	}
+	want := map[string]bool{"r-rebond": true, "r-auto": true, "r-insta": false, "r-lie": true, "r-gravure": true}
+	for id, w := range want {
+		var got sql.NullBool
+		if err := db.QueryRow(`SELECT prospect FROM veridian_mail_message WHERE id=$1`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if !got.Valid || got.Bool != w {
+			t.Errorf("%s: prospect=%v, attendu %v", id, got, w)
+		}
+	}
+	// Une sortie n'est jamais calculée.
+	var sortie sql.NullBool
+	if err := db.QueryRow(`SELECT prospect FROM veridian_mail_message WHERE id='env-1'`).Scan(&sortie); err != nil {
+		t.Fatal(err)
+	}
+	if sortie.Valid {
+		t.Errorf("une sortie ne porte pas de prospect, obtenu %v", sortie)
+	}
+}
+
+// Périmètre de la liste et origine : la réponse « other » d'un contact écrit reste visible, le hors prospection
+// est lisible à part, et chaque réponse de prospect montre notre message d'origine.
+func TestProspect_PerimetreEtOrigine(t *testing.T) {
+	s, db := testStore(t)
+	seedHistorique(t, db)
+	ctx := context.Background()
+	entrant(t, db, "p-other", "other", "client@acme.fr", "Pour info", "")
+	entrant(t, db, "p-lie", "reply_human", "inconnu@x.fr", "Re: Gravure laser pour Pompes Funebres", "env-1")
+	entrant(t, db, "h-insta", "other", "no-reply@mail.instagram.com", "Bienvenue", "")
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET prospect = (id <> 'h-insta') WHERE direction='in'`); err != nil {
+		t.Fatal(err)
+	}
+	defaut, _, err := s.List(ctx, "ws1", Filter{Direction: DirectionIn, Scope: ScopeProspect, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := summaryIDs(defaut); len(ids) != 2 {
+		t.Errorf("prospect : %v, attendu p-other et p-lie", ids)
+	}
+	horsProspection, _, err := s.List(ctx, "ws1", Filter{Direction: DirectionIn, Scope: ScopeOutside, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := summaryIDs(horsProspection); len(ids) != 1 || ids[0] != "h-insta" {
+		t.Errorf("hors prospection : %v, attendu h-insta seul", ids)
+	}
+	tout, _, err := s.List(ctx, "ws1", Filter{Direction: DirectionIn, Scope: ScopeAll, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tout) != 3 {
+		t.Errorf("tout : %d, attendu 3", len(tout))
+	}
+	for _, m := range defaut {
+		if m.ID == "p-lie" && (m.Origine == nil || m.Origine.ID != "env-1" || m.Origine.Mode != "lien") {
+			t.Errorf("origine de p-lie : %+v, attendu env-1 par lien", m.Origine)
+		}
+		if m.ID == "p-other" && m.Origine != nil {
+			// client@acme.fr n'a aucun envoi enregistré dans cette base : pas d'origine à montrer.
+			t.Errorf("origine de p-other : %+v, attendu aucune", m.Origine)
+		}
+	}
+	prio, _, err := s.Priorities(ctx, "ws1", PriorityFilter{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := priorityIDs(prio)
+	if len(ids) != 2 {
+		t.Errorf("priorités : %v, attendu p-other et p-lie (kind other de prospect inclus)", ids)
+	}
+}
+
+// Mutant « réponse en other d'un contact écrit cachée » : sans l'inclusion de other dans les priorités, p-other disparaît.
+// Mutant « domaine webmail pris comme collègue » : marie@gmail.com (jean@gmail.com écrit) doit rester hors prospection.
+func TestProspect_Mutants(t *testing.T) {
+	s, db := testStore(t)
+	seedHistorique(t, db)
+	ctx := context.Background()
+	entrant(t, db, "m-webmail", "other", "marie@gmail.com", "Salut", "")
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET prospect = FALSE WHERE id = 'm-webmail'`); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := s.ProspectOf(ctx, "ws1", "marie@gmail.com", "Salut", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("un domaine webmail ne doit jamais faire de collègue")
+	}
+}

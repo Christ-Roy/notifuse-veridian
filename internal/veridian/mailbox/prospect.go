@@ -1,0 +1,135 @@
+package mailbox
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+
+	"github.com/lib/pq"
+
+	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
+)
+
+// Périmètre de la boîte (fiche 105). La règle « entrant de prospect » est dans prospectsql.RuleSQL : une seule source.
+const (
+	ScopeProspect = "prospect"
+	ScopeOutside  = "hors_prospection"
+	ScopeAll      = "all"
+)
+
+// ValidScope dit si s est un périmètre connu (vide accepté : l'appelant choisit le défaut).
+func ValidScope(s string) bool {
+	switch s {
+	case "", ScopeProspect, ScopeOutside, ScopeAll:
+		return true
+	}
+	return false
+}
+
+// ProspectOf applique la règle à un entrant qui vient d'être lu. contact est l'expéditeur (ou le contact visé par un
+// rebond), subject son objet, to ses destinataires et copies, linked dit qu'il est rattaché à un de nos envois.
+func (s *Store) ProspectOf(ctx context.Context, ws, contact, subject string, to []string, linked bool) (bool, error) {
+	db, err := s.db(ctx, ws)
+	if err != nil {
+		return false, err
+	}
+	var ok bool
+	err = db.QueryRowContext(ctx, `SELECT `+prospectsql.RuleSQL("$1::text", "$2::text", "$3::boolean", "$4::text[]"),
+		strings.ToLower(contact), subject, linked, pq.Array(to)).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("règle entrant de prospect: %w", err)
+	}
+	return ok, nil
+}
+
+// originesOf rend, pour chaque message id, notre message d'origine : l'envoi rattaché par Message-ID, à défaut le dernier
+// envoi à ce contact. Les ids sans origine n'apparaissent pas.
+func (s *Store) originesOf(ctx context.Context, db *sql.DB, ids []string) (map[string]Origine, error) {
+	out := map[string]Origine{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := db.QueryContext(ctx, `SELECT mi.id,
+		COALESCE(lnk.id, rec.id), CASE WHEN lnk.id IS NOT NULL THEN 'lien' ELSE 'dernier_envoi' END
+		FROM veridian_mail_message mi
+		LEFT JOIN LATERAL (SELECT o.id FROM veridian_mail_message o
+			WHERE mi.link IS NOT NULL AND o.direction = 'out' AND o.kind = 'sent'
+			  AND (o.id = mi.link->>'sent_message_id' OR o.sent_ref = mi.link->>'sent_message_id')
+			LIMIT 1) lnk ON TRUE
+		LEFT JOIN LATERAL (SELECT o.id FROM veridian_mail_message o
+			WHERE o.direction = 'out' AND o.kind = 'sent' AND o.contact_email = mi.contact_email
+			ORDER BY o.occurred_at DESC LIMIT 1) rec ON TRUE
+		WHERE mi.id = ANY($1) AND COALESCE(lnk.id, rec.id) IS NOT NULL`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("origine des réponses: %w", err)
+	}
+	type pick struct{ mine, sent, mode string }
+	var picks []pick
+	for rows.Next() {
+		var p pick
+		if err := rows.Scan(&p.mine, &p.sent, &p.mode); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		picks = append(picks, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sentIDs := make([]string, 0, len(picks))
+	for _, p := range picks {
+		sentIDs = append(sentIDs, p.sent)
+	}
+	if len(sentIDs) == 0 {
+		return out, nil
+	}
+	srows, err := db.QueryContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message WHERE id = ANY($1)`, pq.Array(sentIDs))
+	if err != nil {
+		return nil, fmt.Errorf("envois d'origine: %w", err)
+	}
+	defer srows.Close()
+	byID := map[string]Origine{}
+	for srows.Next() {
+		var o Origine
+		if err := srows.Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt); err != nil {
+			return nil, err
+		}
+		byID[o.ID] = o
+	}
+	if err := srows.Err(); err != nil {
+		return nil, err
+	}
+	for _, p := range picks {
+		o, ok := byID[p.sent]
+		if !ok {
+			continue
+		}
+		o.Mode = p.mode
+		o.Lien = "/inbox?message=" + o.ID + "&onglet=conversation"
+		out[p.mine] = o
+	}
+	return out, nil
+}
+
+// attachOrigines pose l'origine sur les entrants de prospect d'une liste.
+func (s *Store) attachOrigines(ctx context.Context, db *sql.DB, rows []Summary) error {
+	var ids []string
+	for i := range rows {
+		if rows[i].Direction == DirectionIn && rows[i].Prospect != nil && *rows[i].Prospect {
+			ids = append(ids, rows[i].ID)
+		}
+	}
+	orig, err := s.originesOf(ctx, db, ids)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if o, ok := orig[rows[i].ID]; ok {
+			oc := o
+			rows[i].Origine = &oc
+		}
+	}
+	return nil
+}

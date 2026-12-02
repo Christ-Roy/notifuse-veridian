@@ -271,7 +271,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	lp := ListParams{
 		Workspace: p.str("workspace_id"), Mailbox: p.str("mailbox"), Contact: p.str("contact_email"),
 		Thread: p.str("thread_id"), Kinds: parseKinds(p), Direction: mailbox.Direction(p.str("direction")),
-		Q: p.str("q"), Cursor: p.str("cursor"),
+		Q: p.str("q"), Cursor: p.str("cursor"), Scope: p.str("scope"),
 	}
 	if lp.Handled, err = p.boolPtr("handled"); err != nil {
 		h.fail(w, err)

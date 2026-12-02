@@ -116,6 +116,20 @@ export interface MailSummary {
   interest_score?: number
   interest_auto?: boolean
   interest_model?: string
+  /** Entrant de prospect (fiche 105). */
+  prospect?: boolean
+  /** Notre message d'origine, pour une réponse de prospect (fiche 105). */
+  origine?: MailOrigine
+}
+
+/** Notre envoi auquel répond une réponse de prospect : adresse, objet, date, mode (lien ou dernier envoi), fiche. */
+export interface MailOrigine {
+  id: string
+  from: string
+  subject: string
+  occurred_at: string
+  mode: 'lien' | 'dernier_envoi'
+  lien: string
 }
 
 export interface MailMilestone {
@@ -179,6 +193,8 @@ export interface MailListParams {
   sort?: 'interest'
   /** classes d'intérêt séparées par des virgules, ex. « achat,rdv,devis » */
   label?: string
+  /** Périmètre (fiche 105) : prospect (défaut), hors_prospection, all */
+  scope?: 'prospect' | 'hors_prospection' | 'all'
 }
 
 export interface MailList {
@@ -337,7 +353,8 @@ export function mailListQuery(p: MailListParams): string {
     limit: p.limit,
     cursor: p.cursor,
     sort: p.sort,
-    label: p.label
+    label: p.label,
+    scope: p.scope
   })
 }
 

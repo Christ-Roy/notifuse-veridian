@@ -28,12 +28,15 @@ import { VeridianDraftView } from '../components/mail/veridian_draft_view'
 import { useDrafts } from '../components/mail/veridian_draft_queries'
 import {
   DEFAULT_NATURE,
+  DEFAULT_PERIMETRE,
   DEFAULT_STATE,
   handledParam,
   interestListParams,
   NATURE_KINDS,
+  scopeParam,
   type InboxSearch,
   type NatureFilter,
+  type PerimetreFilter,
   type StateFilter
 } from '../components/mail/veridian_mail_rules'
 
@@ -70,6 +73,7 @@ export function InboxPage() {
   const boite = search.boite
   const tri = search.tri
   const chauds = !!search.chauds
+  const perimetre: PerimetreFilter = search.perimetre ?? DEFAULT_PERIMETRE
   const ws = workspaceId ?? ''
 
   const setSearch = useCallback(
@@ -87,7 +91,7 @@ export function InboxPage() {
   const draftsQuery = useDrafts(workspaceId, canRead)
   const boiteProfile = mailboxesQuery.data?.find((m) => m.id === boite)?.profile_id
   const drafts = (draftsQuery.data ?? []).filter((d) => !boiteProfile || d.profile_id === boiteProfile)
-  const filters = useMemo(() => ({ boite, nature, etat, q, tri, chauds }), [boite, nature, etat, q, tri, chauds])
+  const filters = useMemo(() => ({ boite, nature, etat, q, tri, chauds, perimetre }), [boite, nature, etat, q, tri, chauds, perimetre])
 
   const listQuery = useInfiniteQuery({
     queryKey: mailKeys.list(ws, filters),
@@ -102,6 +106,7 @@ export function InboxPage() {
         handled: handledParam(etat),
         q: q || undefined,
         ...interestListParams({ tri, chauds }),
+        scope: scopeParam(perimetre),
         limit: PAGE_SIZE,
         cursor: pageParam || undefined
       }),
@@ -211,8 +216,9 @@ export function InboxPage() {
     return <Result status="403" title={t`Access denied`} subTitle={t`You need read access to the sending log to open the inbox.`} />
   }
 
-  const filtered = nature !== DEFAULT_NATURE || etat !== DEFAULT_STATE || !!q || !!boite || !!tri || chauds
-  const resetFilters = () => setSearch({ nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, chauds: undefined })
+  const filtered = nature !== DEFAULT_NATURE || etat !== DEFAULT_STATE || !!q || !!boite || !!tri || chauds || perimetre !== DEFAULT_PERIMETRE
+  const resetFilters = () =>
+    setSearch({ nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, chauds: undefined, perimetre: undefined })
   const mailboxes = mailboxesQuery.data ?? []
   // === Veridian patch === en mode brouillons, la liste et la fiche suivent le brouillon choisi (mobile compris)
   const draftMode = dossier === 'brouillons'
@@ -439,6 +445,8 @@ export function InboxPage() {
                 onTri={(v) => setSearch({ tri: v === 'interet' ? 'interet' : undefined, message: undefined })}
                 chauds={chauds}
                 onChauds={(v) => setSearch({ chauds: v ? true : undefined, message: undefined })}
+                perimetre={perimetre}
+                onPerimetre={(p) => setSearch({ perimetre: p === DEFAULT_PERIMETRE ? undefined : p, message: undefined })}
               />
             )}
           </div>

@@ -205,6 +205,10 @@ func TestPriorities_TriFiltresEtAutoReponses(t *testing.T) {
 	insertRow(t, s, db, rowSpec{id: "devis", dir: "in", kind: "reply_human", profile: "p1", subject: "tarif", body: "prix ?", at: t0.Add(2 * time.Minute), label: "devis", score: fp(85), classified: true})
 	// Newsletter (nature other) : classée pas_interesse, jamais en priorité.
 	insertRow(t, s, db, rowSpec{id: "newsletter", dir: "in", kind: "other", profile: "p1", subject: "offres", body: "promo", at: t0.Add(150 * time.Second), label: "pas_interesse", score: fp(0), classified: true})
+	// Une newsletter n'est pas un entrant de prospect (fiche 105) : la règle la pose à FALSE, elle sort des priorités.
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET prospect = FALSE WHERE id = 'newsletter'`); err != nil {
+		t.Fatal(err)
+	}
 	insertRow(t, s, db, rowSpec{id: "traite", dir: "in", kind: "reply_human", profile: "p1", subject: "deja", body: "ok", at: t0.Add(3 * time.Minute), handled: true, label: "rdv", score: fp(95), classified: true})
 	insertRow(t, s, db, rowSpec{id: "copie", dir: "in", kind: "reply_human", profile: "p1", subject: "copie", body: "copie", at: t0.Add(4 * time.Minute), dup: "achat", label: "achat", score: fp(100), classified: true})
 	insertRow(t, s, db, rowSpec{id: "refus", dir: "in", kind: "reply_human", profile: "p2", subject: "stop", body: "retirez-moi", at: t0.Add(5 * time.Minute), label: "pas_interesse", score: fp(0), classified: true})

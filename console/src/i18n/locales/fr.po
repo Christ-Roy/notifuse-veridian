@@ -48,6 +48,7 @@ msgstr "(Annulé)"
 #: src/components/mail/veridian_draft_list.tsx
 #: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_list.tsx
+#: src/components/mail/veridian_mail_list.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
 #: src/components/mail/veridian_mail_timeline.tsx
@@ -1281,6 +1282,10 @@ msgstr "Tous les jours"
 #: src/components/settings/veridian_plan_settings.tsx
 msgid "All features are unlimited on every plan. Your subscription is managed by Veridian."
 msgstr "Toutes les fonctionnalités sont illimitées sur tous les plans. Votre abonnement est géré par Veridian."
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "All mail"
+msgstr "Tous les mails"
 
 #: src/components/mail/veridian_mail_filters.tsx
 msgid "All mailboxes"
@@ -7074,6 +7079,10 @@ msgstr "En place"
 msgid "in recipients timezone"
 msgstr "dans le fuseau horaire des destinataires"
 
+#: src/components/mail/veridian_mail_list.tsx
+msgid "In reply to our message"
+msgstr "En réponse à notre message"
+
 #: src/components/sending_profiles/veridian_profile_card.tsx
 msgid "In rotation"
 msgstr "En rotation"
@@ -8013,6 +8022,10 @@ msgstr "Code magique envoyé à votre email"
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Mail > Add Account > Other Mail Account."
 msgstr "Mail > Ajouter un compte > Autre compte Mail."
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Mail scope"
+msgstr "Périmètre des mails"
 
 #: src/components/mail/veridian_mail_filters.tsx
 #: src/components/mail/veridian_mail_header.tsx
@@ -9626,6 +9639,10 @@ msgstr "Sortie"
 msgid "Outset"
 msgstr "En relief"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Outside prospecting"
+msgstr "Hors prospection"
+
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx
 #: src/components/email_builder/ui/FontStyleInput.tsx
 msgid "Overline"
@@ -10468,6 +10485,10 @@ msgstr "Progression"
 #: src/layouts/WorkspaceLayout.tsx
 msgid "Prospection"
 msgstr "Prospection"
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Prospects"
+msgstr "Prospects"
 
 #: src/components/analytics/veridian_engagement_by_class.tsx
 #: src/components/sending_profiles/veridian_profile_labels.ts
@@ -15365,6 +15386,10 @@ msgstr "Voir les logs"
 #: src/components/analytics/NewContactsTable.tsx
 msgid "View more"
 msgstr "Voir plus"
+
+#: src/components/mail/veridian_mail_list.tsx
+msgid "View our message"
+msgstr "Voir notre message"
 
 #: src/components/timeline/ContactTimeline.tsx
 msgid "View Raw JSON"

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/veridian/classifieur/classifsql"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/dedupsql"
+	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
 	"github.com/lib/pq"
 )
 
@@ -571,8 +572,8 @@ func TestDedupMigration_BackfillMarksExistingDuplicates(t *testing.T) {
 	if !handledAt.Valid || handledBy != "hugo" {
 		t.Errorf("le traitement fait sur la copie passe à l'original: %v %q", handledAt, handledBy)
 	}
-	// La liste lit les colonnes d'intérêt (V92) : ce schéma d'avant V68 les reçoit avant de lister.
-	for _, q := range classifsql.Statements {
+	// La liste lit les colonnes d'intérêt (V92) et de prospect (V93) : ce schéma d'avant V68 les reçoit avant de lister.
+	for _, q := range append(append([]string{}, classifsql.Statements...), prospectsql.Statements...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("schéma d'intérêt: %v", err)
 		}

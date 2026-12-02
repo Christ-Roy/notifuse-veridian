@@ -227,6 +227,8 @@ type ListParams struct {
 	Sort        string
 	InterestMin *float64
 	Labels      []string
+	// Scope : prospect (défaut), hors_prospection ou all (fiche 105).
+	Scope string
 }
 
 // List : messages.list.
@@ -249,11 +251,18 @@ func (s *Service) List(ctx context.Context, p ListParams) ([]mailbox.Summary, st
 	if p.Sort == "interest" && p.BodySearch {
 		return nil, "", invalid("sort=interest ne se combine pas avec body=true")
 	}
+	if !mailbox.ValidScope(p.Scope) {
+		return nil, "", invalid("périmètre inconnu %q (prospect, hors_prospection, all)", p.Scope)
+	}
+	if p.Scope == "" {
+		// Défaut : la réception ne montre que les entrants de prospect (fiche 105). « all » garde tout.
+		p.Scope = mailbox.ScopeProspect
+	}
 	return s.Store.List(ctx, p.Workspace, mailbox.Filter{
 		MailboxID: p.Mailbox, ContactEmail: p.Contact, ThreadID: p.Thread, Kinds: p.Kinds, Direction: p.Direction,
 		Handled: p.Handled, Since: p.Since, Until: p.Until, Q: p.Q, BodySearch: p.BodySearch, WithText: p.WithText, Limit: p.Limit,
 		Cursor: p.Cursor, AfterSeq: p.AfterSeq, IncludeDuplicates: p.IncludeDuplicates,
-		Sort: p.Sort, InterestMin: p.InterestMin, Labels: p.Labels,
+		Sort: p.Sort, InterestMin: p.InterestMin, Labels: p.Labels, Scope: p.Scope,
 	})
 }
 

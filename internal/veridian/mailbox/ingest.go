@@ -183,9 +183,15 @@ func (g *Ingestor) IngestRaw(ctx context.Context, ws string, box BoxInfo, ref Ma
 	if strings.TrimSpace(text) == "" {
 		text = HTMLToText(p.HTML)
 	}
+	// Entrant de prospect (fiche 105) : la règle unique, calculée une fois à l'ingestion.
+	prospect, err := g.store.ProspectOf(ctx, ws, contact, p.Subject, append(append([]string{}, p.To...), p.Cc...), linked)
+	if err != nil {
+		return nil, false, err
+	}
 	m := &Message{
 		ID:           uuid.NewString(),
 		Direction:    DirectionIn,
+		Prospect:     &prospect,
 		Kind:         verdict.Kind,
 		WorkspaceID:  ws,
 		ProfileID:    profile,

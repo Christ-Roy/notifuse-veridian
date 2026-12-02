@@ -40,6 +40,9 @@ type InterestResult struct {
 // pendingKinds : natures classées par le service (contrat : reply_human, reply_auto, other).
 const pendingKinds = `'reply_human', 'reply_auto', 'other'`
 
+// pendingScope : seuls les entrants de prospect sont classés (fiche 105). Une ligne NULL (pas encore calculée) reste classée.
+const pendingScope = `prospect IS NOT FALSE`
+
 // PendingInterest rend jusqu'à limit réponses non classées, de la plus récente à la plus ancienne. Une copie (duplicate_of)
 // n'est jamais classée : c'est l'original qui porte l'intérêt.
 func (s *Store) PendingInterest(ctx context.Context, ws string, limit int) ([]InterestItem, error) {
@@ -51,7 +54,7 @@ func (s *Store) PendingInterest(ctx context.Context, ws string, limit int) ([]In
 		limit = 32
 	}
 	rows, err := db.QueryContext(ctx, `SELECT id, subject, body_text FROM veridian_mail_message
-		WHERE direction = 'in' AND interest_at IS NULL AND duplicate_of IS NULL AND kind IN (`+pendingKinds+`)
+		WHERE direction = 'in' AND interest_at IS NULL AND duplicate_of IS NULL AND kind IN (`+pendingKinds+`) AND `+pendingScope+`
 		ORDER BY occurred_at DESC, seq DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -84,7 +87,7 @@ func (s *Store) OldestPendingInterest(ctx context.Context, ws string) (*time.Tim
 	}
 	var t sql.NullTime
 	err = db.QueryRowContext(ctx, `SELECT MIN(occurred_at) FROM (SELECT occurred_at FROM veridian_mail_message
-		WHERE direction = 'in' AND interest_at IS NULL AND duplicate_of IS NULL AND kind IN (`+pendingKinds+`)
+		WHERE direction = 'in' AND interest_at IS NULL AND duplicate_of IS NULL AND kind IN (`+pendingKinds+`) AND `+pendingScope+`
 		ORDER BY occurred_at ASC LIMIT 1) x`).Scan(&t)
 	if err != nil || !t.Valid {
 		return nil, err
@@ -245,6 +248,8 @@ type Priority struct {
 	Label        string
 	Score        *float64
 	Model        string
+	// Origine : notre message d'origine (fiche 105).
+	Origine *Origine
 }
 
 // Priorities : réponses humaines non traitées (hors auto-réponses), triées par score décroissant puis date. Les messages
@@ -259,9 +264,9 @@ func (s *Store) Priorities(ctx context.Context, ws string, f PriorityFilter) ([]
 	}
 	conds := []string{
 		"direction = 'in'", "handled_at IS NULL", "duplicate_of IS NULL",
-		// Seule une réponse liée à un envoi part en priorité : « other » regroupe newsletters et messages sans lien (01/12/2026,
-		// décision de main : une newsletter Bouygues remontait en pas_interesse 47). Un message non lié reste visible en mail.list.
-		"kind = 'reply_human'", "COALESCE(interest_label, '') <> '" + LabelAuto + "'",
+		// Une réponse de prospect part en priorité, « reply_human » ou « other » (fiche 105). Une newsletter (hors prospection)
+		// n'y entre jamais (01/12/2026 : une newsletter Bouygues remontait en pas_interesse 47) ; elle reste lisible en hors prospection.
+		"kind IN ('reply_human', 'other')", "prospect IS NOT FALSE", "COALESCE(interest_label, '') <> '" + LabelAuto + "'",
 	}
 	var args []any
 	if f.MailboxID != "" {
@@ -320,6 +325,20 @@ func (s *Store) Priorities(ctx context.Context, ws string, f PriorityFilter) ([]
 	}
 	if err := rows.Err(); err != nil {
 		return nil, "", err
+	}
+	ids := make([]string, 0, len(out))
+	for _, p := range out {
+		ids = append(ids, p.ID)
+	}
+	orig, err := s.originesOf(ctx, db, ids)
+	if err != nil {
+		return nil, "", err
+	}
+	for i := range out {
+		if o, ok := orig[out[i].ID]; ok {
+			oc := o
+			out[i].Origine = &oc
+		}
 	}
 	next := ""
 	if len(out) > f.Limit {

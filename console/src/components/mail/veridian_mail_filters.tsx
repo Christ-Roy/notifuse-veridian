@@ -5,7 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 
 import type { Mailbox } from '../../services/api/veridian_mail'
 import { useMailLabels } from './veridian_mail_labels'
-import { NATURE_FILTERS, STATE_FILTERS, type NatureFilter, type StateFilter } from './veridian_mail_rules'
+import { NATURE_FILTERS, PERIMETRE_FILTERS, STATE_FILTERS, type NatureFilter, type PerimetreFilter, type StateFilter } from './veridian_mail_rules'
 
 const ALL = '__all__'
 
@@ -25,6 +25,9 @@ interface Props {
   /** Filtre « Chauds » : seulement achat, rdv, devis. */
   chauds?: boolean
   onChauds?: (chauds: boolean) => void
+  /** Périmètre (fiche 105) : prospects par défaut, hors prospection, tout. */
+  perimetre?: PerimetreFilter
+  onPerimetre?: (p: PerimetreFilter) => void
 }
 
 const pillStyle = (active: boolean, token: ReturnType<typeof theme.useToken>['token']): React.CSSProperties => ({
@@ -40,7 +43,7 @@ const pillStyle = (active: boolean, token: ReturnType<typeof theme.useToken>['to
 
 // Filtres de la liste : boîte (une par profil d'envoi, avec ses compteurs), nature en français,
 // traité ou à traiter, recherche (déclenchée 350 ms après la frappe).
-export const VeridianMailFilters: React.FC<Props> = ({ mailboxes, boite, nature, etat, q, onBoite, onNature, onEtat, onQuery, tri, onTri, chauds, onChauds }) => {
+export const VeridianMailFilters: React.FC<Props> = ({ mailboxes, boite, nature, etat, q, onBoite, onNature, onEtat, onQuery, tri, onTri, chauds, onChauds, perimetre = 'prospects', onPerimetre }) => {
   const { t } = useLingui()
   const { token } = theme.useToken()
   const { natureLabel, stateLabel } = useMailLabels()
@@ -106,6 +109,17 @@ export const VeridianMailFilters: React.FC<Props> = ({ mailboxes, boite, nature,
               }}
             >
               {natureLabel(n)}
+            </button>
+          )
+        })}
+      </div>
+      <div role="radiogroup" aria-label={t`Mail scope`} data-testid="mail-perimetre" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {PERIMETRE_FILTERS.map((p) => {
+          const active = p === perimetre
+          const label = p === 'hors' ? t`Outside prospecting` : p === 'tous' ? t`All mail` : t`Prospects`
+          return (
+            <button key={p} type="button" role="radio" aria-checked={active} onClick={() => onPerimetre?.(p)} style={pillStyle(active, token)}>
+              {label}
             </button>
           )
         })}

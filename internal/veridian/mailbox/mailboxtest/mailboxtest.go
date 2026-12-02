@@ -6,8 +6,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/Notifuse/notifuse/internal/veridian/testpg"
+	"strings"
 	"sync/atomic"
+
+	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 	"testing"
 	"time"
 
@@ -33,14 +35,17 @@ func NewStore(t *testing.T) (*mailbox.Store, *sql.DB) {
 		t.Fatal(err)
 	}
 	admin.Close()
-	db, err := sql.Open("postgres", dsn)
+	// search_path dans le DSN (et non en SET) : une connexion rouverte après une annulation (flux SSE clos en
+	// cours de requête) repart avec le bon schéma, au lieu de « relation does not exist » sur tout le reste du test.
+	sep := "&"
+	if !strings.Contains(dsn, "?") {
+		sep = "?"
+	}
+	db, err := sql.Open("postgres", dsn+sep+"search_path="+name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("SET search_path TO " + name); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		db.Exec("DROP SCHEMA " + name + " CASCADE")
 		db.Close()

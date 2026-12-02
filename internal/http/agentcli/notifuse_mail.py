@@ -67,9 +67,21 @@ def format_list(data):
                      "✓" if m.get("handled_at") else "", "pj%d" % m["attachment_count"] if m.get("attachment_count") else "",
                      _interest(m), m.get("id")))
     L = nc._table(rows, ("date (UTC)", "", "nature", "contact", "objet", "traité", "pj", "intérêt", "id")) if rows else ["(aucun message)"]
+    L += _origines(data.get("messages") or [])
     if data.get("next_cursor"):
         L.append(f"… suite : --cursor {data['next_cursor']}")
     return L
+
+
+def _origines(items):
+    """Ligne « ↳ notre envoi » sous chaque réponse de prospect qui a un message d'origine (fiche 105)."""
+    out = []
+    for m in items:
+        o = m.get("origine")
+        if o:
+            out.append(f"  ↳ notre envoi ({o.get('mode', '')}) : {o.get('from') or '-'} · « {o.get('subject') or '(sans objet)'} » · "
+                       f"{nc._ts(o.get('occurred_at'))} · id {o.get('id')}")
+    return out
 
 
 def format_message(m, with_headers=True, with_body=True):
@@ -356,7 +368,7 @@ def cmd_list(a):
     params = {"mailbox": a.mailbox, "contact_email": a.contact, "thread_id": a.thread, "kind": ",".join(kinds) or None,
               "direction": a.direction, "handled": handled, "since": a.since, "until": a.until, "q": a.q,
               "body": "true" if a.body else None, "with_text": "true" if getattr(a, "with_text", False) else None, "include_duplicates": "true" if getattr(a, "include_duplicates", False) else None,
-              "sort": a.sort, "interest_min": a.interest_min, "label": a.label,
+              "sort": a.sort, "interest_min": a.interest_min, "label": a.label, "scope": a.scope,
               "limit": a.limit, "cursor": a.cursor}
     st, data = _get(a, "/api/veridian/mail.messages.list", {k: v for k, v in params.items() if v is not None})
     _fail(st, data)
@@ -376,6 +388,7 @@ def format_priorities(data):
         rows.append((nc._ts(p.get("occurred_at")), _interest(p), (p.get("contact_email") or "-")[:34],
                      (p.get("subject") or "(sans objet)")[:48], (p.get("extrait") or "")[:60], p.get("id")))
     L = nc._table(rows, ("date (UTC)", "intérêt", "contact", "objet", "extrait", "id")) if rows else ["(aucune réponse à traiter)"]
+    L += _origines(data.get("priorities") or [])
     if data.get("next_cursor"):
         L.append(f"… suite : --cursor {data['next_cursor']}")
     return L
@@ -834,6 +847,9 @@ def register(sub):
     sp.add_argument("--include-duplicates", action="store_true", dest="include_duplicates",
                     help="rend aussi les copies d'un message déjà présent (copie Sieve, alias), liées à l'original par duplicate_of")
     sp.add_argument("--sort", choices=["interest"], help="interest : les plus intéressées d'abord (score décroissant, puis date)")
+    sp.add_argument("--scope", choices=["prospect", "hors_prospection", "all"],
+                    help="prospect (défaut : entrants de prospect et tous les envois), hors_prospection (newsletters, notifications, "
+                         "le reste, lisible à part), all (tout)")
     sp.add_argument("--interest-min", dest="interest_min", type=float, help="score d'intérêt minimum, 0 à 100")
     sp.add_argument("--label", help="classes d'intérêt séparées par des virgules : " + ",".join(INTEREST_LABELS))
     sp.add_argument("--limit", type=int, help="1 à 200 (défaut 50)")

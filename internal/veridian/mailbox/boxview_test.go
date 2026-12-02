@@ -32,6 +32,10 @@ func boxStore(t *testing.T) (*Store, func(uid uint32, profile, to, subject strin
 		if _, err := db.Exec(`UPDATE veridian_mail_message SET created_at = NOW() - INTERVAL '1 minute'`); err != nil {
 			t.Fatal(err)
 		}
+		// Ces messages testent la mécanique de la boîte, pas la règle de prospect (fiche 105) : ce sont des entrants de prospect.
+		if _, err := db.Exec(`UPDATE veridian_mail_message SET prospect = TRUE WHERE id = $1`, m.ID); err != nil {
+			t.Fatal(err)
+		}
 		return m.ID
 	}
 }

@@ -35,9 +35,9 @@ const boxPurgedFlag = "$purged"
 var boxFolderWhere = map[BoxFolder]string{
 	// La réception = à traiter : un message traité (ou archivé depuis un client) n'y est plus, il est dans Archive.
 	BoxInbox: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND m.handled_at IS NULL
-		AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
+		AND m.prospect IS NOT FALSE AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
 	BoxArchive: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND m.handled_at IS NOT NULL
-		AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
+		AND m.prospect IS NOT FALSE AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
 	BoxJunk: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND COALESCE(f.junk, FALSE)
 		AND NOT COALESCE(f.hidden, FALSE)`,
 	BoxRejects: `m.direction = 'in' AND m.kind IN ('bounce_hard','bounce_soft','dsn') AND NOT COALESCE(f.hidden, FALSE)`,
