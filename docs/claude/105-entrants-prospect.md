@@ -107,3 +107,5 @@ Contrôle « expéditeur contacté depuis l'identité dans l'espace propriétair
 Pour un entrant adressé à une identité, l'origine est retrouvée dans l'espace propriétaire de l'identité : notre envoi dont le
 Message-ID est cité par In-Reply-To ou References (mode `reference`, avec sujet, date et adresse). Un envoi cité l'emporte sur
 « dernier envoi à ce contact ». Absent : mode `identite` (adresse seule). Mutant « sans référence » vu rouge.
+
+Preuve prod (02/12/2026, a452b27f servi) : `mail:get robertbrunon --id a127dc4b-501e-40bb-80a5-c953849885a8` affiche « ↳ notre envoi (reference) », sujet « Re: Cave de Saint Chinian : un graveur laser à Sèvres ? », 19/11/2026 13:26 ; capture de la liste Prospects filtrée sur « Chinian » : ligne en « En réponse à notre message » ; la fiche de la réponse affiche le même bloc (libellé « À qui on a écrit » absent de cette version prod). CI a452b27f : échec transitoire staging « redirect count exceeded », relancé.
