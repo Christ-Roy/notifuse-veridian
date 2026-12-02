@@ -15,13 +15,13 @@ import (
 // de nos envois, même quand l'envoi a été fait depuis un autre espace.
 type IdentityProvider interface {
 	// Owners rend chaque adresse d'envoi (minuscules) et l'identifiant de l'espace qui la possède.
-	Owners(ctx context.Context) (map[string]string, error)
+	Owners(ctx context.Context) (map[string][]string, error)
 }
 
 // IdentityOwnersOf rend, pour chaque adresse d'envoi des intégrations e-mail de ces espaces (minuscules), l'espace qui la possède
 // (le premier qui la déclare). Fonction pure : aucun espace en dur ; une nouvelle identité est reconnue dès qu'un espace la déclare.
-func IdentityOwnersOf(spaces []*domain.Workspace) map[string]string {
-	out := map[string]string{}
+func IdentityOwnersOf(spaces []*domain.Workspace) map[string][]string {
+	out := map[string][]string{}
 	for _, w := range spaces {
 		if w == nil {
 			continue
@@ -35,8 +35,8 @@ func IdentityOwnersOf(spaces []*domain.Workspace) map[string]string {
 				if a == "" {
 					continue
 				}
-				if _, ok := out[a]; !ok {
-					out[a] = w.ID
+				if !identContainsStr(out[a], w.ID) {
+					out[a] = append(out[a], w.ID)
 				}
 			}
 		}
@@ -49,7 +49,16 @@ func IdentitiesOf(spaces []*domain.Workspace) []string {
 	return sortedKeys(IdentityOwnersOf(spaces))
 }
 
-func sortedKeys(m map[string]string) []string {
+func identContainsStr(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
@@ -65,7 +74,7 @@ type IdentityRegistry struct {
 	ttl    time.Duration
 	mu     sync.Mutex
 	loaded time.Time
-	addrs  map[string]string
+	addrs  map[string][]string
 }
 
 // NewIdentityRegistry : list rend tous les espaces (dépôt des espaces).
@@ -75,7 +84,7 @@ func NewIdentityRegistry(list func(ctx context.Context) ([]*domain.Workspace, er
 
 // Owners rend les identités connues et leur espace propriétaire. En cas d'échec de lecture, la dernière liste bonne
 // reste en service : une panne de la liste des espaces ne fait pas tomber la reconnaissance des réponses.
-func (r *IdentityRegistry) Owners(ctx context.Context) (map[string]string, error) {
+func (r *IdentityRegistry) Owners(ctx context.Context) (map[string][]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.loaded.IsZero() && time.Since(r.loaded) < r.ttl {
@@ -107,7 +116,7 @@ func (r *IdentityRegistry) Invalidate() {
 func (s *Store) SetIdentities(p IdentityProvider) { s.identities = p }
 
 // identityOwners rend les identités d'envoi connues et leur espace, vide sans source ou en cas d'erreur (le reste de la règle tient).
-func (s *Store) identityOwners(ctx context.Context) map[string]string {
+func (s *Store) identityOwners(ctx context.Context) map[string][]string {
 	if s.identities == nil {
 		return nil
 	}

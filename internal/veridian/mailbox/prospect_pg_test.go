@@ -15,7 +15,18 @@ import (
 // est ajoutée ici sans toucher au code de la règle (test « seconde identité reconnue sans code »).
 type fixedIdentities map[string]string
 
-func (f fixedIdentities) Owners(context.Context) (map[string]string, error) { return f, nil }
+func (f fixedIdentities) Owners(context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	for k, v := range f {
+		out[k] = []string{v}
+	}
+	return out, nil
+}
+
+// fixedIdentitiesMulti : une identité déclarée par plusieurs espaces.
+type fixedIdentitiesMulti map[string][]string
+
+func (f fixedIdentitiesMulti) Owners(context.Context) (map[string][]string, error) { return f, nil }
 
 var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr": "greenbeamcraft", "relance@autre-espace.fr": "autre-espace"}
 
@@ -314,5 +325,38 @@ func TestProspect_OrigineParReference(t *testing.T) {
 	}
 	if o == nil || o.Mode != "identite" || o.Subject != "" || !o.OccurredAt.IsZero() {
 		t.Fatalf("message introuvable : %+v, attendu mode identite sans sujet ni date", o)
+	}
+}
+
+// Cas réel (02/12) : l'identité jean-claude@… est déclarée par DEUX espaces (robertbrunon en premier, greenbeamcraft), l'envoi
+// est dans greenbeamcraft et son Message-ID est stocké avec chevrons. La réponse, dans robertbrunon, doit retrouver l'envoi.
+func TestProspect_OrigineIdentiteDansDeuxEspaces(t *testing.T) {
+	sA, dbA := testStore(t) // espace qui reçoit (robertbrunon)
+	_, dbB := testStore(t)  // espace qui a envoyé (greenbeamcraft)
+	if _, err := dbB.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, message_id)
+		VALUES ('68099f93-envoi', 'out', 'sent', 't-vin', 'info@vin-saintchinian.com', 'jean-claude.benard@messagerie-nord-776.fr',
+		'Re: Cave de Saint Chinian : un graveur laser à Sèvres ?', '2026-11-19T13:26:40Z', '<c4569e27-accd-4e73-8028-8ebfb1b3e382@messagerie-nord-776.fr>')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbA.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, to_addrs, in_reply_to, prospect)
+		VALUES ('reponse-vin-2', 'in', 'other', 't-vin', 'info@vin-saintchinian.com', 'info@vin-saintchinian.com', 'Re : Cave de Saint Chinian : un graveur laser à Sèvres ?',
+		NOW(), '{"jean-claude.benard@messagerie-nord-776.fr"}', '<c4569e27-accd-4e73-8028-8ebfb1b3e382@messagerie-nord-776.fr>', TRUE)`); err != nil {
+		t.Fatal(err)
+	}
+	// Un espace qui n'a pas l'envoi vient en premier pour l'identité : la recherche doit aller jusqu'au bon.
+	combined := NewStore(func(_ context.Context, ws string) (*sql.DB, error) {
+		if ws == "greenbeamcraft" {
+			return dbB, nil
+		}
+		return dbA, nil
+	}, func(context.Context, string) (string, error) { return "cle-de-test", nil })
+	_ = sA
+	combined.SetIdentities(fixedIdentitiesMulti{"jean-claude.benard@messagerie-nord-776.fr": {"robertbrunon", "greenbeamcraft"}})
+	o, err := combined.OrigineOf(context.Background(), "robertbrunon", "reponse-vin-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o == nil || o.Mode != "reference" || o.ID != "68099f93-envoi" || o.Subject == "" || o.OccurredAt.IsZero() {
+		t.Fatalf("origine (cas réel) : %+v, attendu mode reference avec l'envoi du second espace", o)
 	}
 }

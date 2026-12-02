@@ -115,11 +115,15 @@ func (s *Store) originesOf(ctx context.Context, ws string, db *sql.DB, ids []str
 	return out, s.setIdentityOrigines(ctx, ws, db, ids, out)
 }
 
-// identHit : une adresse d'envoi reconnue dans un message, et l'espace qui la possède.
-type identHit struct{ addr, owner string }
+// identHit : une adresse d'envoi reconnue dans un message, et les espaces qui la déclarent (une identité peut l'être par
+// plusieurs espaces : il faut chercher notre envoi dans chacun).
+type identHit struct {
+	addr   string
+	owners []string
+}
 
 // setIdentityOrigines pose, pour les messages sans envoi trouvé dans cet espace mais adressés à une identité de
-// campagne, l'origine : notre envoi retrouvé dans l'espace propriétaire par In-Reply-To / References (mode « reference »),
+// campagne, l'origine : notre envoi retrouvé dans un espace propriétaire par In-Reply-To / References (mode « reference »),
 // à défaut « identite » (adresse seulement). Fiche 105, lot a et ce lot.
 func (s *Store) setIdentityOrigines(ctx context.Context, ws string, db *sql.DB, ids []string, out map[string]Origine) error {
 	hits, err := s.campaignIdentityOf(ctx, db, ids)
@@ -131,7 +135,7 @@ func (s *Store) setIdentityOrigines(ctx context.Context, ws string, db *sql.DB, 
 		if prev, ok := out[id]; ok && prev.Mode != "dernier_envoi" {
 			continue
 		}
-		if o, ok := s.referenceOrigine(ctx, db, id, h.owner); ok {
+		if o, ok := s.referenceOrigine(ctx, db, id, h.owners); ok {
 			out[id] = o
 			continue
 		}
@@ -143,11 +147,9 @@ func (s *Store) setIdentityOrigines(ctx context.Context, ws string, db *sql.DB, 
 }
 
 // referenceOrigine retrouve notre message d'origine : son Message-ID est cité par In-Reply-To ou References du mail reçu,
-// et il est dans l'espace propriétaire de l'identité. Absent : false (le mode identité reste).
-func (s *Store) referenceOrigine(ctx context.Context, db *sql.DB, id, owner string) (Origine, bool) {
-	if owner == "" {
-		return Origine{}, false
-	}
+// et il est dans un des espaces qui déclarent l'identité. Le Message-ID est stocké avec ses chevrons (forme RFC) ou sous
+// la forme interne « <espace>_<uuid> » : les deux sont cherchés. Absent : false (le mode identité reste).
+func (s *Store) referenceOrigine(ctx context.Context, db *sql.DB, id string, owners []string) (Origine, bool) {
 	var inReply sql.NullString
 	var refs pq.StringArray
 	if err := db.QueryRowContext(ctx, `SELECT in_reply_to, references_ids FROM veridian_mail_message WHERE id = $1`, id).Scan(&inReply, &refs); err != nil {
@@ -157,19 +159,22 @@ func (s *Store) referenceOrigine(ctx context.Context, db *sql.DB, id, owner stri
 	if len(cands) == 0 {
 		return Origine{}, false
 	}
-	odb, err := s.db(ctx, owner)
-	if err != nil {
-		return Origine{}, false
+	for _, owner := range owners {
+		odb, err := s.db(ctx, owner)
+		if err != nil {
+			continue
+		}
+		forms := append(append([]string{}, cands...), storedFormsOf(owner, cands)...)
+		var o Origine
+		err = odb.QueryRowContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message
+			WHERE direction = 'out' AND kind = 'sent' AND message_id = ANY($1)
+			ORDER BY occurred_at DESC LIMIT 1`, pq.Array(forms)).Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt)
+		if err == nil {
+			o.Mode = "reference"
+			return o, true
+		}
 	}
-	var o Origine
-	err = odb.QueryRowContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message
-		WHERE direction = 'out' AND kind = 'sent' AND message_id = ANY($1)
-		ORDER BY occurred_at DESC LIMIT 1`, pq.Array(storedFormsOf(owner, cands))).Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt)
-	if err != nil {
-		return Origine{}, false
-	}
-	o.Mode = "reference"
-	return o, true
+	return Origine{}, false
 }
 
 // attachOrigines pose l'origine sur les entrants de prospect d'une liste.
@@ -193,7 +198,7 @@ func (s *Store) attachOrigines(ctx context.Context, ws string, db *sql.DB, rows 
 	return nil
 }
 
-// campaignIdentityOf rend, pour chaque message adressé à une identité de campagne, l'adresse et son espace propriétaire.
+// campaignIdentityOf rend, pour chaque message adressé à une identité de campagne, l'adresse et les espaces qui la déclarent.
 func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string) (map[string]identHit, error) {
 	out := map[string]identHit{}
 	owners := s.identityOwners(ctx)
@@ -210,8 +215,8 @@ func (s *Store) campaignIdentityOf(ctx context.Context, db *sql.DB, ids []string
 		}
 		for _, a := range to {
 			key := strings.ToLower(strings.TrimSpace(a))
-			if owner, ok := owners[key]; ok {
-				out[id] = identHit{addr: key, owner: owner}
+			if os, ok := owners[key]; ok {
+				out[id] = identHit{addr: key, owners: os}
 			}
 		}
 	}
