@@ -51,6 +51,7 @@ msgstr "(Cancelled)"
 #: src/components/mail/veridian_mail_list.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
 #: src/components/mail/veridian_mail_message_view.tsx
+#: src/components/mail/veridian_mail_message_view.tsx
 #: src/components/mail/veridian_mail_timeline.tsx
 msgid "(no subject)"
 msgstr "(no subject)"
@@ -7080,6 +7081,7 @@ msgid "in recipients timezone"
 msgstr "in recipients timezone"
 
 #: src/components/mail/veridian_mail_list.tsx
+#: src/components/mail/veridian_mail_message_view.tsx
 msgid "In reply to our message"
 msgstr "In reply to our message"
 
@@ -11160,6 +11162,11 @@ msgstr "Reply rate = human replies / sent of the step. Best is named only from {
 #: src/components/templates/TemplatePreviewDrawer.tsx
 msgid "Reply to"
 msgstr "Reply to"
+
+#: src/components/mail/veridian_mail_list.tsx
+#: src/components/mail/veridian_mail_message_view.tsx
+msgid "Reply to a campaign sent from"
+msgstr "Reply to a campaign sent from"
 
 #: src/pages/BroadcastsPage.tsx
 msgid "Reply To:"
@@ -15388,6 +15395,7 @@ msgid "View more"
 msgstr "View more"
 
 #: src/components/mail/veridian_mail_list.tsx
+#: src/components/mail/veridian_mail_message_view.tsx
 msgid "View our message"
 msgstr "View our message"
 
@@ -15616,6 +15624,10 @@ msgstr "Which app do you use?"
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "Who is it for?"
 msgstr "Who is it for?"
+
+#: src/components/mail/veridian_mail_message_view.tsx
+msgid "Who we wrote to"
+msgstr "Who we wrote to"
 
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Whole workspace (used by default)"

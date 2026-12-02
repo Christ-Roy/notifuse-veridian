@@ -88,6 +88,8 @@ export interface MailMessage {
   labels?: string[]
   created_at?: string
   updated_at?: string
+  /** À qui on avait écrit (entrant de prospect, fiche 105). */
+  origine?: MailOrigine
 }
 
 export interface MailSummary {
@@ -124,12 +126,12 @@ export interface MailSummary {
 
 /** Notre envoi auquel répond une réponse de prospect : adresse, objet, date, mode (lien ou dernier envoi), fiche. */
 export interface MailOrigine {
-  id: string
+  id?: string
   from: string
-  subject: string
-  occurred_at: string
-  mode: 'lien' | 'dernier_envoi'
-  lien: string
+  subject?: string
+  occurred_at?: string
+  mode: 'lien' | 'dernier_envoi' | 'identite'
+  lien?: string
 }
 
 export interface MailMilestone {

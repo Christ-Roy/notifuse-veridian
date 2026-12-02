@@ -132,6 +132,21 @@ const MessageViewInner: React.FC<Props> = ({ workspaceId, message, mailboxes, ti
         <VeridianMailHeader workspaceId={workspaceId} message={message} mailboxes={mailboxes} timezone={timezone} />
       </Block>
 
+      {message.origine && (
+        <Block label={t`Who we wrote to`}>
+          <div data-testid="mail-origine-detail" style={{ fontSize: 14 }}>
+            {message.origine.mode === 'identite' ? (
+              <>{t`Reply to a campaign sent from`} {message.origine.from}</>
+            ) : (
+              <>
+                {t`In reply to our message`} « {message.origine.subject || t`(no subject)`} » · {exactDate(message.origine.occurred_at, timezone)}
+                {' '}
+                <a href={message.origine.lien}>{t`View our message`}</a>
+              </>
+            )}
+          </div>
+        </Block>
+      )}
       {message.dsn && <VeridianMailDsnCard dsn={message.dsn} />}
 
       {message.truncated && (

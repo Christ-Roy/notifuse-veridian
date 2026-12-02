@@ -279,6 +279,9 @@ func (s *Service) Get(ctx context.Context, ws, id string) (*mailbox.Message, err
 	if err != nil {
 		return nil, err
 	}
+	if m.Origine, err = s.Store.OrigineOf(ctx, ws, id); err != nil {
+		return nil, err
+	}
 	m.RawEML = nil
 	return m, nil
 }

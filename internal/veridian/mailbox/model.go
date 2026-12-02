@@ -141,6 +141,8 @@ type Message struct {
 	Mailbox *MailboxRef `json:"mailbox_ref,omitempty"`
 	// Prospect : entrant de prospect (fiche 105) ; nil pour un envoi et pour une ligne pas encore calculée.
 	Prospect *bool `json:"-"`
+	// Origine : à qui on avait écrit (entrant de prospect seulement), rendu par messages.get (fiche 105).
+	Origine *Origine `json:"origine,omitempty"`
 
 	MessageID  string   `json:"message_id,omitempty"`
 	InReplyTo  string   `json:"in_reply_to,omitempty"`

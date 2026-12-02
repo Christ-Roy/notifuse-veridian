@@ -62,6 +62,11 @@ func TestProspect_Regle(t *testing.T) {
 		{"adresse vide", "", "Re: x", false, false, nil},
 		{"Re: adresse a notre domaine, envoi fait depuis un autre espace (Gravure)", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
 		{"Re: adresse a un tiers : pas de signal", "x@laposte.net", "Re: Bonjour", false, false, []string{"quelquun@exemple.org"}},
+		{"Re avec espace insecable devant les deux-points (Outlook FR), adresse a notre domaine", "info@vin-saintchinian.com", "Re\u00a0: Re: Cave de Saint Chinian : un graveur laser", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"RE : avec espace fine insecable, sans destinataire reconnu", "x@laposte.net", "RE\u202f: Cave", false, false, []string{"quelquun@exemple.org"}},
+		{"sans objet, expediteur ecrit depuis une identite de campagne d'un autre espace", "contact@domaineericgelly.fr", "", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"reponse automatique a une identite de campagne", "hotel-labrador@exemple.fr", "Réponse automatique : Hotel", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"DMARC a l'adresse de Robert : pas une identite de campagne", "dmarc@microsoft.com", "Report Domain: messagerie-nord-776.fr", false, false, []string{"robert.brunon@messagerie-nord-776.fr"}},
 		{"Fwd: d'un prospect a notre adresse", "takai@free.fr", "Fwd: Takai Karate : un graveur laser", false, true, []string{"robert.brunon@veridian.site"}},
 		{"reponse automatique a notre adresse", "mediateur@mediateur-mobilians.fr", "Réponse automatique : Speedy : un graveur laser", false, true, []string{"r.brunon@agence-veridian.fr"}},
 		{"newsletter a notre adresse sans prefixe de reponse", "news@newsletter-x.fr", "Offres du mois", false, false, []string{"robert.brunon@veridian.site"}},
@@ -92,6 +97,25 @@ func TestProspect_Rattrapage(t *testing.T) {
 	last := prospectsql.Statements[len(prospectsql.Statements)-1]
 	if _, err := db.Exec(last); err != nil {
 		t.Fatalf("rattrapage: %v", err)
+	}
+	// V94 : une ligne hors prospection que la règle élargie reconnaît (identité de campagne) est promue, jamais l'inverse.
+	entrant(t, db, "r-identite", "other", "contact@domaineericgelly.fr", "", "")
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET to_addrs = '{"jean-claude.benard@messagerie-nord-776.fr"}', prospect = FALSE WHERE id = 'r-identite'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range prospectsql.Rattrapage {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("V94 rattrapage: %v", err)
+		}
+	}
+	var promu, reste sql.NullBool
+	db.QueryRow(`SELECT prospect FROM veridian_mail_message WHERE id='r-identite'`).Scan(&promu)
+	db.QueryRow(`SELECT prospect FROM veridian_mail_message WHERE id='r-insta'`).Scan(&reste)
+	if !promu.Valid || !promu.Bool {
+		t.Errorf("V94 : r-identite doit être promu prospect, obtenu %v", promu)
+	}
+	if !reste.Valid || reste.Bool {
+		t.Errorf("V94 ne doit jamais rétrograder ni promouvoir le bruit : r-insta = %v", reste)
 	}
 	want := map[string]bool{"r-rebond": true, "r-auto": true, "r-insta": false, "r-lie": true, "r-gravure": true}
 	for id, w := range want {
@@ -167,6 +191,32 @@ func TestProspect_PerimetreEtOrigine(t *testing.T) {
 
 // Mutant « réponse en other d'un contact écrit cachée » : sans l'inclusion de other dans les priorités, p-other disparaît.
 // Mutant « domaine webmail pris comme collègue » : marie@gmail.com (jean@gmail.com écrit) doit rester hors prospection.
+// Origine « identite » : un entrant adressé à une identité de campagne, envoyé depuis un autre espace, n'a pas de lien
+// (notre message n'est pas dans cette base) mais dit à quelle identité on avait écrit.
+func TestProspect_OrigineIdentite(t *testing.T) {
+	s, db := testStore(t)
+	seedHistorique(t, db)
+	ctx := context.Background()
+	entrant(t, db, "i-gbc", "other", "contact@domaineericgelly.fr", "", "")
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET to_addrs = '{"jean-claude.benard@messagerie-nord-776.fr"}', prospect = TRUE WHERE id = 'i-gbc'`); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.List(ctx, "ws1", Filter{Direction: DirectionIn, Scope: ScopeProspect, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Origine == nil || got[0].Origine.Mode != "identite" || got[0].Origine.From != "jean-claude.benard@messagerie-nord-776.fr" {
+		t.Fatalf("origine en liste : %+v", got)
+	}
+	o, err := s.OrigineOf(ctx, "ws1", "i-gbc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o == nil || o.Mode != "identite" || o.Lien != "" {
+		t.Fatalf("origine du détail : %+v, attendu identite sans lien", o)
+	}
+}
+
 func TestProspect_Mutants(t *testing.T) {
 	s, db := testStore(t)
 	seedHistorique(t, db)

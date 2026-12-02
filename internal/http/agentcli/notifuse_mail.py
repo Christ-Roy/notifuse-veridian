@@ -78,7 +78,9 @@ def _origines(items):
     out = []
     for m in items:
         o = m.get("origine")
-        if o:
+        if o and o.get("mode") == "identite":
+            out.append(f"  ↳ réponse à une campagne envoyée depuis {o.get('from') or '-'} (envoi hors de cet espace)")
+        elif o:
             out.append(f"  ↳ notre envoi ({o.get('mode', '')}) : {o.get('from') or '-'} · « {o.get('subject') or '(sans objet)'} » · "
                        f"{nc._ts(o.get('occurred_at'))} · id {o.get('id')}")
     return out
@@ -93,6 +95,8 @@ def format_message(m, with_headers=True, with_body=True):
     if m.get("cc"):
         L.append(f"Cc      : {', '.join(m['cc'])}")
     L.append(f"Contact : {m.get('contact_email') or '-'} · fil {m.get('thread_id')}")
+    if m.get("origine"):
+        L += _origines([m])
     if m.get("profile_id"):
         L.append(f"Profil  : {m['profile_id']}")
     mb = m.get("mailbox_ref")

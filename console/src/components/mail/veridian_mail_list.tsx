@@ -87,11 +87,17 @@ const Row: React.FC<RowProps> = ({ item, selected, timezone, onSelect, onToggleH
               data-testid="mail-origine"
               style={{ display: 'block', marginTop: 2, fontSize: 12, color: token.colorTextSecondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
             >
-              {t`In reply to our message`} « {item.origine.subject || t`(no subject)`} » · {exactDate(item.origine.occurred_at, timezone)}
-              {' '}
-              <a href={item.origine.lien} onClick={(e) => e.stopPropagation()} style={{ color: token.colorPrimaryText }}>
-                {t`View our message`}
-              </a>
+              {item.origine.mode === 'identite' ? (
+                <>{t`Reply to a campaign sent from`} {item.origine.from}</>
+              ) : (
+                <>
+                  {t`In reply to our message`} « {item.origine.subject || t`(no subject)`} » · {exactDate(item.origine.occurred_at, timezone)}
+                  {' '}
+                  <a href={item.origine.lien} onClick={(e) => e.stopPropagation()} style={{ color: token.colorPrimaryText }}>
+                    {t`View our message`}
+                  </a>
+                </>
+              )}
             </span>
           )}
           {preview && (
