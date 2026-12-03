@@ -51,7 +51,7 @@ export const VeridianMailFilters: React.FC<Props> = ({
   const { natureLabel, stateLabel } = useMailLabels()
   const [draft, setDraft] = useState(q)
   const lastSent = useRef(q)
-  const foldedSet = !!nature || etat !== 'tous' || perimetre !== 'prospects' || refus || tri === 'date'
+  const foldedSet = !!nature || etat !== 'tous' || perimetre !== 'prospects' || refus || tri === 'interet'
   const [plus, setPlus] = useState(foldedSet)
   const open = plus || foldedSet
 
@@ -152,8 +152,8 @@ export const VeridianMailFilters: React.FC<Props> = ({
             <div role="radiogroup" aria-label={t`Sort order`} style={{ display: 'flex', gap: 6 }}>
               {(
                 [
-                  { value: 'interet', label: t`By interest` },
-                  { value: 'date', label: t`By date` }
+                  { value: 'date', label: t`By date` },
+                  { value: 'interet', label: t`By interest` }
                 ] as const
               ).map((o) => (
                 <button key={o.value} type="button" role="radio" aria-checked={tri === o.value} onClick={() => onTri(o.value)} style={pillStyle(tri === o.value, token)}>

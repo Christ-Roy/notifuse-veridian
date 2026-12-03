@@ -71,14 +71,17 @@ export interface InboxSearch {
 /** Classes d'intérêt chaudes (fiche 104) : le filtre « Chauds ». */
 export const HOT_LABELS = ['achat', 'rdv', 'devis'] as const
 
-/** Paramètres de mail.messages.list pour le tri et le filtre d'intérêt. Tri par intérêt sauf « date » demandé. */
+/**
+ * Paramètres de mail.messages.list pour le tri et le filtre d'intérêt. Tri par date (le plus récent en haut, ordre
+ * du serveur) par défaut ; par intérêt seulement sur demande (Robert, 03/12/2026 : « par défaut il faut classer par date »).
+ */
 export function interestListParams(s: { tri?: 'interet' | 'date'; chauds?: boolean; excludeRefus?: boolean }): {
   sort?: 'interest'
   label?: string
   exclude_label?: string
 } {
   return {
-    sort: s.tri === 'date' ? undefined : 'interest',
+    sort: s.tri === 'interet' ? 'interest' : undefined,
     label: s.chauds ? HOT_LABELS.join(',') : undefined,
     exclude_label: s.excludeRefus ? REFUS_LABEL : undefined
   }

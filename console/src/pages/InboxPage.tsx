@@ -75,7 +75,7 @@ export function InboxPage() {
   const etat: StateFilter = search.etat ?? DEFAULT_STATE
   const q = search.q ?? ''
   const boite = search.boite
-  const tri: 'interet' | 'date' = search.tri ?? 'interet'
+  const tri: 'interet' | 'date' = search.tri ?? 'date'
   const listeVue = vueListParams(vue, nature, refus)
   const chauds = listeVue.chauds || !!search.chauds
   const perimetre: PerimetreFilter = search.perimetre ?? DEFAULT_PERIMETRE
@@ -453,7 +453,7 @@ export function InboxPage() {
                 refus={refus}
                 onRefus={(v) => setSearch({ refus: v ? true : undefined, message: undefined })}
                 tri={tri}
-                onTri={(v) => setSearch({ tri: v === 'interet' ? undefined : 'date', message: undefined })}
+                onTri={(v) => setSearch({ tri: v === 'date' ? undefined : 'interet', message: undefined })}
               />
             )}
           </div>

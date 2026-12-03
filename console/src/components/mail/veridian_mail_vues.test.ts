@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_VUE, NATURE_KINDS, REFUS_LABEL, interestListParams, normalizeInboxSearch, vueListParams } from './veridian_mail_rules'
 
-// Fiche 105 (02/12) : trois vues par défaut (Chauds, Réponses, Tout), tri par intérêt, refus poli écarté de « Réponses ».
+// Fiche 105 (02/12) : trois vues par défaut (Chauds, Réponses, Tout), tri par date par défaut (03/12), refus poli écarté de « Réponses ».
 describe('vues de la boîte', () => {
   it('la vue par défaut est Réponses, et Réponses écarte les refus polis', () => {
     expect(DEFAULT_VUE).toBe('reponses')
@@ -33,9 +33,10 @@ describe('vues de la boîte', () => {
     expect(vueListParams('reponses', 'rebonds', false).kind).toEqual(NATURE_KINDS.rebonds)
   })
 
-  it('le tri par intérêt est le défaut, « date » seulement sur demande', () => {
-    expect(interestListParams({ tri: undefined })).toMatchObject({ sort: 'interest' })
+  it('le tri par date (le plus récent en haut) est le défaut, « intérêt » seulement sur demande', () => {
+    expect(interestListParams({ tri: undefined }).sort).toBeUndefined()
     expect(interestListParams({ tri: 'date' }).sort).toBeUndefined()
+    expect(interestListParams({ tri: 'interet' })).toMatchObject({ sort: 'interest' })
   })
 
   it('l\'exclusion envoie pas_interesse à l\'API', () => {

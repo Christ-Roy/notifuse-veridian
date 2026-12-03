@@ -32,7 +32,7 @@ le client, le worker, l'API, la console.
 | Routes | `mail.priorities` et options de `mail.messages.list` dans `internal/veridian/mailbox/mailapi/priorities.go` |
 | CLI | `mail:priorities`, options de `mail:list` (`notifuse_mail.py`), embarqué par `scripts/veridian/sync-agent-cli.sh` |
 | MCP | `mail_priorities` (lecture), `mail_list` accepte `sort`, `interest_min`, `label` |
-| Console | pastille `veridian_interest_badge.tsx`, tri « Par intérêt » et « Chauds » dans `veridian_mail_filters.tsx` |
+| Console | pastille `veridian_interest_badge.tsx`, tri par date par défaut (Robert, 03/12), « Par intérêt » sur demande, et « Chauds » dans `veridian_mail_filters.tsx` |
 
 ## Règles
 
