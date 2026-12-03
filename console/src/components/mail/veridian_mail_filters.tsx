@@ -154,7 +154,7 @@ export const VeridianMailFilters: React.FC<Props> = ({
               {t`Refusals`}
             </button>
             <button type="button" aria-pressed={auto} onClick={() => onAuto(!auto)} style={pillStyle(auto, token)}>
-              {t`Automatic replies`}
+              {t`Auto-replies`}
             </button>
             <div role="radiogroup" aria-label={t`Sort order`} style={{ display: 'flex', gap: 6 }}>
               {(

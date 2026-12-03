@@ -1709,6 +1709,10 @@ msgstr "automatico"
 msgid "Auto"
 msgstr "Automatico"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Auto-replies"
+msgstr ""
+
 #: src/components/mail/veridian_interest_badge.tsx
 msgid "Auto-reply"
 msgstr ""
@@ -1721,7 +1725,6 @@ msgstr "Invio automatico vincitore"
 msgid "Auto-subscribe to Lists"
 msgstr "Iscrizione automatica alle liste"
 
-#: src/components/mail/veridian_mail_filters.tsx
 #: src/components/mail/veridian_mail_labels.ts
 #: src/components/prospection/veridian_prospection_dashboard.tsx
 #: src/components/prospection/veridian_prospection_replies.tsx
