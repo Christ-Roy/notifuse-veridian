@@ -197,6 +197,8 @@ export interface MailListParams {
   label?: string
   /** classes d'intérêt écartées (vue « Réponses » : pas_interesse) */
   exclude_label?: string
+  /** score d'intérêt minimum, 0 à 100 (les messages pas encore notés sont écartés) */
+  interest_min?: number
   /** Périmètre (fiche 105) : prospect (défaut), hors_prospection, all */
   scope?: 'prospect' | 'hors_prospection' | 'all'
 }
@@ -359,6 +361,7 @@ export function mailListQuery(p: MailListParams): string {
     sort: p.sort,
     label: p.label,
     exclude_label: p.exclude_label,
+    interest_min: p.interest_min,
     scope: p.scope
   })
 }

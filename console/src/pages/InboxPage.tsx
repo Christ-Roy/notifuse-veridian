@@ -76,7 +76,9 @@ export function InboxPage() {
   const q = search.q ?? ''
   const boite = search.boite
   const tri: 'interet' | 'date' = search.tri ?? 'date'
-  const listeVue = vueListParams(vue, nature, refus)
+  const auto = !!search.auto
+  const min = search.min
+  const listeVue = vueListParams(vue, nature, refus, auto)
   const chauds = listeVue.chauds || !!search.chauds
   const perimetre: PerimetreFilter = search.perimetre ?? DEFAULT_PERIMETRE
   const ws = workspaceId ?? ''
@@ -96,7 +98,7 @@ export function InboxPage() {
   const draftsQuery = useDrafts(workspaceId, canRead)
   const boiteProfile = mailboxesQuery.data?.find((m) => m.id === boite)?.profile_id
   const drafts = (draftsQuery.data ?? []).filter((d) => !boiteProfile || d.profile_id === boiteProfile)
-  const filters = useMemo(() => ({ boite, vue, nature, refus, etat, q, tri, chauds, perimetre }), [boite, vue, nature, refus, etat, q, tri, chauds, perimetre])
+  const filters = useMemo(() => ({ boite, vue, nature, refus, auto, min, etat, q, tri, chauds, perimetre }), [boite, vue, nature, refus, auto, min, etat, q, tri, chauds, perimetre])
 
   const listQuery = useInfiniteQuery({
     queryKey: mailKeys.list(ws, filters),
@@ -110,7 +112,7 @@ export function InboxPage() {
         kind: listeVue.kind,
         handled: handledParam(etat),
         q: q || undefined,
-        ...interestListParams({ tri, chauds, excludeRefus: listeVue.excludeRefus }),
+        ...interestListParams({ tri, chauds, excludeLabels: listeVue.excludeLabels, min }),
         scope: scopeParam(perimetre),
         limit: PAGE_SIZE,
         cursor: pageParam || undefined
@@ -221,9 +223,9 @@ export function InboxPage() {
     return <Result status="403" title={t`Access denied`} subTitle={t`You need read access to the sending log to open the inbox.`} />
   }
 
-  const filtered = vue !== DEFAULT_VUE || !!nature || etat !== DEFAULT_STATE || !!q || !!boite || !!search.tri || refus || perimetre !== DEFAULT_PERIMETRE
+  const filtered = vue !== DEFAULT_VUE || !!nature || etat !== DEFAULT_STATE || !!q || !!boite || !!search.tri || refus || auto || !!min || perimetre !== DEFAULT_PERIMETRE
   const resetFilters = () =>
-    setSearch({ vue: undefined, nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, refus: undefined, chauds: undefined, perimetre: undefined })
+    setSearch({ vue: undefined, nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, refus: undefined, auto: undefined, min: undefined, chauds: undefined, perimetre: undefined })
   const mailboxes = mailboxesQuery.data ?? []
   // === Veridian patch === en mode brouillons, la liste et la fiche suivent le brouillon choisi (mobile compris)
   const draftMode = dossier === 'brouillons'
@@ -452,6 +454,10 @@ export function InboxPage() {
                 onPerimetre={(p) => setSearch({ perimetre: p === DEFAULT_PERIMETRE ? undefined : p, message: undefined })}
                 refus={refus}
                 onRefus={(v) => setSearch({ refus: v ? true : undefined, message: undefined })}
+                auto={auto}
+                onAuto={(v) => setSearch({ auto: v ? true : undefined, message: undefined })}
+                min={min}
+                onMin={(v) => setSearch({ min: v, message: undefined })}
                 tri={tri}
                 onTri={(v) => setSearch({ tri: v === 'date' ? undefined : 'interet', message: undefined })}
               />

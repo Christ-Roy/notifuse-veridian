@@ -27,6 +27,12 @@ export const DEFAULT_VUE: VueFilter = 'reponses'
 /** Étiquette d'intérêt du refus poli : la vue « Réponses » ne l'affiche pas (sauf « Refus » dans Plus de filtres). */
 export const REFUS_LABEL = 'pas_interesse'
 
+/** Étiquette de la réponse automatique (absence, accusé) : la vue « Réponses » ne l'affiche pas (Robert, 03/12/2026). */
+export const AUTO_LABEL = 'auto_reponse'
+
+/** Seuils d'intérêt proposés dans Plus de filtres (score 0 à 100, mail.messages.list interest_min). */
+export const INTEREST_MIN_STEPS = [25, 50, 75] as const
+
 export const PERIMETRE_FILTERS: readonly PerimetreFilter[] = ['prospects', 'hors', 'tous']
 export const DEFAULT_PERIMETRE: PerimetreFilter = 'prospects'
 
@@ -62,6 +68,10 @@ export interface InboxSearch {
   vue?: VueFilter
   /** « oui » : afficher aussi les refus polis (Plus de filtres). */
   refus?: boolean
+  /** « oui » : afficher aussi les réponses automatiques dans « Réponses » (Plus de filtres). */
+  auto?: boolean
+  /** Score d'intérêt minimum (25, 50 ou 75) ; absent = tous. */
+  min?: number
   /** « oui » dans l'URL : seulement les réponses chaudes (achat, rdv, devis). */
   chauds?: boolean
   /** Périmètre (fiche 105) : prospects par défaut, hors prospection, tout. */
@@ -75,30 +85,42 @@ export const HOT_LABELS = ['achat', 'rdv', 'devis'] as const
  * Paramètres de mail.messages.list pour le tri et le filtre d'intérêt. Tri par date (le plus récent en haut, ordre
  * du serveur) par défaut ; par intérêt seulement sur demande (Robert, 03/12/2026 : « par défaut il faut classer par date »).
  */
-export function interestListParams(s: { tri?: 'interet' | 'date'; chauds?: boolean; excludeRefus?: boolean }): {
+export function interestListParams(s: {
+  tri?: 'interet' | 'date'
+  chauds?: boolean
+  excludeLabels?: readonly string[]
+  min?: number
+}): {
   sort?: 'interest'
   label?: string
   exclude_label?: string
+  interest_min?: number
 } {
   return {
     sort: s.tri === 'interet' ? 'interest' : undefined,
     label: s.chauds ? HOT_LABELS.join(',') : undefined,
-    exclude_label: s.excludeRefus ? REFUS_LABEL : undefined
+    exclude_label: s.excludeLabels && s.excludeLabels.length > 0 ? s.excludeLabels.join(',') : undefined,
+    interest_min: s.min && s.min > 0 ? s.min : undefined
   }
 }
 
 /**
- * Ce que la vue demande à la liste. « Réponses » : les réponses de prospects (reply_human et other), sans le refus poli.
+ * Ce que la vue demande à la liste. « Réponses » : les réponses de prospects (reply_human et other), sans le refus poli
+ * ni la réponse automatique (chacun se réaffiche par son bouton de Plus de filtres).
  * « Chauds » : seulement les réponses chaudes. « Tout » : tous les mails du périmètre prospects. Une nature choisie dans
  * Plus de filtres remplace celle de la vue.
  */
 export function vueListParams(
   vue: VueFilter,
   natureChoisie: NatureFilter | undefined,
-  refus: boolean
-): { kind: MailKind[] | undefined; chauds: boolean; excludeRefus: boolean } {
+  refus: boolean,
+  auto = false
+): { kind: MailKind[] | undefined; chauds: boolean; excludeLabels: string[] } {
   const kind = natureChoisie ? NATURE_KINDS[natureChoisie] : vue === 'reponses' ? NATURE_KINDS.reponses : undefined
-  return { kind, chauds: vue === 'chauds', excludeRefus: vue === 'reponses' && !refus }
+  const excludeLabels: string[] = []
+  if (vue === 'reponses' && !refus) excludeLabels.push(REFUS_LABEL)
+  if (vue === 'reponses' && !auto) excludeLabels.push(AUTO_LABEL)
+  return { kind, chauds: vue === 'chauds', excludeLabels }
 }
 
 /** Une seule adresse, sans rien d'autre : ni espace, ni virgule, ni retour à la ligne. */
@@ -130,6 +152,8 @@ export function normalizeInboxSearch(raw: Record<string, unknown>): InboxSearch 
     tri: tri === 'interet' || tri === 'date' ? tri : undefined,
     vue: vue && (VUE_FILTERS as readonly string[]).includes(vue) ? (vue as VueFilter) : undefined,
     refus: raw.refus === true || str(raw.refus) === 'oui' ? true : undefined,
+    auto: raw.auto === true || str(raw.auto) === 'oui' ? true : undefined,
+    min: (INTEREST_MIN_STEPS as readonly number[]).includes(Number(raw.min)) ? Number(raw.min) : undefined,
     chauds: raw.chauds === true || str(raw.chauds) === 'oui' ? true : undefined,
     perimetre: perimetre && (PERIMETRE_FILTERS as readonly string[]).includes(perimetre) ? (perimetre as PerimetreFilter) : undefined
   }

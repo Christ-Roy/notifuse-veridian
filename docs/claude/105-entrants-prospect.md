@@ -125,3 +125,12 @@ Bascule ASD Logistique (7d570cd3) : `profiles:set-usage --usage transactional` n
 Épreuves : `lourd` ne transmet pas `VERIDIAN_TEST_POSTGRES_DSN` (les tests PG sont ignorés en silence) ; exécution réelle par conteneur Go sur un réseau Docker privé. Mutants vus rouges : envoi sans filtre commercial (M1), journal sans filtre (M2), registre sans filtre d'usage (M3), reclassement sans retrait (M4). Console : 77 tests verts, mutant de `excludeRefus` rouge puis restauré.
 
 Écarts babacargarnie1e990 : les cartes « contacts classés aucune classe » du 01/12 21:07 restaient dans l'historique « Appliqué automatiquement » malgré V95 (a3ce8165 servi). Corrigé par b0d72362 (historique limité aux 24 h).
+
+## Vue « Réponses » sans automatiques, seuil d'intérêt (03/12/2026)
+
+Robert : « dans réponses ne pas afficher les automatiques » et « un paramètre pour filtrer les réponses sous un seuil
+d'intérêt ». La vue « Réponses » écarte `pas_interesse` ET `auto_reponse` (`exclude_label=pas_interesse,auto_reponse`) ;
+les boutons « Refus » et « Réponses automatiques » de Plus de filtres les réaffichent (URL `refus=oui`, `auto=oui`).
+« Intérêt minimum » (Tous, 25+, 50+, 75+, URL `min`) envoie `interest_min` : un message pas encore noté (≈ 8 s après
+l'ingestion) est masqué tant qu'un seuil est actif. Tri par défaut : date, le plus récent en haut (`sort` absent).
+Règles : `vueListParams`, `interestListParams` (`console/src/components/mail/veridian_mail_rules.ts`).

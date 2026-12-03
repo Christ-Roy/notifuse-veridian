@@ -105,7 +105,14 @@ describe('page Boîte de réception', () => {
     const rows = await screen.findAllByTestId('mail-row')
     expect(rows).toHaveLength(2) // m-reply et m-human-2 (les seules reply_human)
     expect(mailService.list).toHaveBeenCalledWith(
-      expect.objectContaining({ workspace_id: WS, kind: ['reply_human', 'other'], scope: 'prospect', limit: 30 })
+      expect.objectContaining({
+        workspace_id: WS,
+        kind: ['reply_human', 'other'],
+        scope: 'prospect',
+        limit: 30,
+        exclude_label: 'pas_interesse,auto_reponse',
+        interest_min: undefined
+      })
     )
     const view = await screen.findByTestId('message-view')
     expect(within(view).getByRole('heading', { level: 2 })).toHaveTextContent('Compléments articulaires')

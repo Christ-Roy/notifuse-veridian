@@ -5,7 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 
 import type { Mailbox } from '../../services/api/veridian_mail'
 import { useMailLabels } from './veridian_mail_labels'
-import { NATURE_FILTERS, PERIMETRE_FILTERS, STATE_FILTERS, VUE_FILTERS, type NatureFilter, type PerimetreFilter, type StateFilter, type VueFilter } from './veridian_mail_rules'
+import { INTEREST_MIN_STEPS, NATURE_FILTERS, PERIMETRE_FILTERS, STATE_FILTERS, VUE_FILTERS, type NatureFilter, type PerimetreFilter, type StateFilter, type VueFilter } from './veridian_mail_rules'
 
 const ALL = '__all__'
 
@@ -27,6 +27,10 @@ interface Props {
   onPerimetre: (p: PerimetreFilter) => void
   refus: boolean
   onRefus: (refus: boolean) => void
+  auto: boolean
+  onAuto: (auto: boolean) => void
+  min?: number
+  onMin: (min: number | undefined) => void
   tri: 'interet' | 'date'
   onTri: (tri: 'interet' | 'date') => void
 }
@@ -44,14 +48,14 @@ const pillStyle = (active: boolean, token: ReturnType<typeof theme.useToken>['to
 
 // Barre de la boîte : boîte, trois vues (Chauds, Réponses, Tout), recherche. Le reste passe derrière « Plus de filtres ».
 export const VeridianMailFilters: React.FC<Props> = ({
-  mailboxes, boite, onBoite, vue, onVue, q, onQuery, nature, onNature, etat, onEtat, perimetre, onPerimetre, refus, onRefus, tri, onTri
+  mailboxes, boite, onBoite, vue, onVue, q, onQuery, nature, onNature, etat, onEtat, perimetre, onPerimetre, refus, onRefus, auto, onAuto, min, onMin, tri, onTri
 }) => {
   const { t } = useLingui()
   const { token } = theme.useToken()
   const { natureLabel, stateLabel } = useMailLabels()
   const [draft, setDraft] = useState(q)
   const lastSent = useRef(q)
-  const foldedSet = !!nature || etat !== 'tous' || perimetre !== 'prospects' || refus || tri === 'interet'
+  const foldedSet = !!nature || etat !== 'tous' || perimetre !== 'prospects' || refus || auto || !!min || tri === 'interet'
   const [plus, setPlus] = useState(foldedSet)
   const open = plus || foldedSet
 
@@ -149,6 +153,9 @@ export const VeridianMailFilters: React.FC<Props> = ({
             <button type="button" aria-pressed={refus} onClick={() => onRefus(!refus)} style={pillStyle(refus, token)}>
               {t`Refusals`}
             </button>
+            <button type="button" aria-pressed={auto} onClick={() => onAuto(!auto)} style={pillStyle(auto, token)}>
+              {t`Automatic replies`}
+            </button>
             <div role="radiogroup" aria-label={t`Sort order`} style={{ display: 'flex', gap: 6 }}>
               {(
                 [
@@ -161,6 +168,17 @@ export const VeridianMailFilters: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+          </div>
+          <div role="radiogroup" aria-label={t`Minimum interest`} data-testid="mail-interet-min" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: 13, color: token.colorTextSecondary }}>{t`Minimum interest`}</span>
+            {([undefined, ...INTEREST_MIN_STEPS] as const).map((m) => {
+              const active = (min ?? undefined) === m
+              return (
+                <button key={m ?? 'tous'} type="button" role="radio" aria-checked={active} onClick={() => onMin(m)} style={pillStyle(active, token)}>
+                  {m === undefined ? t`All` : `${m}+`}
+                </button>
+              )
+            })}
           </div>
           <Segmented
             size="small"

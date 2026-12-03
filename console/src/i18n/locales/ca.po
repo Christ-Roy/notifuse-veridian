@@ -1265,6 +1265,7 @@ msgid "Alignment"
 msgstr "Alineació"
 
 #: src/components/mail/veridian_mail_filters.tsx
+#: src/components/mail/veridian_mail_filters.tsx
 #: src/pages/TemplatesPage.tsx
 msgid "All"
 msgstr "Tot"
@@ -1720,6 +1721,7 @@ msgstr "Enviar guanyador automàticament"
 msgid "Auto-subscribe to Lists"
 msgstr "Subscripció automàtica a llistes"
 
+#: src/components/mail/veridian_mail_filters.tsx
 #: src/components/mail/veridian_mail_labels.ts
 #: src/components/prospection/veridian_prospection_dashboard.tsx
 #: src/components/prospection/veridian_prospection_replies.tsx
@@ -8304,6 +8306,11 @@ msgstr "Mig"
 #: src/components/automations/AutomationFlowEditor.tsx
 msgid "Minimap"
 msgstr "Minimapa"
+
+#: src/components/mail/veridian_mail_filters.tsx
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Minimum interest"
+msgstr ""
 
 #: src/components/automations/config/DelayConfigForm.tsx
 msgid "Minutes"
