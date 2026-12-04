@@ -2238,12 +2238,12 @@ msgid "Button Size"
 msgstr "Button Size"
 
 #: src/components/mail/veridian_mail_filters.tsx
-#~ msgid "By date"
-#~ msgstr "By date"
+msgid "By date"
+msgstr "By date"
 
 #: src/components/mail/veridian_mail_filters.tsx
-#~ msgid "By interest"
-#~ msgstr "By interest"
+msgid "By interest"
+msgstr "By interest"
 
 #: src/pages/SendQueuePage.tsx
 msgid "By reason"
@@ -8456,8 +8456,8 @@ msgid "More filters"
 msgstr "More filters"
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "Most interesting first"
-msgstr "Most interesting first"
+#~ msgid "Most interesting first"
+#~ msgstr "Most interesting first"
 
 #: src/components/common/veridian_folder_ui.tsx
 msgid "Move \"{sourceLabel}\" to…"
@@ -8613,8 +8613,8 @@ msgid "New workspace"
 msgstr "New workspace"
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "Newest first"
-msgstr "Newest first"
+#~ msgid "Newest first"
+#~ msgstr "Newest first"
 
 #~ msgid "Newly imported contacts, not the audience actually contacted."
 #~ msgstr "Newly imported contacts, not the audience actually contacted."

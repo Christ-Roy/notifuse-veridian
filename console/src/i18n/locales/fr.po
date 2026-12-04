@@ -2238,12 +2238,12 @@ msgid "Button Size"
 msgstr "Taille du bouton"
 
 #: src/components/mail/veridian_mail_filters.tsx
-#~ msgid "By date"
-#~ msgstr "Par date"
+msgid "By date"
+msgstr "Par date"
 
 #: src/components/mail/veridian_mail_filters.tsx
-#~ msgid "By interest"
-#~ msgstr "Par intérêt"
+msgid "By interest"
+msgstr "Par intérêt"
 
 #: src/pages/SendQueuePage.tsx
 msgid "By reason"
@@ -8456,8 +8456,8 @@ msgid "More filters"
 msgstr "Plus de filtres"
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "Most interesting first"
-msgstr "Plus intéressants d'abord"
+#~ msgid "Most interesting first"
+#~ msgstr "Plus intéressants d'abord"
 
 #: src/components/common/veridian_folder_ui.tsx
 msgid "Move \"{sourceLabel}\" to…"
@@ -8613,8 +8613,8 @@ msgid "New workspace"
 msgstr "Nouvel espace de travail"
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "Newest first"
-msgstr "Plus récents d'abord"
+#~ msgid "Newest first"
+#~ msgstr "Plus récents d'abord"
 
 #~ msgid "Newly imported contacts, not the audience actually contacted."
 #~ msgstr "Contacts nouvellement importés, pas l'audience réellement contactée."

@@ -141,8 +141,8 @@ export const VeridianMailFilters: React.FC<Props> = ({
               value={tri}
               onChange={(v) => onTri(v as 'interet' | 'date')}
               options={[
-                { value: 'date', label: t`Newest first` },
-                { value: 'interet', label: t`Most interesting first` }
+                { value: 'date', label: t`By date` },
+                { value: 'interet', label: t`By interest` }
               ]}
               aria-label={t`Sort order`}
             />
