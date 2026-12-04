@@ -1318,6 +1318,10 @@ msgstr ""
 msgid "already set"
 msgstr "ja definido"
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Also show"
+msgstr ""
+
 #: src/components/email_builder/blocks/MjImageBlock.tsx
 msgid "Alt text"
 msgstr "Texto alternativo"
@@ -1625,6 +1629,10 @@ msgstr "Índice do array: {segment}"
 
 #: src/components/mail/veridian_mail_message_view.tsx
 msgid "As sent"
+msgstr ""
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "As the view shows"
 msgstr ""
 
 #: src/components/settings/veridian_mailbox_setup.tsx
@@ -2230,12 +2238,12 @@ msgid "Button Size"
 msgstr "Tamanho do Botao"
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "By date"
-msgstr ""
+#~ msgid "By date"
+#~ msgstr ""
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "By interest"
-msgstr ""
+#~ msgid "By interest"
+#~ msgstr ""
 
 #: src/pages/SendQueuePage.tsx
 msgid "By reason"
@@ -7509,6 +7517,7 @@ msgid "Keyboard: j and k move through the list."
 msgstr ""
 
 #: src/components/mail/veridian_mail_filters.tsx
+#: src/components/mail/veridian_mail_filters.tsx
 msgid "Kind of message"
 msgstr ""
 
@@ -8446,6 +8455,10 @@ msgstr ""
 msgid "More filters"
 msgstr ""
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Most interesting first"
+msgstr ""
+
 #: src/components/common/veridian_folder_ui.tsx
 msgid "Move \"{sourceLabel}\" to…"
 msgstr ""
@@ -8598,6 +8611,10 @@ msgstr "Nova Janela"
 #: src/pages/CreateWorkspacePage.tsx
 msgid "New workspace"
 msgstr "Novo workspace"
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Newest first"
+msgstr ""
 
 #~ msgid "Newly imported contacts, not the audience actually contacted."
 #~ msgstr ""
@@ -10234,6 +10251,10 @@ msgstr ""
 msgid "Policy refusals: {rate} over 7 days"
 msgstr ""
 
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Polite refusals"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Polling interval (seconds)"
 msgstr ""
@@ -10903,8 +10924,8 @@ msgid "Refreshing contact data..."
 msgstr "Atualizando dados do contato..."
 
 #: src/components/mail/veridian_mail_filters.tsx
-msgid "Refusals"
-msgstr ""
+#~ msgid "Refusals"
+#~ msgstr ""
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Refused"
@@ -11707,6 +11728,10 @@ msgstr "Agendado"
 #: src/components/settings/veridian_draft_settings.tsx
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Scope of these settings"
+msgstr ""
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Score from 0 to 100 given to each reply."
 msgstr ""
 
 #: src/components/integrations/FirecrawlIntegration.tsx
@@ -13002,7 +13027,15 @@ msgid "Soon"
 msgstr ""
 
 #: src/components/mail/veridian_mail_filters.tsx
+msgid "Sort"
+msgstr ""
+
+#: src/components/mail/veridian_mail_filters.tsx
 msgid "Sort order"
+msgstr ""
+
+#: src/components/mail/veridian_mail_filters.tsx
+msgid "Source"
 msgstr ""
 
 #. placeholder {0}: node.leaf?.source
@@ -13133,6 +13166,7 @@ msgid "State"
 msgstr "Estado"
 
 #: src/components/contacts/ContactDetailsDrawer.tsx
+#: src/components/mail/veridian_mail_filters.tsx
 #: src/components/messages/MessageHistoryTab.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/settings/veridian_plan_settings.tsx

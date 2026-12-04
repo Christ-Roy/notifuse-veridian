@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Badge, Input, Segmented, Select, theme } from 'antd'
+import { Badge, Checkbox, Input, Segmented, Select, theme } from 'antd'
 import { DownOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 
@@ -35,16 +35,18 @@ interface Props {
   onTri: (tri: 'interet' | 'date') => void
 }
 
-const pillStyle = (active: boolean, token: ReturnType<typeof theme.useToken>['token']): React.CSSProperties => ({
-  padding: '3px 12px',
-  borderRadius: 999,
-  fontSize: 13,
-  fontWeight: active ? 700 : 500,
-  cursor: 'pointer',
-  border: `1px solid ${active ? token.colorPrimary : token.colorBorder}`,
-  background: active ? token.colorPrimaryBg : 'transparent',
-  color: active ? token.colorPrimaryText : token.colorText
-})
+// Une ligne du panneau de filtres : un titre court, une aide éventuelle, puis le contrôle (Robert, 04/12/2026 : « ces
+// boutons sont incompréhensibles »). Chaque réglage dit ce qu'il règle.
+const Row: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => {
+  const { token } = theme.useToken()
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: token.colorTextSecondary }}>{label}</span>
+      {children}
+      {hint && <span style={{ fontSize: 11, color: token.colorTextTertiary }}>{hint}</span>}
+    </div>
+  )
+}
 
 // Barre de la boîte : boîte, trois vues (Chauds, Réponses, Tout), recherche. Le reste passe derrière « Plus de filtres ».
 export const VeridianMailFilters: React.FC<Props> = ({
@@ -56,6 +58,7 @@ export const VeridianMailFilters: React.FC<Props> = ({
   const [draft, setDraft] = useState(q)
   const lastSent = useRef(q)
   const foldedSet = !!nature || etat !== 'tous' || perimetre !== 'prospects' || refus || auto || !!min || tri === 'interet'
+  const activeCount = [!!nature, etat !== 'tous', perimetre !== 'prospects', refus, auto, !!min, tri === 'interet'].filter(Boolean).length
   const [plus, setPlus] = useState(foldedSet)
   const open = plus || foldedSet
 
@@ -97,16 +100,14 @@ export const VeridianMailFilters: React.FC<Props> = ({
           )
         }}
       />
-      <div role="radiogroup" aria-label={t`Inbox view`} data-testid="mail-vue" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {VUE_FILTERS.map((v) => {
-          const active = v === vue
-          return (
-            <button key={v} type="button" role="radio" aria-checked={active} onClick={() => onVue(v)} style={pillStyle(active, token)}>
-              {vueLabel(v)}
-            </button>
-          )
-        })}
-      </div>
+      <Segmented
+        block
+        value={vue}
+        onChange={(v) => onVue(v as VueFilter)}
+        options={VUE_FILTERS.map((v) => ({ value: v, label: vueLabel(v) }))}
+        aria-label={t`Inbox view`}
+        data-testid="mail-vue"
+      />
       <Input
         allowClear
         size="small"
@@ -122,71 +123,84 @@ export const VeridianMailFilters: React.FC<Props> = ({
         aria-expanded={open}
         aria-controls="mail-plus-de-filtres"
         onClick={() => setPlus((v) => !v)}
-        style={{ ...pillStyle(false, token), alignSelf: 'flex-start', border: 'none', padding: '2px 4px', color: token.colorTextSecondary }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer', color: token.colorTextSecondary, fontSize: 13 }}
       >
         {open ? <UpOutlined /> : <DownOutlined />} {t`More filters`}
+        {activeCount > 0 && <Badge count={activeCount} size="small" color={token.colorPrimary} />}
       </button>
       {open && (
-        <div id="mail-plus-de-filtres" data-testid="mail-plus" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div role="radiogroup" aria-label={t`Kind of message`} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {folded.map((n) => {
-              const active = n === nature
-              return (
-                <button key={n} type="button" role="radio" aria-checked={active} onClick={() => onNature(active ? undefined : n)} style={pillStyle(active, token)}>
-                  {natureLabel(n)}
-                </button>
-              )
-            })}
-          </div>
-          <div role="radiogroup" aria-label={t`Mail scope`} data-testid="mail-perimetre" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {PERIMETRE_FILTERS.map((p) => {
-              const active = p === perimetre
-              const label = p === 'hors' ? t`Outside prospecting` : p === 'tous' ? t`All mail` : t`Prospects`
-              return (
-                <button key={p} type="button" role="radio" aria-checked={active} onClick={() => onPerimetre(p)} style={pillStyle(active, token)}>
-                  {label}
-                </button>
-              )
-            })}
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" aria-pressed={refus} onClick={() => onRefus(!refus)} style={pillStyle(refus, token)}>
-              {t`Refusals`}
-            </button>
-            <button type="button" aria-pressed={auto} onClick={() => onAuto(!auto)} style={pillStyle(auto, token)}>
-              {t`Auto-replies`}
-            </button>
-            <div role="radiogroup" aria-label={t`Sort order`} style={{ display: 'flex', gap: 6 }}>
-              {(
-                [
-                  { value: 'date', label: t`By date` },
-                  { value: 'interet', label: t`By interest` }
-                ] as const
-              ).map((o) => (
-                <button key={o.value} type="button" role="radio" aria-checked={tri === o.value} onClick={() => onTri(o.value)} style={pillStyle(tri === o.value, token)}>
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div role="radiogroup" aria-label={t`Minimum interest`} data-testid="mail-interet-min" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: token.colorTextSecondary }}>{t`Minimum interest`}</span>
-            {([undefined, ...INTEREST_MIN_STEPS] as const).map((m) => {
-              const active = (min ?? undefined) === m
-              return (
-                <button key={m ?? 'tous'} type="button" role="radio" aria-checked={active} onClick={() => onMin(m)} style={pillStyle(active, token)}>
-                  {m === undefined ? t`All` : `${m}+`}
-                </button>
-              )
-            })}
-          </div>
-          <Segmented
-            size="small"
-            value={etat}
-            onChange={(v) => onEtat(v as StateFilter)}
-            options={STATE_FILTERS.map((s) => ({ value: s, label: stateLabel(s) }))}
-            aria-label={t`Handling state`}
-          />
+        <div
+          id="mail-plus-de-filtres"
+          data-testid="mail-plus"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 12, borderRadius: 8, background: token.colorFillQuaternary, border: `1px solid ${token.colorBorderSecondary}` }}
+        >
+          <Row label={t`Sort`}>
+            <Segmented
+              block
+              size="small"
+              value={tri}
+              onChange={(v) => onTri(v as 'interet' | 'date')}
+              options={[
+                { value: 'date', label: t`Newest first` },
+                { value: 'interet', label: t`Most interesting first` }
+              ]}
+              aria-label={t`Sort order`}
+            />
+          </Row>
+          <Row label={t`Minimum interest`} hint={t`Score from 0 to 100 given to each reply.`}>
+            <Segmented
+              block
+              size="small"
+              value={min ?? 0}
+              onChange={(v) => onMin(Number(v) > 0 ? Number(v) : undefined)}
+              options={[{ value: 0, label: t`All` }, ...INTEREST_MIN_STEPS.map((m) => ({ value: m, label: `${m}+` }))]}
+              aria-label={t`Minimum interest`}
+              data-testid="mail-interet-min"
+            />
+          </Row>
+          {vue === 'reponses' && (
+            <Row label={t`Also show`}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                <Checkbox checked={refus} onChange={(e) => onRefus(e.target.checked)}>
+                  {t`Polite refusals`}
+                </Checkbox>
+                <Checkbox checked={auto} onChange={(e) => onAuto(e.target.checked)}>
+                  {t`Auto-replies`}
+                </Checkbox>
+              </div>
+            </Row>
+          )}
+          <Row label={t`Kind of message`}>
+            <Select
+              size="small"
+              style={{ width: '100%' }}
+              value={nature ?? ''}
+              onChange={(v) => onNature(v ? (v as NatureFilter) : undefined)}
+              options={[{ value: '', label: t`As the view shows` }, ...folded.map((n) => ({ value: n, label: natureLabel(n) }))]}
+              aria-label={t`Kind of message`}
+            />
+          </Row>
+          <Row label={t`Source`}>
+            <Select
+              size="small"
+              style={{ width: '100%' }}
+              value={perimetre}
+              onChange={(v) => onPerimetre(v as PerimetreFilter)}
+              options={PERIMETRE_FILTERS.map((p) => ({ value: p, label: p === 'hors' ? t`Outside prospecting` : p === 'tous' ? t`All mail` : t`Prospects` }))}
+              aria-label={t`Mail scope`}
+              data-testid="mail-perimetre"
+            />
+          </Row>
+          <Row label={t`Status`}>
+            <Segmented
+              block
+              size="small"
+              value={etat}
+              onChange={(v) => onEtat(v as StateFilter)}
+              options={STATE_FILTERS.map((s) => ({ value: s, label: stateLabel(s) }))}
+              aria-label={t`Handling state`}
+            />
+          </Row>
         </div>
       )}
     </div>
