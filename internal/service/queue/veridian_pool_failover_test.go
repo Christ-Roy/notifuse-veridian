@@ -8,6 +8,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/pkg/emailerror"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1097,4 +1098,72 @@ func TestVeridianBuildFailoverCandidates_NeverSendsFromAnUnassignedProfile(t *te
 	cands := env.worker.veridianBuildFailoverCandidates(ws, entry, ws.GetIntegrationByID("tx"))
 	require.NotEmpty(t, cands, "le pool reste joignable")
 	assert.Equal(t, "nord", cands[0].IntegrationID)
+}
+
+// Incident 04/12 (ASD) : le relais de prospection-asd est resté injoignable une
+// vingtaine de minutes (connection refused, fusible ouvert). Pendant ce temps le
+// seul membre « joignable » du pool était prospection-asd-2, qui exclut ionos,
+// yahoo_aol et security_gateway : « tous les membres joignables excluent la
+// classe » a fait échouer 432 premiers mails DÉFINITIVEMENT, alors que le profil
+// principal, qui accepte ces classes, était seulement en panne passagère.
+// Un membre en panne ou en pause n'est pas une exclusion : l'entrée doit attendre.
+
+func veridianOutageWorkspace(nordPaused bool) *domain.Workspace {
+	nord := veridianTestPoolIntegration("nord", "hello@nord-propre.example")
+	nord.EmailProvider.VeridianPaused = nordPaused
+	relai := veridianTestPoolIntegration("relai", "hello@relai-agence.example")
+	relai.EmailProvider.VeridianExcludedProviderClasses = []string{"google"}
+	return veridianTestPoolWorkspace([]string{"nord", "relai"}, []domain.Integration{nord, relai}, nil)
+}
+
+func TestVeridianSelectSendable_CircuitOpenOnAcceptingMember_ExclusionOfOtherIsNotPermanent(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := veridianOutageWorkspace(false)
+	entry := veridianTestEntry("e1", "lead@gmail.com", domain.EmailQueuePayload{})
+	entry.IntegrationID = "nord"
+	entry.Payload.FromAddress = "hello@nord-propre.example"
+
+	providerErr := &emailerror.ClassifiedError{Type: emailerror.ErrorTypeProvider}
+	for i := 0; i < env.worker.circuitBreaker.GetConfig().Threshold; i++ {
+		env.worker.circuitBreaker.RecordFailure("nord", providerErr)
+	}
+
+	sel := env.worker.veridianSelectSendableIntegration(ws, entry, ws.GetIntegrationByID("nord"))
+	assert.Nil(t, sel.Candidate)
+	assert.False(t, sel.Permanent, "le profil qui accepte la classe est en panne passagère : l'entrée attend, elle n'échoue pas")
+	assert.Equal(t, domain.VeridianReasonCircuitOpen, sel.Reason)
+}
+
+func TestVeridianSelectSendable_PausedAcceptingMember_ExclusionOfOtherIsNotPermanent(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := veridianOutageWorkspace(true)
+	entry := veridianTestEntry("e1", "lead@gmail.com", domain.EmailQueuePayload{})
+	entry.IntegrationID = "nord"
+	entry.Payload.FromAddress = "hello@nord-propre.example"
+
+	sel := env.worker.veridianSelectSendableIntegration(ws, entry, ws.GetIntegrationByID("nord"))
+	require.Nil(t, sel.Candidate)
+	assert.False(t, sel.Permanent, "le profil qui accepte la classe est en pause : l'entrée attend, elle n'échoue pas")
+}
+
+func TestVeridianSelectSendable_CircuitOpenOnExcludingMember_StillPermanent(t *testing.T) {
+	// Contrôle : un membre en panne qui EXCLUT lui aussi la classe ne sauve rien,
+	// l'échec définitif reste la bonne issue (aucun membre n'acceptera jamais ce mail).
+	env := newVeridianThrottleTestEnv(t)
+	nord := veridianTestPoolIntegration("nord", "hello@nord-propre.example")
+	nord.EmailProvider.VeridianExcludedProviderClasses = []string{"google"}
+	relai := veridianTestPoolIntegration("relai", "hello@relai-agence.example")
+	relai.EmailProvider.VeridianExcludedProviderClasses = []string{"google"}
+	ws := veridianTestPoolWorkspace([]string{"nord", "relai"}, []domain.Integration{nord, relai}, nil)
+	entry := veridianTestEntry("e1", "lead@gmail.com", domain.EmailQueuePayload{})
+	entry.IntegrationID = "nord"
+	entry.Payload.FromAddress = "hello@nord-propre.example"
+
+	providerErr := &emailerror.ClassifiedError{Type: emailerror.ErrorTypeProvider}
+	for i := 0; i < env.worker.circuitBreaker.GetConfig().Threshold; i++ {
+		env.worker.circuitBreaker.RecordFailure("nord", providerErr)
+	}
+
+	sel := env.worker.veridianSelectSendableIntegration(ws, entry, ws.GetIntegrationByID("nord"))
+	assert.True(t, sel.Permanent)
 }

@@ -514,6 +514,11 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 	excludedCount := 0
 	pausedCount := 0
 	anyCircuitOpen := false
+	// unavailableMayAccept : un membre du pool en pause ou au fusible ouvert qui
+	// N'EXCLUT PAS la classe du destinataire. Il est indisponible, pas exclu : tant
+	// qu'il en reste un, « tous les membres joignables excluent la classe » ne prouve
+	// rien (incident 04/12 : relais principal coupé 20 min, 432 premiers mails perdus).
+	unavailableMayAccept := false
 	excludedClass := ""
 	var best *veridianCandidateEvaluation
 
@@ -529,6 +534,9 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 		// la file (UpdateIntegration -> WakePendingByIntegration).
 		if cand.Provider.VeridianPaused {
 			pausedCount++
+			if !w.veridianExcludedClassVerdict(workspace, cand.Provider, entry).Blocked() {
+				unavailableMayAccept = true
+			}
 			result.Evaluations = append(result.Evaluations, veridianCandidateEvaluation{Candidate: cand, Outcome: "paused"})
 			continue
 		}
@@ -545,6 +553,9 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 		}
 		if w.circuitBreaker.IsOpen(cand.IntegrationID) {
 			anyCircuitOpen = true
+			if !w.veridianExcludedClassVerdict(workspace, cand.Provider, entry).Blocked() {
+				unavailableMayAccept = true
+			}
 			result.Evaluations = append(result.Evaluations, veridianCandidateEvaluation{Candidate: cand, Outcome: "circuit_open"})
 			continue
 		}
@@ -583,7 +594,7 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 		return result
 	}
 
-	if reachable > 0 && excludedCount == reachable {
+	if reachable > 0 && excludedCount == reachable && !unavailableMayAccept {
 		result.Permanent = true
 		result.ExcludedClass = excludedClass
 		result.Reason = domain.VeridianReasonExcludedClass
@@ -608,9 +619,9 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 			result.ReasonDetail = result.Reason
 			result.Reason = domain.VeridianReasonAnchorWait
 		}
-	case reachable == 0 && anyCircuitOpen:
+	case (reachable == 0 || excludedCount == reachable) && anyCircuitOpen:
 		result.Reason = domain.VeridianReasonCircuitOpen
-	case reachable == 0 && pausedCount > 0:
+	case (reachable == 0 || excludedCount == reachable) && pausedCount > 0:
 		result.Reason = domain.VeridianReasonProfilePaused
 	default:
 		result.Reason = domain.VeridianReasonNoProfile
