@@ -83,9 +83,13 @@ RUN go build \
 
 # Stage 4: Create the runtime container (Alpine for smaller image)
 # === Veridian patch === bump 3.19 → 3.21 : alpine 3.19 EOL depuis 2025-11-01,
-# Trivy bloque via Constitution CI §13 (exit-on-eol). Alpine 3.21 supporté
-# jusqu'au 2026-11-01. Pas de pkg apk version-specific dans cette image.
-FROM alpine:3.21 AS runtime
+# Trivy bloque via Constitution CI §13 (exit-on-eol).
+# === Veridian patch 2026-12-08 === bump 3.21 → 3.25 : 3.21 EOL le 2026-11-01, la porte Trivy refusait
+# TOUTE image (run 48051948999 : 0 CVE, « Detected EOL OS alpine 3.21.10 »). 3.25 supportée jusqu'au
+# 2028-11-01. Le binaire est statique (CGO_ENABLED=0) : la base ne porte que ca-certificates, tzdata et
+# le client PostgreSQL, épinglé en 17 (postgresql17-client, 17.12 mesuré sur 3.21 ET 3.25) pour rester
+# à la version de la grappe pg-saas ; le métapaquet postgresql-client changerait de majeure sans prévenir.
+FROM alpine:3.25 AS runtime
 
 # Add necessary runtime packages
 # === Veridian patch === apk upgrade en amont pour récupérer les CVE patches
@@ -104,7 +108,7 @@ RUN apk upgrade --no-cache && \
     apk add --no-cache \
     ca-certificates \
     tzdata \
-    postgresql-client
+    postgresql17-client
 
 # Create application directory structure
 WORKDIR /app

@@ -729,11 +729,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           # === Veridian patch 2026-09-02 === le stage `runtime` (Dockerfile,
-          # `FROM alpine:3.21 AS runtime`) est EXCLU du cache de couches, et les
+          # `FROM alpine:3.25 AS runtime`) est EXCLU du cache de couches, et les
           # images de base sont re-résolues à chaque build.
           #
           # Pourquoi : `RUN apk upgrade --no-cache` ne se réexécute jamais tant que
-          # sa clé de cache est stable, or elle l'est (le tag alpine:3.21 pointe sur
+          # sa clé de cache est stable, or elle l'est (le tag alpine:3.25 pointe sur
           # le même digest pendant des semaines). Mesuré sur le run 33254429451 :
           # `#24 [stage-3 2/7] RUN apk upgrade … CACHED`. Conséquence : l'image
           # embarquait libpq 17.10-r0 (9 CVE HIGH d'exécution de code arbitraire)
