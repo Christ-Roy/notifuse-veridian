@@ -233,6 +233,22 @@ job "notifuse" {
             ignore_warnings = false
           }
         }
+        # 08/12/2026 (fiche 50 de nomad-veridian) : /healthz ne prend PAS le verrou du gestionnaire de connexions des bases
+        # d'espace. Le 07/12 une copie a garde ce verrou 20 h : /healthz a 200, toute l'API en 000. /health lit les stats du
+        # pool sous ce verrou, sans reseau : il pend exactement quand la copie est figee (mesure : 000 a 5 s sur la figee,
+        # 200 sur la saine). Meme politique que ci-dessus : 90 s de gel continu avant redemarrage.
+        check {
+          name     = "verrou-bases-espace"
+          type     = "http"
+          path     = "/health"
+          interval = "15s"
+          timeout  = "5s"
+          check_restart {
+            limit           = 6
+            grace           = "90s"
+            ignore_warnings = false
+          }
+        }
       }
       config {
         # Durcissement Unix : empeche un processus non privilegie d'elever ses
@@ -340,6 +356,11 @@ DB_MAX_CONNECTIONS=45
 DB_MAX_CONNECTIONS_PER_DB=2
 DB_CONNECTION_MAX_IDLE_TIME=15s
 DB_CONNECTION_MAX_LIFETIME=5m
+# 08/12/2026 (nomad-veridian, fiche 50) : borne TOUTE ouverture lib/pq (dial + poignee de main), y compris les chemins sans
+# contexte (EnsureWorkspaceDatabaseExists, acquireWorkspaceLock : sql.Open + context.Background). Le 07/12, l'un d'eux a lu
+# 20 h une session HAProxy orpheline SOUS le verrou global du gestionnaire de connexions : une copie sur deux figee.
+# lib/pq v1.10.9 lit PGCONNECT_TIMEOUT et l'applique au dial ET au startup (vu : Ping bloque > 20 s sans, rend la main a 3 s avec 3).
+PGCONNECT_TIMEOUT=10
 TASK_SCHEDULER_ENABLED=true
 TASK_SCHEDULER_INTERVAL=20s
 TASK_SCHEDULER_MAX_TASKS=100
