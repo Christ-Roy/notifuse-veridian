@@ -356,11 +356,9 @@ DB_MAX_CONNECTIONS=45
 DB_MAX_CONNECTIONS_PER_DB=2
 DB_CONNECTION_MAX_IDLE_TIME=15s
 DB_CONNECTION_MAX_LIFETIME=5m
-# 08/12/2026 (nomad-veridian, fiche 50) : borne TOUTE ouverture lib/pq (dial + poignee de main), y compris les chemins sans
-# contexte (EnsureWorkspaceDatabaseExists, acquireWorkspaceLock : sql.Open + context.Background). Le 07/12, l'un d'eux a lu
-# 20 h une session HAProxy orpheline SOUS le verrou global du gestionnaire de connexions : une copie sur deux figee.
-# lib/pq v1.10.9 lit PGCONNECT_TIMEOUT et l'applique au dial ET au startup (vu : Ping bloque > 20 s sans, rend la main a 3 s avec 3).
-PGCONNECT_TIMEOUT=10
+# PAS de PGCONNECT_TIMEOUT (08/12/2026, fiche 50 de nomad-veridian) : avec connect_timeout, lib/pq annule le contexte de
+# numerotation des la connexion TCP etablie, et la garde de poignee de main de pkg/pgdial (attachee a ce contexte) ferme
+# alors la connexion : « failed to ping system database: use of closed network connection » en boucle (staging, run 48053492445).
 TASK_SCHEDULER_ENABLED=true
 TASK_SCHEDULER_INTERVAL=20s
 TASK_SCHEDULER_MAX_TASKS=100

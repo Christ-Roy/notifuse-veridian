@@ -229,8 +229,6 @@ EOH
         env         = true
         data        = <<EOH
 SERVER_PORT=8081
-# Parite avec la prod (08/12/2026, fiche 50 de nomad-veridian) : toute ouverture lib/pq bornee a 10 s, poignee de main comprise.
-PGCONNECT_TIMEOUT=10
 # Relais SMTP (fiche 71). Certificat GÉRÉ par l'application (Let's Encrypt, DNS Cloudflare) : pas de
 # certificat copié ici. L'interrupteur du relais et le contact ACME vivent dans les réglages système
 # (VERIDIAN_SMTP_RELAY_ENABLED n'est plus posé : le réglage s'applique). VERIDIAN_RELAY_CERT_MANAGED=true
