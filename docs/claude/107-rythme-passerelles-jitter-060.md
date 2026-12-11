@@ -60,3 +60,6 @@ puis replanifiée, jamais celle de l'envoi parti ; et la fenêtre de 8 ne voyait
   d'autres classes partent entre deux) ; rouge si la préférence par classe est neutralisée, rouge si le crochet
   d'envoi ne mémorise plus (`TestVeridianObserveSent_RemembersSentEditor`).
 - Mesure réelle : plus longue série d'un même éditeur sur un jour d'envoi, tant qu'au moins deux éditeurs attendent.
+  Commande : `scripts/veridian/mesure-alternance.py <espace> <depuis RFC3339>` (lecture seule ; `--selftest`).
+  11/12 robertbrunon : avant correctif 12 envois, plus longue série 2 (deux fois) ; après (14:40-18:00 UTC)
+  6 envois, 4 éditeurs, plus longue série 1. Échantillon court : relire la journée pleine du lundi 14/12.
