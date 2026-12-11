@@ -23,10 +23,8 @@ brique = une fiche + une ligne d'index.
    `scripts/veridian/frozen-files-check.sh`. → `docs/veridian/MODULARITE.md`**
    **Exception (07/10/2026) : la console React (`console/`) est la nôtre**, plus fusionnée
    depuis l'upstream (Go seulement). Nouvelles pages dans des `veridian_*.tsx`. → `53`
-3. **Zéro mail cold réel en test.** Les preuves passent par l'endpoint
-   `cold-simulate` (staging-only, 503 hors staging) ou un sink SMTP local
-   (`smtp-sink`) — jamais un vrai envoi sans le flag `--real-send` et le GO explicite
-   du lead. → `05`, `13`, `14`
+3. **Zéro mail cold réel en test.** Preuves par `cold-simulate` (503 hors staging) ou le sink
+   `smtp-sink` ; un vrai envoi exige `--real-send` et le GO du lead. → `05`, `13`, `14`
 4. **La cascade de protection réputation est un empilement de gates dans le worker**
    (pause profil → circuit breaker → exclusion → throttle minute → daily cap → per-sender cap →
    sending window → relais ZEN → étalement → pré-filtre → anti-hash), résolue `broadcast → infra → workspace →
@@ -57,9 +55,8 @@ brique = une fiche + une ligne d'index.
 10. **Migrations en Expand & Contract strict.** Le tag Docker précédent doit tourner
     sur le schéma actuel ; `DROP COLUMN`/`NOT NULL` sur une table peuplée = deux PR
     sur deux déploiements. → `48`
-11. **Le rate-limit global de l'API doit rester câblé sur `a.mux`** (défense OWASP
-    API4:2023) ; un garde-fou Husky/CI bloque si dé-câblé — ne jamais le contourner.
-    → `44`
+11. **Le rate-limit global de l'API reste câblé sur `a.mux`** (OWASP API4:2023) ; un
+    garde-fou Husky/CI bloque si dé-câblé. → `44`
 12. **Tout cross-app (identité, membership, billing) passe par le Hub, jamais
     app→app direct.** Un `hub_user_id` n'est jamais réécrit sur un user existant sans
     audit ni migration ; un lien différent est refusé, un lien ne s'écrit que si le Hub atteste
@@ -166,7 +163,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `60` capacité d'un profil (lot 6), CLI agent
 - `62` « pourquoi ça n'envoie pas » (V62) : raison de report, `queue.explain`
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
-- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35
+- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35 ; alternance des éditeurs mesurée en vrai : `scripts/veridian/mesure-alternance.py <espace> <depuis RFC3339>` (plus longue série, 1 attendu)
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`)
 - `67` liste blanche IMAP/SMTP `NOTIFUSE_TRUSTED_INTERNAL_HOSTS`, owner-only invitations
