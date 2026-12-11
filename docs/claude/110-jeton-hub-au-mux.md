@@ -1,4 +1,4 @@
-# 109 — Le jeton d'app du Hub accepté au niveau du mux (contrat CLI, 11/12/2026)
+# 110 — Le jeton d'app du Hub accepté au niveau du mux (contrat CLI, 11/12/2026)
 
 Contrat : `veridian-hub/docs/CONTRAT-CLI.md` (figé le 11/12). Code : `internal/veridian/hubapi/` (garde), vérificateur partagé
 `internal/veridian/mcp` (`VerifyApp`, `NewHubVerifier`), branchement `internal/app/veridian_wiring.go` (`veridianWrapHandler`).

@@ -112,7 +112,7 @@ func (g *Gate) check(ctx context.Context, tok, method string) (*mcp.Claims, int,
 			return nil, http.StatusUnauthorized, "adresse non prouvée"
 		}
 	case "service":
-		// Les comptes de service ne sont pas encore servis par Mail (fiche 109) : refus net, jamais de repli.
+		// Les comptes de service ne sont pas encore servis par Mail (fiche 110) : refus net, jamais de repli.
 		return nil, http.StatusForbidden, "compte de service non servi par cette application"
 	default:
 		return nil, http.StatusUnauthorized, "sujet du jeton inconnu"

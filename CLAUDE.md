@@ -100,7 +100,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 **Sécurité & API**
 - `10` redaction exhaustive des credentials workspace API
 - `76` export opérateur SMTP/IMAP
-- `77` couverture CLI embarquée (chaque route `/api/*` a sa commande, MANIFEST) et distribution du CLI
+- `77` couverture CLI embarquée (route `/api/*` = commande, MANIFEST), distribution
 - `44` rate-limit global de l'API (OWASP API4:2023)
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
 - `109` **connexion par le Hub, OIDC** (client `huboidc`, bouton unique, `prompt=none`, back-channel)
@@ -111,7 +111,8 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `75` lot L4 : aperçu e-mail en bac à sable, Liquid des contacts, mutants
 - `80` identité : Hub source, `hub_user_id`, lien unique, `/api/hub/*`, code local fermé si relié
 - `82` essai du Hub (jamais appliqué), signal d'activité ; `90` Réglages > Plan
-- `83` MCP derrière la porte du Hub (JWT ES256, outils filtrés), installation dans la carte `99`
+- `83` MCP derrière la porte du Hub (JWT ES256, outils filtrés), installation `99`
+- `110` **jeton d'app du Hub au mux** (ES256 → natif, `/api/*`) : `hubapi`
 - `84` **boîtes louées** : une porte, Notifuse, aucun tiers
 - `97` **domaines d'envoi** : DKIM d=<domaine du client>, SPF `_spf-envoi.veridian.site`, `sendingDomains.*`
 - `81` capacité base : connexions, incident du 07/11
@@ -165,7 +166,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `60` capacité d'un profil (lot 6), CLI agent
 - `62` « pourquoi ça n'envoie pas » (V62) : raison de report, `queue.explain`
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
-- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35 ; alternance mesurée : `notifuse logs:alternance <espace> --since <RFC3339>` (1 attendu)
+- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35 ; alternance : `notifuse logs:alternance <espace> --since <RFC3339>`
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`)
 - `67` liste blanche IMAP/SMTP `NOTIFUSE_TRUSTED_INTERNAL_HOSTS`, owner-only invitations

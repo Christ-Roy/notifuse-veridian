@@ -54,7 +54,7 @@ enverra deux JWT décodés, un admin et un ordinaire, dès que VER-282 et VER-28
 
 ### Retrait en deux temps (état au 11/12)
 
-- **Le jeton du Hub est accepté au niveau du mux** (fiche 109) : un JWT d'app ES256 est traduit en jeton natif avant tout routage, donc
+- **Le jeton du Hub est accepté au niveau du mux** (fiche 110) : un JWT d'app ES256 est traduit en jeton natif avant tout routage, donc
   toutes les routes upstream (contacts, broadcasts, templates, analytics…) l'acceptent, pas seulement les routes Veridian. Les routes
   HMAC-seules (hors `RegisterRoutes`, ex. `/api/veridian/membres`) restent à basculer route par route.
 
