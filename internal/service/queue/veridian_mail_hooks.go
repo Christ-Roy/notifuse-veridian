@@ -31,6 +31,9 @@ func SetVeridianSentObserver(o SentObserver) {
 // veridianObserveSent est appelé par le worker juste après l'enregistrement de l'envoi réussi.
 // Il ne bloque jamais et n'échoue jamais : l'observateur travaille à part.
 func veridianObserveSent(workspace *domain.Workspace, entry *domain.EmailQueueEntry) {
+	if workspace != nil && entry != nil {
+		veridianRememberSent(workspace.ID, entry.ID) // tourniquet : dernier envoi parti (veridian_class_rotation.go)
+	}
 	if h := sentObserver.Load(); h != nil && h.o != nil && workspace != nil && entry != nil {
 		h.o.OnSent(workspace, entry)
 	}

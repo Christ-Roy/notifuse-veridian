@@ -50,3 +50,45 @@ func VeridianRotateByKey(entries []*EmailQueueEntry, last string, keyOf func(*Em
 	}
 	return out
 }
+
+// VeridianPreferOtherKeyPerClass (11/12/2026) : dans chaque palier, la PREMIÈRE entrée d'une classe ne repart pas de
+// la clé du dernier envoi RÉELLEMENT PARTI de cette classe, si une autre entrée de la même classe et d'une autre clé
+// existe dans le palier ; cette autre entrée prend sa place (les autres glissent d'un cran, ordre conservé).
+// Pourquoi : une classe bridée (passerelles : un envoi toutes les ~37 min) ne laisse partir que sa première entrée du
+// lot ; le tourniquet par lot ne voyait ni le dernier envoi parti de la classe, ni au-delà de sa fenêtre de 8.
+// Mesuré le 03/12 : trois envois de suite vers le même éditeur (Mailinblack) alors que la file en comptait dix.
+// classOf et keyOf doivent être purs ; lastByClass vide ou nil : sortie identique à l'entrée.
+func VeridianPreferOtherKeyPerClass(entries []*EmailQueueEntry, keyOf, classOf func(*EmailQueueEntry) string, lastByClass map[string]string) []*EmailQueueEntry {
+	out := append([]*EmailQueueEntry(nil), entries...)
+	if len(lastByClass) == 0 || keyOf == nil || classOf == nil {
+		return out
+	}
+	for start := 0; start < len(out); {
+		end := start + 1
+		for end < len(out) && out[end].Priority == out[start].Priority && out[end].VeridianFollowup == out[start].VeridianFollowup {
+			end++
+		}
+		seen := map[string]bool{}
+		for i := start; i < end; i++ {
+			c := classOf(out[i])
+			if seen[c] {
+				continue
+			}
+			seen[c] = true
+			last := lastByClass[c]
+			if last == "" || keyOf(out[i]) != last {
+				continue
+			}
+			for j := i + 1; j < end; j++ {
+				if classOf(out[j]) == c && keyOf(out[j]) != last {
+					moved := out[j]
+					copy(out[i+1:j+1], out[i:j])
+					out[i] = moved
+					break
+				}
+			}
+		}
+		start = end
+	}
+	return out
+}

@@ -44,3 +44,19 @@ guilhemjacquet et arnaudcapitaine07 ont 0,35 mais aucune classe bridée : jitter
   résolveur, il permet des écarts à 0,1 × intervalle : à corriger par décision (non modifié ici).
 - Mesure réelle après 8a93cd28 : aucun envoi depuis le déploiement (22:09 UTC le 02/12), la fenêtre rouvre le
   03/12 à 07:00 UTC.
+
+## Alternance des éditeurs : mémoire des envois PARTIS (11/12/2026)
+
+Mesuré le 03/12 (robertbrunon, 10:54-12:22) : trois envois de suite vers Mailinblack alors que la file comptait dix
+éditeurs. Cause : le tourniquet mémorisait la clé de la DERNIÈRE ENTRÉE DU LOT réordonné, souvent une entrée bridée
+puis replanifiée, jamais celle de l'envoi parti ; et la fenêtre de 8 ne voyait pas les passerelles plus loin.
+
+- Le lot garde la clé de chaque entrée (`veridianOrderBatch`) ; l'envoi réussi (`veridianObserveSent`) la relit
+  (`veridianRememberSent`) et la mémorise, globalement et PAR CLASSE.
+- `domain.VeridianPreferOtherKeyPerClass` : la première entrée de chaque classe ne repart pas de la clé du dernier
+  envoi parti de cette classe si une autre clé de la même classe attend dans le palier (tout le palier, sans fenêtre).
+  Jamais au travers d'un palier (priorité, relance).
+- Épreuve : `TestClassRotationProdLoop_NoSameEditorTwiceInARow` rejoue la boucle de prod (une passerelle par lot,
+  d'autres classes partent entre deux) ; rouge si la préférence par classe est neutralisée, rouge si le crochet
+  d'envoi ne mémorise plus (`TestVeridianObserveSent_RemembersSentEditor`).
+- Mesure réelle : plus longue série d'un même éditeur sur un jour d'envoi, tant qu'au moins deux éditeurs attendent.

@@ -88,3 +88,69 @@ func TestVeridianRotateByKey_HeadNeverStarved(t *testing.T) {
 	}
 	assert.LessOrEqual(t, pos, 1, "la tête part au plus tard au deuxième rang")
 }
+
+func prefIDs(out []*EmailQueueEntry) []string {
+	ids := make([]string, 0, len(out))
+	for _, e := range out {
+		ids = append(ids, e.ID)
+	}
+	return ids
+}
+
+func prefFuncs(keys map[string]string) (func(*EmailQueueEntry) string, func(*EmailQueueEntry) string) {
+	keyOf := func(e *EmailQueueEntry) string { return keys[e.ID] }
+	classOf := func(e *EmailQueueEntry) string {
+		k := keys[e.ID]
+		for i := 0; i < len(k); i++ {
+			if k[i] == '/' {
+				return k[:i]
+			}
+		}
+		return k
+	}
+	return keyOf, classOf
+}
+
+// La tête de la classe passerelle reprenait l'éditeur du dernier envoi parti : une autre passerelle, plus loin dans le
+// lot (au-delà de la fenêtre de 8), passe devant ; l'ordre des autres est conservé.
+func TestVeridianPreferOtherKeyPerClass_HeadAvoidsLastSentEditor(t *testing.T) {
+	keys := map[string]string{"a": "security_gateway/mailinblack", "b": "google", "c": "security_gateway/mailinblack", "d": "microsoft"}
+	entries := []*EmailQueueEntry{rotEntry("a", "s", "", 5, false), rotEntry("b", "s", "", 5, false), rotEntry("c", "s", "", 5, false), rotEntry("d", "s", "", 5, false)}
+	for i := 0; i < 9; i++ {
+		id := string(rune('e' + i))
+		keys[id] = "orange"
+		entries = append(entries, rotEntry(id, "s", "", 5, false))
+	}
+	keys["z"] = "security_gateway/hornetsecurity"
+	entries = append(entries, rotEntry("z", "s", "", 5, false))
+	keyOf, classOf := prefFuncs(keys)
+	out := VeridianPreferOtherKeyPerClass(entries, keyOf, classOf, map[string]string{"security_gateway": "security_gateway/mailinblack"})
+	assert.Equal(t, "z", out[0].ID, "la première passerelle du lot n'est plus Mailinblack")
+	assert.Equal(t, []string{"z", "a", "b", "c", "d"}, prefIDs(out)[:5])
+	assert.Len(t, out, len(entries))
+}
+
+func TestVeridianPreferOtherKeyPerClass_NoOtherEditorUnchanged(t *testing.T) {
+	keys := map[string]string{"a": "security_gateway/mailinblack", "b": "google", "c": "security_gateway/mailinblack"}
+	entries := []*EmailQueueEntry{rotEntry("a", "s", "", 5, false), rotEntry("b", "s", "", 5, false), rotEntry("c", "s", "", 5, false)}
+	keyOf, classOf := prefFuncs(keys)
+	out := VeridianPreferOtherKeyPerClass(entries, keyOf, classOf, map[string]string{"security_gateway": "security_gateway/mailinblack"})
+	assert.Equal(t, []string{"a", "b", "c"}, prefIDs(out))
+}
+
+// Jamais au travers d'un palier : une relance ou une priorité différente ne se fait pas doubler.
+func TestVeridianPreferOtherKeyPerClass_KeepsTiers(t *testing.T) {
+	keys := map[string]string{"a": "security_gateway/mailinblack", "b": "security_gateway/vade"}
+	entries := []*EmailQueueEntry{rotEntry("a", "s", "", 5, true), rotEntry("b", "s", "", 5, false)}
+	keyOf, classOf := prefFuncs(keys)
+	out := VeridianPreferOtherKeyPerClass(entries, keyOf, classOf, map[string]string{"security_gateway": "security_gateway/mailinblack"})
+	assert.Equal(t, []string{"a", "b"}, prefIDs(out))
+}
+
+func TestVeridianPreferOtherKeyPerClass_NoMemoryOrOtherClassUnchanged(t *testing.T) {
+	keys := map[string]string{"a": "security_gateway/mailinblack", "b": "security_gateway/vade", "c": "google", "d": "google"}
+	entries := []*EmailQueueEntry{rotEntry("a", "s", "", 5, false), rotEntry("b", "s", "", 5, false), rotEntry("c", "s", "", 5, false), rotEntry("d", "s", "", 5, false)}
+	keyOf, classOf := prefFuncs(keys)
+	assert.Equal(t, []string{"a", "b", "c", "d"}, prefIDs(VeridianPreferOtherKeyPerClass(entries, keyOf, classOf, nil)))
+	assert.Equal(t, []string{"a", "b", "c", "d"}, prefIDs(VeridianPreferOtherKeyPerClass(entries, keyOf, classOf, map[string]string{"orange": "orange"})))
+}

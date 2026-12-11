@@ -16,7 +16,52 @@ import (
 
 const veridianClassRotationWindow = 8
 
-var veridianLastRotationKey sync.Map // workspaceID -> clé du dernier envoi (string)
+var veridianLastRotationKey sync.Map // workspaceID -> clé du dernier envoi RÉELLEMENT PARTI (string)
+
+// 11/12/2026 : la mémoire suit les envois partis, plus la fin du lot. Avant, la clé mémorisée était celle de la
+// dernière entrée du lot réordonné, souvent une entrée bridée et replanifiée : trois envois de suite vers le même
+// éditeur de passerelle le 03/12 (robertbrunon, 10:54-12:22). Le lot courant garde la clé de chacune de ses entrées
+// (le worker traite un lot par espace, en séquence) ; l'envoi réussi (veridianObserveSent) la relit et la mémorise,
+// globalement et par classe.
+var (
+	veridianBatchKeys       sync.Map // workspaceID -> map[entryID]clé (lot en cours)
+	veridianLastSentByClass sync.Map // workspaceID -> *veridianClassMemory
+)
+
+type veridianClassMemory struct {
+	mu   sync.Mutex
+	last map[string]string // classe -> clé du dernier envoi parti de cette classe
+}
+
+func veridianClassOfKey(key string) string {
+	if i := strings.IndexByte(key, '/'); i >= 0 {
+		return key[:i]
+	}
+	return key
+}
+
+func veridianClassMemoryOf(workspaceID string) *veridianClassMemory {
+	v, _ := veridianLastSentByClass.LoadOrStore(workspaceID, &veridianClassMemory{last: map[string]string{}})
+	return v.(*veridianClassMemory)
+}
+
+// veridianRememberSent mémorise la clé d'un envoi réellement parti (appelé à l'envoi réussi). Entrée hors du lot
+// courant (clé inconnue) : rien.
+func veridianRememberSent(workspaceID, entryID string) {
+	v, ok := veridianBatchKeys.Load(workspaceID)
+	if !ok {
+		return
+	}
+	key, ok := v.(map[string]string)[entryID]
+	if !ok || key == "" {
+		return
+	}
+	veridianLastRotationKey.Store(workspaceID, key)
+	m := veridianClassMemoryOf(workspaceID)
+	m.mu.Lock()
+	m.last[veridianClassOfKey(key)] = key
+	m.mu.Unlock()
+}
 
 func veridianClassRotationDisabled() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("VERIDIAN_CLASS_ROTATION"))) {
@@ -48,13 +93,30 @@ func (w *EmailQueueWorker) veridianRotateEntries(workspaceID string, entries []*
 	for _, e := range entries {
 		keys[e] = w.veridianRecipientKey(e)
 	}
+	return veridianOrderBatch(workspaceID, entries, keys)
+}
+
+// veridianOrderBatch : ordre d'envoi d'un lot dont les clés sont connues (chemin de prod, testable sans worker).
+// Mémorise les clés du lot pour veridianRememberSent, puis alterne les clés (tourniquet) et écarte, en tête de chaque
+// classe, la clé de son dernier envoi parti.
+func veridianOrderBatch(workspaceID string, entries []*domain.EmailQueueEntry, keys map[*domain.EmailQueueEntry]string) []*domain.EmailQueueEntry {
+	byID := make(map[string]string, len(entries))
+	for _, e := range entries {
+		byID[e.ID] = keys[e]
+	}
+	veridianBatchKeys.Store(workspaceID, byID)
 	last := ""
 	if v, ok := veridianLastRotationKey.Load(workspaceID); ok {
 		last = v.(string)
 	}
-	out := domain.VeridianRotateByKey(entries, last, func(e *domain.EmailQueueEntry) string { return keys[e] }, veridianClassRotationWindow)
-	if len(out) > 0 {
-		veridianLastRotationKey.Store(workspaceID, keys[out[len(out)-1]])
+	keyOf := func(e *domain.EmailQueueEntry) string { return keys[e] }
+	out := domain.VeridianRotateByKey(entries, last, keyOf, veridianClassRotationWindow)
+	m := veridianClassMemoryOf(workspaceID)
+	m.mu.Lock()
+	lastByClass := make(map[string]string, len(m.last))
+	for c, k := range m.last {
+		lastByClass[c] = k
 	}
-	return out
+	m.mu.Unlock()
+	return domain.VeridianPreferOtherKeyPerClass(out, keyOf, func(e *domain.EmailQueueEntry) string { return veridianClassOfKey(keys[e]) }, lastByClass)
 }

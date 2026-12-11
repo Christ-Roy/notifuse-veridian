@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"testing"
@@ -195,4 +196,106 @@ func TestClassRotationDay_MutantJitter090BreaksFloor(t *testing.T) {
 	}
 	t.Logf("mutant jitter 0.90 : graines dont l'écart descend sous 0,4 x intervalle = %d/20", below)
 	assert.Greater(t, below, 0, "mutant rouge : la règle des 0,4 x intervalle doit détecter le jitter 0,9")
+}
+
+// Boucle de PROD rejouée (11/12/2026) : à chaque lot, la classe passerelle (bridée) ne laisse partir que sa première
+// entrée ; le lot est complété par d'autres classes, dont la dernière ferme le lot. L'envoi réussi passe par
+// veridianRememberSent, comme veridianObserveSent. Le 03/12, la mémoire prise en fin de lot avait laissé partir trois
+// Mailinblack de suite. Exigé : jamais deux envois de suite vers le même éditeur tant qu'un autre attend.
+func gatewayRunsInProdLoop(t *testing.T, remember func(ws, id string)) int {
+	t.Helper()
+	ws := "ws-boucle-" + t.Name()
+	editors := []string{"mailinblack", "mailinblack", "mailinblack", "mailinblack", "hornetsecurity", "hornetsecurity",
+		"vade", "mailinblack", "xefi", "hornetsecurity", "mailinblack", "mimecast"}
+	var gw []*domain.EmailQueueEntry
+	keys := map[*domain.EmailQueueEntry]string{}
+	for i, ed := range editors {
+		e := &domain.EmailQueueEntry{ID: fmt.Sprintf("gw-%02d", i), SourceID: "auto", Priority: 5}
+		keys[e] = "security_gateway/" + ed
+		gw = append(gw, e)
+	}
+	var sent []string
+	for tour := 0; len(gw) > 0; tour++ {
+		batch := append([]*domain.EmailQueueEntry(nil), gw...)
+		for j := 0; j < 10; j++ { // autres classes du lot : la dernière ferme le lot
+			o := &domain.EmailQueueEntry{ID: fmt.Sprintf("o-%d-%d", tour, j), SourceID: "auto", Priority: 5}
+			keys[o] = []string{"google", "microsoft", "orange"}[j%3]
+			batch = append(batch, o)
+		}
+		order := veridianOrderBatch(ws, batch, keys)
+		for _, e := range order {
+			if veridianClassOfKey(keys[e]) != domain.ProviderClassSecurityGateway {
+				continue
+			}
+			editorsLeft := map[string]bool{}
+			for _, r := range gw {
+				editorsLeft[keys[r]] = true
+			}
+			if len(editorsLeft) < 2 {
+				sent = append(sent, "fin")
+			}
+			sent = append(sent, keys[e])
+			remember(ws, e.ID)
+			for i, r := range gw {
+				if r == e {
+					gw = append(gw[:i], gw[i+1:]...)
+					break
+				}
+			}
+			break // classe bridée : une seule passerelle par lot
+		}
+		// Comme en prod, d'autres classes partent aussi entre deux passerelles : la mémoire globale passe à elles.
+		for _, e := range order {
+			if veridianClassOfKey(keys[e]) != domain.ProviderClassSecurityGateway {
+				remember(ws, e.ID)
+				break
+			}
+		}
+	}
+	run, worst := 1, 1
+	for i := 1; i < len(sent); i++ {
+		if sent[i] == "fin" {
+			break
+		}
+		if sent[i] == sent[i-1] {
+			run++
+		} else {
+			run = 1
+		}
+		if run > worst {
+			worst = run
+		}
+	}
+	return worst
+}
+
+func TestClassRotationProdLoop_NoSameEditorTwiceInARow(t *testing.T) {
+	assert.Equal(t, 1, gatewayRunsInProdLoop(t, veridianRememberSent), "deux envois de suite vers le même éditeur de passerelle")
+}
+
+// Mutant : l'ancienne mémoire (fin du lot, jamais l'envoi parti) laisse repartir le même éditeur.
+func TestClassRotationProdLoop_MutantBatchEndMemoryRepeats(t *testing.T) {
+	ancienne := func(ws, id string) {
+		v, _ := veridianBatchKeys.Load(ws)
+		_ = v
+		veridianLastSentByClass.Delete(ws) // aucune mémoire par classe, comme avant le 11/12
+	}
+	assert.Greater(t, gatewayRunsInProdLoop(t, ancienne), 1, "sans mémoire des envois partis, le même éditeur repart")
+}
+
+// Le crochet d'envoi réussi (veridianObserveSent, appelé par le worker) mémorise la clé de l'entrée partie, par classe.
+func TestVeridianObserveSent_RemembersSentEditor(t *testing.T) {
+	ws := "ws-crochet-envoi"
+	a := &domain.EmailQueueEntry{ID: "a", Priority: 5}
+	b := &domain.EmailQueueEntry{ID: "b", Priority: 5}
+	keys := map[*domain.EmailQueueEntry]string{a: "security_gateway/mailinblack", b: "google"}
+	veridianOrderBatch(ws, []*domain.EmailQueueEntry{a, b}, keys)
+	veridianObserveSent(&domain.Workspace{ID: ws}, a)
+	m := veridianClassMemoryOf(ws)
+	m.mu.Lock()
+	got := m.last["security_gateway"]
+	m.mu.Unlock()
+	assert.Equal(t, "security_gateway/mailinblack", got)
+	v, _ := veridianLastRotationKey.Load(ws)
+	assert.Equal(t, "security_gateway/mailinblack", v)
 }
