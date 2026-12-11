@@ -27,6 +27,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/http/middleware"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
@@ -103,7 +104,8 @@ func (h *VeridianHandler) SetFrozenCache(cache *middleware.FrozenMemberCache) {
 // Utilise les patterns Go 1.22+ "METHOD path" pour matcher la methode
 // et extraire {id} via r.PathValue("id").
 func (h *VeridianHandler) RegisterRoutes(mux *http.ServeMux, hubSecret string) {
-	hmac := middleware.VeridianHMACMiddleware(hubSecret)
+	// Garde des routes admin : la signature HMAC du Hub, ou un jeton d'accès du Hub d'un administrateur plateforme (fiche 109).
+	hmac := hubapi.NewGate(nil, middleware.VeridianHMACMiddleware(hubSecret)).AdminOrHMAC()
 	// Idempotency middleware : se chaine APRES HMAC (auth d'abord) et AVANT
 	// le handler. Passthrough si idempotencyRepo nil OU si le client n'envoie
 	// pas le header Idempotency-Key. Voir middleware/veridian_idempotency.go.

@@ -176,3 +176,20 @@ func TestParseJWKS_IgnoreLesClesInutilisables(t *testing.T) {
 	_, err = parseJWKS([]byte(`pas du json`))
 	assert.Error(t, err)
 }
+
+// VerifyApp (contrat CLI §1 et §4) accepte un JWT de compte de service sans email, là où la porte MCP l'exige.
+func TestVerifyApp_AccepteUnServiceSansEmailQueLaPorteMCPRefuse(t *testing.T) {
+	k := newHubKey(t, "k-app")
+	srv, _ := jwksServer(t, k)
+	v := &Verifier{JWKSURL: srv.URL, Issuer: testIss, Audience: "notifuse"}
+	tok := k.sign(t, func(c *Claims) {
+		c.Audience = jwt.ClaimStrings{"notifuse"}
+		c.Email, c.EmailVerified = "", false
+		c.VeridianSujet = "service"
+	})
+	c, err := v.VerifyApp(context.Background(), tok)
+	require.NoError(t, err)
+	assert.Equal(t, "service", c.VeridianSujet)
+	_, err = v.Verify(context.Background(), tok)
+	assert.Error(t, err, "la porte MCP exige toujours un email vérifié")
+}

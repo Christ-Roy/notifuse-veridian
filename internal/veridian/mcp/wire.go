@@ -44,11 +44,7 @@ func init() {
 				return fmt.Errorf("mcp: mux ou service d'authentification absent")
 			}
 			Mount(h.Mux(), &Handler{
-				Verifier: &Verifier{
-					JWKSURL:  envOr("VERIDIAN_HUB_JWKS_URL", defaultJWKSURL),
-					Issuer:   envOr("VERIDIAN_HUB_ISSUER", defaultIssuer),
-					Audience: envOr("VERIDIAN_MCP_AUDIENCE", defaultAudience),
-				},
+				Verifier:   NewHubVerifier(envOr("VERIDIAN_MCP_AUDIENCE", defaultAudience)),
 				Store:      &SQLStore{DB: h.DB()},
 				Dispatcher: &MuxDispatcher{Mux: h.Mux(), Auth: h.AuthService(), DB: h.DB()},
 				Logger:     h.Logger(),
@@ -56,6 +52,16 @@ func init() {
 			return nil
 		},
 	})
+}
+
+// NewHubVerifier : vérificateur des jetons du Hub pour une audience donnée (émetteur et JWKS par environnement, défauts
+// publics). Partagé par le serveur MCP et le garde des routes /api/* (internal/veridian/hubapi).
+func NewHubVerifier(audience string) *Verifier {
+	return &Verifier{
+		JWKSURL:  envOr("VERIDIAN_HUB_JWKS_URL", defaultJWKSURL),
+		Issuer:   envOr("VERIDIAN_HUB_ISSUER", defaultIssuer),
+		Audience: audience,
+	}
 }
 
 // Mount pose POST /api/mcp. L'authentification est celle du Hub (JWT ES256), pas celle des utilisateurs.

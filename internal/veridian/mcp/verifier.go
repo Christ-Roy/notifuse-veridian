@@ -32,6 +32,11 @@ type Claims struct {
 	TenantID string `json:"tenant_id,omitempty"`
 	// Act : l'app qui agit pour l'utilisateur (jeton d'action, RFC 8693). Jamais accepte sur /api/mcp.
 	Act *Actor `json:"act,omitempty"`
+	// Claims du JWT d'app (contrat CLI §4) : sujet « personne » ou « service », organisation, rôle plateforme.
+	VeridianSujet  string `json:"veridian_sujet,omitempty"`
+	VeridianOrg    string `json:"veridian_org,omitempty"`
+	VeridianRole   string `json:"veridian_role,omitempty"`
+	VeridianCompte string `json:"veridian_compte,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -48,6 +53,7 @@ const (
 	jwksTTL        = time.Hour        // cache maximal des cles (contrat)
 	jwksMinRefetch = 30 * time.Second // un kid inconnu ne declenche pas un rechargement a chaque requete
 	maxTokenLife   = 10 * time.Minute // le Hub emet 5 min : un jeton plus long est refuse
+	appMaxTokenLife = 15 * time.Minute // JWT d'app : 900 s au plus (contrat CLI §3)
 	maxJWKSBytes   = 64 << 10
 )
 
@@ -73,8 +79,33 @@ func (v *Verifier) now() time.Time {
 	return time.Now()
 }
 
-// Verify rend les claims d'un jeton valide (ES256, iss, aud, exp, email verifie, sub present).
+// Verify rend les claims d'un jeton de la porte MCP (ES256, iss, aud, exp, email verifie, sub present).
 func (v *Verifier) Verify(ctx context.Context, token string) (*Claims, error) {
+	c, err := v.verify(ctx, token, 10*time.Second, maxTokenLife)
+	if err != nil {
+		return nil, err
+	}
+	if c.Subject == "" || !c.EmailVerified {
+		return nil, fmt.Errorf("%w: sub ou email_verified manquant", ErrUnauthorized)
+	}
+	return c, nil
+}
+
+// VerifyApp rend les claims d'un JWT d'app du Hub (contrat CLI §1 et §4, VER-282) : signature, iss, aud (la clé de
+// l'app, ici Verifier.Audience), exp avec 60 s de tolérance, sub présent. Ni email ni email vérifié exigés : un compte
+// de service n'en porte pas. Le sujet (veridian_sujet) et les portées sont jugés par l'appelant.
+func (v *Verifier) VerifyApp(ctx context.Context, token string) (*Claims, error) {
+	c, err := v.verify(ctx, token, 60*time.Second, appMaxTokenLife)
+	if err != nil {
+		return nil, err
+	}
+	if c.Subject == "" {
+		return nil, fmt.Errorf("%w: sub manquant", ErrUnauthorized)
+	}
+	return c, nil
+}
+
+func (v *Verifier) verify(ctx context.Context, token string, leeway, maxLife time.Duration) (*Claims, error) {
 	c := &Claims{}
 	audiences := []string{v.Audience}
 	if v.AlsoAudience != "" {
@@ -92,15 +123,12 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Claims, error) {
 		jwt.WithAudience(audiences...),
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(v.now),
-		jwt.WithLeeway(10*time.Second),
+		jwt.WithLeeway(leeway),
 	)
 	if err != nil || !parsed.Valid {
 		return nil, fmt.Errorf("%w: %v", ErrUnauthorized, err)
 	}
-	if c.Subject == "" || !c.EmailVerified {
-		return nil, fmt.Errorf("%w: sub ou email_verified manquant", ErrUnauthorized)
-	}
-	if c.ExpiresAt == nil || c.ExpiresAt.Time.After(v.now().Add(maxTokenLife)) {
+	if c.ExpiresAt == nil || c.ExpiresAt.Time.After(v.now().Add(maxLife)) {
 		return nil, fmt.Errorf("%w: duree de vie excessive", ErrUnauthorized)
 	}
 	return c, nil

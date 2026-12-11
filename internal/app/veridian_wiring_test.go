@@ -8,8 +8,10 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
 	"github.com/Notifuse/notifuse/internal/veridian/bounces"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
+	"strings"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -220,4 +222,24 @@ func TestVeridianInitRepositories_DeletedAccountsAreGated(t *testing.T) {
 	a.veridianInitRepositories()
 	assert.IsType(t, &accountgate.Users{}, a.userRepo)
 	assert.IsType(t, &accountgate.Auth{}, a.authRepo)
+}
+
+// RequireAuth passe par le garde du Hub d'abord : un JWT ES256 invalide est refusé par lui, pas par l'authentification
+// de l'application.
+func TestVeridianHostRequireAuth_JetonHubInvalideRefuseAvantLAppli(t *testing.T) {
+	h := &veridianHost{a: &App{}}
+	fin := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	handler := h.RequireAuth()(fin)
+	// En-tête ES256 bien formé mais sans signature valide : le garde du Hub le refuse.
+	jeton := "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ4In0.c2ln"
+	req := httptest.NewRequest(http.MethodGet, "/api/contacts.count", nil)
+	req.Header.Set("Authorization", "Bearer "+jeton)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("attendu 401 du garde Hub, reçu %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "signing method") {
+		t.Fatalf("le JWT ES256 a été routé vers l'authentification de l'application : %s", rec.Body.String())
+	}
 }

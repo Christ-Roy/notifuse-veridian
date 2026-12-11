@@ -21,6 +21,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
+	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
 	"github.com/Notifuse/notifuse/internal/veridian/activite"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
@@ -199,8 +200,9 @@ func (h *veridianHost) JWTSecret() func() ([]byte, error) {
 	}
 }
 
+// RequireAuth : l'authentification de l'application, précédée du garde du Hub (jeton d'accès ES256, fiche 109).
 func (h *veridianHost) RequireAuth() func(http.Handler) http.Handler {
-	return middleware.NewAuthMiddleware(h.JWTSecret()).RequireAuth()
+	return hubapi.NewGate(h.DB(), nil).RequireAuth(middleware.NewAuthMiddleware(h.JWTSecret()).RequireAuth())
 }
 
 func (h *veridianHost) AuthService() *service.AuthService { return h.a.authService }

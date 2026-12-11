@@ -124,3 +124,12 @@ func TestMuxDispatcher_CorpsJSON(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "application/json", gotCT)
 }
+
+// NewHubVerifier lit l'émetteur par environnement et garde l'audience demandée.
+func TestNewHubVerifier_LitLEnvironnement(t *testing.T) {
+	t.Setenv("VERIDIAN_HUB_ISSUER", "https://hub.test")
+	v := NewHubVerifier("notifuse")
+	assert.Equal(t, "https://hub.test", v.Issuer)
+	assert.Equal(t, "notifuse", v.Audience)
+	assert.Equal(t, defaultJWKSURL, v.JWKSURL)
+}
