@@ -2536,3 +2536,17 @@ func TestVeridianRegisterRoutes_AdminAvecJwtHS256RefuseParLeGardeHMAC(t *testing
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Signature")
 }
+
+// Un Bearer ES256 qu'aucun JWKS ne vérifie ne retombe jamais sur le garde HMAC de la route admin : il est refusé au garde
+// du Hub (fiche 110). Une route admin ne s'ouvre donc pas par un chemin de repli.
+func TestVeridianRegisterRoutes_AdminAvecES256NonVerifiableNeRetombePasSurHMAC(t *testing.T) {
+	h := newHandlerWithCache(middleware.NewPaywallCache())
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux, "hub-secret-de-test")
+	req := httptest.NewRequest(http.MethodGet, "/api/veridian/admin/tenants", nil)
+	req.Header.Set("Authorization", "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ4In0.c2ln")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Contains(t, rec.Body.String(), "jeton du Hub refusé")
+}
