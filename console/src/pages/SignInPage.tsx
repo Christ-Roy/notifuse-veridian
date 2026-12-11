@@ -8,7 +8,7 @@ import { MainLayout } from '../layouts/MainLayout'
 import { useLingui } from '@lingui/react/macro'
 import { VeridianLogo } from '../components/veridian_logo'
 import { VeridianOAuthButtons } from '../components/veridian_oauth_buttons'
-import { HUB_SIGNIN_ERROR, useVeridianSignin } from '../components/veridian_signin_gate'
+import { HUB_SIGNIN_ERROR, useSilentSignin, useVeridianSignin } from '../components/veridian_signin_gate'
 import { clearBounceMarks } from '../lib/veridian_auto_bounce'
 
 export function SignInPage() {
@@ -25,6 +25,8 @@ export function SignInPage() {
   const hasAutoSubmitted = useRef(false)
   // Connexion par le Hub seul (§6bis.8.0.1) : rebond depuis cette page, code par mail derrière un lien en mode géré.
   const veridianSignin = useVeridianSignin(search.email)
+  // Cas 61 : tentative silencieuse avant tout affichage (rien à montrer pendant la décision).
+  const silentPending = useSilentSignin(search.next)
 
   const handleCodeSubmit = useCallback(
     async (values: { code: string }, emailToUse?: string) => {
@@ -136,6 +138,8 @@ export function SignInPage() {
       setResendLoading(false)
     }
   }
+
+  if (silentPending) return null
 
   return (
     <MainLayout>

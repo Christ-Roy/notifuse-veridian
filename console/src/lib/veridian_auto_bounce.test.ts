@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   autoBounceTarget,
+  signinPageTarget,
   bounceUrl,
   hubOrigin,
   hasCookie,
@@ -82,5 +83,33 @@ describe('repères locaux', () => {
     expect(first).not.toBeNull()
     markAutoBounceAttempt()
     expect(autoBounceTarget({ ...base, cookie: document.cookie })).toBeNull()
+  })
+})
+
+describe('signinPageTarget (cas 61 : prompt=none avant tout affichage)', () => {
+  const page = { mode: 'veridian-managed', hasToken: false, isTopWindow: true, cookie: '' }
+
+  it('session Hub possible : sans repère, la page part en prompt=none avant tout écran', () => {
+    expect(signinPageTarget(page)).toBe('/veridian/oidc/start?prompt=none')
+  })
+
+  it('porte la page demandée, sans redirection ouverte', () => {
+    expect(signinPageTarget({ ...page, next: '/console/workspace/ws1' })).toBe(
+      '/veridian/oidc/start?prompt=none&next=' + encodeURIComponent('/console/workspace/ws1')
+    )
+  })
+
+  it('pas de session Hub : au retour login_required, le repère anti-boucle est là, on affiche « Se connecter »', () => {
+    expect(signinPageTarget({ ...page, cookie: `${AUTO_BOUNCE_COOKIE}=1` })).toBeNull()
+  })
+
+  it('déconnexion explicite : jamais de tentative silencieuse', () => {
+    expect(signinPageTarget({ ...page, cookie: `${LOGOUT_COOKIE}=1` })).toBeNull()
+  })
+
+  it('session Mail ouverte, iframe, instance autonome : aucune tentative', () => {
+    expect(signinPageTarget({ ...page, hasToken: true })).toBeNull()
+    expect(signinPageTarget({ ...page, isTopWindow: false })).toBeNull()
+    expect(signinPageTarget({ ...page, mode: 'self-hosted' })).toBeNull()
   })
 })

@@ -3222,8 +3222,8 @@ msgstr "Arborescence de la structure du contenu"
 #~ msgstr "Continuer avec Microsoft"
 
 #: src/components/veridian_oauth_buttons.tsx
-msgid "Continue with my Veridian account"
-msgstr "Continuer avec mon compte Veridian"
+#~ msgid "Continue with my Veridian account"
+#~ msgstr "Continuer avec mon compte Veridian"
 
 #: src/pages/InboxPage.tsx
 msgid "Conversation"
@@ -12755,6 +12755,10 @@ msgstr "Affichage des 5 principales classes de fournisseurs"
 #: src/components/mail/veridian_mail_timeline.tsx
 msgid "Shown"
 msgstr "Affiché"
+
+#: src/components/veridian_oauth_buttons.tsx
+msgid "Sign in"
+msgstr "Se connecter"
 
 #: src/pages/SignInPage.tsx
 msgid "Sign In"

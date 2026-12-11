@@ -3222,8 +3222,8 @@ msgstr "Content Structure Tree"
 #~ msgstr "Continue with Microsoft"
 
 #: src/components/veridian_oauth_buttons.tsx
-msgid "Continue with my Veridian account"
-msgstr "Continue with my Veridian account"
+#~ msgid "Continue with my Veridian account"
+#~ msgstr "Continue with my Veridian account"
 
 #: src/pages/InboxPage.tsx
 msgid "Conversation"
@@ -12755,6 +12755,10 @@ msgstr "Showing the 5 main provider classes"
 #: src/components/mail/veridian_mail_timeline.tsx
 msgid "Shown"
 msgstr "Shown"
+
+#: src/components/veridian_oauth_buttons.tsx
+msgid "Sign in"
+msgstr "Sign in"
 
 #: src/pages/SignInPage.tsx
 msgid "Sign In"

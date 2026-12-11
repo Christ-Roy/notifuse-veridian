@@ -104,6 +104,7 @@ export interface ContactsSearch {
 
 export interface SignInSearch {
   email?: string
+  next?: string
 }
 
 export interface AcceptInvitationSearch {
@@ -132,7 +133,8 @@ const signinRoute = createRoute({
   path: '/console/signin',
   component: SignInPage,
   validateSearch: (search: Record<string, unknown>): SignInSearch => ({
-    email: search.email as string | undefined
+    email: search.email as string | undefined,
+    next: typeof search.next === 'string' && search.next.startsWith('/console') ? search.next : undefined
   })
 })
 

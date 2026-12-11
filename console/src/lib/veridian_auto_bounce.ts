@@ -96,3 +96,24 @@ export function clearBounceMarks(): void {
   setCookie(LOGOUT_COOKIE, '', 0)
   setCookie(AUTO_BOUNCE_COOKIE, '', 0)
 }
+
+/**
+ * Page de connexion (§6bis.8.0 point 1, cas 61) : avant d'afficher quoi que ce soit, tenter prompt=none vers le Hub.
+ * Pas de tentative si un repère dit déjà qu'elle a eu lieu (retour du Hub en erreur, déconnexion explicite), ni dans une
+ * iframe, ni avec une session Mail. Renvoie l'entrée OIDC silencieuse, ou null : on affiche le bouton « Se connecter ».
+ */
+export function signinPageTarget(input: {
+  mode?: string
+  hasToken: boolean
+  isTopWindow: boolean
+  cookie: string
+  next?: string
+}): string | null {
+  if (input.mode !== 'veridian-managed') return null
+  if (input.hasToken) return null
+  if (!input.isTopWindow) return null
+  if (hasCookie(LOGOUT_COOKIE, input.cookie)) return null
+  if (hasCookie(AUTO_BOUNCE_COOKIE, input.cookie)) return null
+  const nextPart = input.next ? `&next=${encodeURIComponent(input.next)}` : ''
+  return `/veridian/oidc/start?prompt=none${nextPart}`
+}

@@ -53,6 +53,13 @@ const renderWithProviders = (ui: React.ReactElement) => {
   )
 }
 
+// La page ne s'affiche qu'une fois la tentative silencieuse décidée (cas 61) : on attend le formulaire.
+async function renderSignIn() {
+  const result = renderWithProviders(<SignInPage />)
+  await waitFor(() => expect(document.querySelector('form')).not.toBeNull())
+  return result
+}
+
 describe('SignInPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -66,8 +73,8 @@ describe('SignInPage', () => {
     mockSearch.email = undefined
   })
 
-  it('renders the email form initially', () => {
-    renderWithProviders(<SignInPage />)
+  it('renders the email form initially', async () => {
+    await renderSignIn()
 
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
     expect(screen.getByText(/send magic code/i)).toBeInTheDocument()
@@ -80,7 +87,7 @@ describe('SignInPage', () => {
       // No code property - normal flow
     })
 
-    renderWithProviders(<SignInPage />)
+    await renderSignIn()
 
     // Fill and submit the email form
     fireEvent.change(screen.getByLabelText(/email/i), {
@@ -118,7 +125,7 @@ describe('SignInPage', () => {
       token: 'fake-token'
     })
 
-    renderWithProviders(<SignInPage />)
+    await renderSignIn()
 
     // Fill and submit the email form
     fireEvent.change(screen.getByLabelText(/email/i), {
@@ -149,7 +156,7 @@ describe('SignInPage', () => {
       token: 'fake-token'
     })
 
-    renderWithProviders(<SignInPage />)
+    await renderSignIn()
 
     // Fill and submit the email form
     fireEvent.change(screen.getByLabelText(/email/i), {
@@ -181,7 +188,7 @@ describe('SignInPage', () => {
     // Mock failed response
     vi.mocked(authService.authService.signIn).mockRejectedValueOnce(new Error('API error'))
 
-    renderWithProviders(<SignInPage />)
+    await renderSignIn()
 
     // Fill and submit the email form
     fireEvent.change(screen.getByLabelText(/email/i), {
@@ -208,7 +215,7 @@ describe('SignInPage', () => {
       message: 'Magic code sent'
     })
 
-    renderWithProviders(<SignInPage />)
+    await renderSignIn()
 
     // Wait for auto-submit to complete
     await waitFor(() => {
@@ -230,7 +237,7 @@ describe('SignInPage', () => {
     // Ensure email is not in search params
     mockSearch.email = undefined
 
-    renderWithProviders(<SignInPage />)
+    await renderSignIn()
 
     // Wait a bit to ensure no auto-submit happens
     await new Promise((resolve) => setTimeout(resolve, 100))

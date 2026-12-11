@@ -3222,8 +3222,8 @@ msgstr "Árbol de estructura de contenido"
 #~ msgstr ""
 
 #: src/components/veridian_oauth_buttons.tsx
-msgid "Continue with my Veridian account"
-msgstr ""
+#~ msgid "Continue with my Veridian account"
+#~ msgstr ""
 
 #: src/pages/InboxPage.tsx
 msgid "Conversation"
@@ -12754,6 +12754,10 @@ msgstr ""
 
 #: src/components/mail/veridian_mail_timeline.tsx
 msgid "Shown"
+msgstr ""
+
+#: src/components/veridian_oauth_buttons.tsx
+msgid "Sign in"
 msgstr ""
 
 #: src/pages/SignInPage.tsx

@@ -4,9 +4,10 @@
 //  - En mode géré, le bouton « Continuer avec mon compte Veridian » est la seule entrée affichée. Le code par mail reste
 //    derrière un lien, pour les comptes sans Veridian (service, test, clients d'avant le Hub non encore rattachés) ; le serveur
 //    refuse ce code à un compte relié (403 connexion_par_le_hub, internal/veridian/hubsignin).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { veridianApi, type VeridianModeResponse } from '../services/api/veridian'
+import { signinPageTarget } from '../lib/veridian_auto_bounce'
 
 /** Code d'erreur du serveur pour un compte relié qui demande un code (internal/veridian/hubsignin). */
 export const HUB_SIGNIN_ERROR = 'connexion_par_le_hub'
@@ -38,4 +39,40 @@ export function useVeridianSignin(email: string | undefined): VeridianSignin {
 
   const managed = data?.mode === 'veridian-managed'
   return { managed, localOpen: !managed || localOpen, openLocal: () => setLocalOpen(true) }
+}
+
+function hasStoredToken(): boolean {
+  try {
+    return !!window.localStorage.getItem('auth_token')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Cas 61 (§6bis.8.0 point 1) : la page de connexion tente prompt=none vers le Hub AVANT d'afficher le formulaire.
+ * Renvoie true tant que la tentative est décidée (rien à afficher) ; false quand la page doit s'afficher.
+ * Retour du Hub en erreur : le repère posé par le serveur fait tomber la tentative, on montre « Se connecter ».
+ */
+export function useSilentSignin(next: string | undefined): boolean {
+  const { data, isLoading } = useQuery<VeridianModeResponse | null>({
+    queryKey: ['veridian', 'mode'],
+    queryFn: () => veridianApi.getMode().catch(() => null),
+    staleTime: 10 * 60 * 1000,
+    retry: false
+  })
+  const target =
+    !isLoading && data
+      ? signinPageTarget({
+          mode: data.mode,
+          hasToken: hasStoredToken(),
+          isTopWindow: window.top === window,
+          cookie: document.cookie,
+          next
+        })
+      : null
+  useEffect(() => {
+    if (target) window.location.replace(target)
+  }, [target])
+  return isLoading || target !== null
 }
