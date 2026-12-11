@@ -187,6 +187,15 @@ job "notifuse" {
         "traefik.http.routers.notifusewebprod.tls=true",
         "traefik.http.routers.notifusewebprod.tls.certresolver=letsencrypt",
         "traefik.http.routers.notifusewebprod.middlewares=retry-idempotent@file",
+        # Domaine de suivi de la prospection à froid (pixel, clics) : routeur de Robert du 04/08 (nomad-veridian 63cadce6),
+        # perdu le 08/11 à la reprise du jobspec, 404 jusqu'au 11/12. Certificat servi en fichier par les ingress.
+        # Garde : scripts/ci/check-tracking-routers.py (tout veridian_tracking_domain d'iac/ a son routeur ici).
+        "traefik.http.routers.notifusetrackprod.rule=Host(`track.agences-veridian.fr`)",
+        "traefik.http.routers.notifusetrackprod.entrypoints=websecure",
+        "traefik.http.routers.notifusetrackprod.priority=1000",
+        "traefik.http.routers.notifusetrackprod.service=notifuseweb",
+        "traefik.http.routers.notifusetrackprod.tls=true",
+        "traefik.http.routers.notifusetrackprod.middlewares=retry-idempotent@file",
         "traefik.http.services.notifuseweb.loadbalancer.healthcheck.path=/healthz",
         "traefik.http.services.notifuseweb.loadbalancer.healthcheck.interval=2s",
         "traefik.http.services.notifuseweb.loadbalancer.healthcheck.timeout=2s",
