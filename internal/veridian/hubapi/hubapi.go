@@ -54,8 +54,17 @@ type Gate struct {
 	Verifier Verifier
 	Users    Users
 	Sessions Sessions
+	// Admins : hub_user_id des administrateurs plateforme, repli de la voie par claim. LISTE LOCALE, à retirer quand le Hub
+	// aura montré le claim veridian_role dans un JWT réel (VER-282 et VER-283 : deux JWT décodés, un admin, un ordinaire).
+	Admins map[string]bool
 	// HMAC : garde HMAC existant (signature du Hub), repli des routes admin quand le jeton n'est pas un ES256.
 	HMAC func(http.Handler) http.Handler
+}
+
+// isPlatformAdmin : administrateur plateforme par le claim du Hub (voie 1) OU par hub_user_id dans la liste locale
+// (voie 2, repli). Un compte ordinaire, sans claim et hors liste, n'est jamais admin.
+func (g *Gate) isPlatformAdmin(c *mcp.Claims) bool {
+	return c.VeridianRole == "admin_plateforme" || g.Admins[strings.ToLower(c.Subject)]
 }
 
 // bearerES256 rend le jeton porté par un en-tête Bearer s'il s'agit d'un JWT ES256. Tout autre en-tête ou alg n'est
@@ -175,7 +184,7 @@ func (g *Gate) AdminOrHMAC() func(http.Handler) http.Handler {
 				writeError(w, status, msg)
 				return
 			}
-			if claims.VeridianRole != "admin_plateforme" {
+			if !g.isPlatformAdmin(claims) {
 				writeError(w, http.StatusForbidden, "administrateur plateforme requis")
 				return
 			}

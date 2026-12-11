@@ -2510,3 +2510,15 @@ func TestVeridianHandleUpdatePlan_HubTenantID(t *testing.T) {
 	rec = postJSON(t, h.handleUpdatePlan, "/api/tenants/update-plan", `{"tenant_id":"ws-1","plan":"pro","hub_tenant_id":"x;drop table"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
+
+// RegisterRoutes garde les routes admin par la signature HMAC du Hub, ou par un JWT d'app d'un administrateur
+// plateforme (fiche 109). Sans l'un ni l'autre : refus. La route n'est donc jamais ouverte à l'anonyme.
+func TestVeridianRegisterRoutes_AdminSansSignatureNiJetonRefuse(t *testing.T) {
+	h := newHandlerWithCache(middleware.NewPaywallCache())
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux, "hub-secret-de-test")
+	req := httptest.NewRequest(http.MethodGet, "/api/veridian/admin/tenants", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}

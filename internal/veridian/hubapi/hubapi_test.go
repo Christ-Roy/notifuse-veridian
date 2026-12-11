@@ -27,6 +27,7 @@ const (
 	testIss     = "https://app.veridian.site"
 	testAud     = "notifuse"
 	testSub     = "11111111-2222-4333-8444-555555555555"
+	testAdmin   = "53245ae1-6bf8-4ec6-870f-32d75b7c0281" // hub_user_id de la liste locale (voie 2)
 	testScopes  = "apps:lecture:notifuse apps:ecriture:notifuse"
 	testHubSalt = "secret-de-test-non-prod"
 )
@@ -150,6 +151,7 @@ func newHarness(t *testing.T) *harness {
 		Verifier: mcp.NewHubVerifier(testAud),
 		Users:    fakeUsers{known: map[string]string{testSub: "local-user-1"}},
 		Sessions: h.sessions,
+		Admins:   map[string]bool{testAdmin: true},
 		HMAC:     middleware.VeridianHMACMiddleware("secret-hmac-de-test"),
 	}
 	// Le vérificateur pointe sur le JWKS de test (les défauts publics ne sont pas joignables en test).
@@ -284,6 +286,24 @@ func TestAdminPlateformeSeulementSurRoutesAdmin(t *testing.T) {
 	bad := newHubKey(t, "k1").sign(t, func(c *mcp.Claims) { c.VeridianRole = "admin_plateforme" })
 	rec = h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "Bearer "+bad, true)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+// Voie 2 (repli) : un hub_user_id de la liste locale est admin même sans claim dans le JWT.
+func TestAdminParListeLocaleSansClaim(t *testing.T) {
+	h := newHarness(t)
+	listed := h.key.sign(t, func(c *mcp.Claims) { c.Subject = testAdmin })
+	rec := h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "Bearer "+listed, true)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// Compte ordinaire : ni claim admin, ni hub_user_id dans la liste. Refusé sur une route admin, accepté sur l'API.
+func TestCompteOrdinaireSansClaimNiListeRefuse(t *testing.T) {
+	h := newHarness(t)
+	ordinaire := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.VeridianRole = "" })
+	rec := h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", ordinaire, true)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	rec = h.serve(t, http.MethodGet, "/api/contacts.count", ordinaire, false)
+	assert.Equal(t, http.StatusOK, rec.Code, "un compte ordinaire garde ses droits sur l'API")
 }
 
 func TestAdminOrHMACNeLaisseJamaisPasserUnHS256(t *testing.T) {

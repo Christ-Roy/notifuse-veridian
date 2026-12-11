@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/Notifuse/notifuse/internal/veridian/mcp"
@@ -12,6 +13,21 @@ import (
 // defaultAPIAudience : clé de Mail dans le registre du Hub (contrat CLI §2, aud = notifuse). Surchargeable par
 // VERIDIAN_API_AUDIENCE, pour une préproduction seulement.
 const defaultAPIAudience = "notifuse"
+
+// defaultPlatformAdmin : PLATFORM_ADMINS du Hub (lib/admin/liste-admins.ts). Repli local tant que le Hub n'a pas montré
+// le claim veridian_role dans un JWT réel. Surchargeable par VERIDIAN_PLATFORM_ADMIN_HUB_USER_IDS (liste à virgules).
+const defaultPlatformAdmin = "53245ae1-6bf8-4ec6-870f-32d75b7c0281"
+
+// parseAdmins lit une liste de hub_user_id séparés par des virgules (identifiants, jamais des adresses).
+func parseAdmins(list string) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range strings.Split(list, ",") {
+		if id = strings.ToLower(strings.TrimSpace(id)); id != "" {
+			out[id] = true
+		}
+	}
+	return out
+}
 
 var (
 	apiVerifierOnce sync.Once
@@ -24,7 +40,11 @@ func NewGate(db *sql.DB, hmac func(http.Handler) http.Handler) *Gate {
 	apiVerifierOnce.Do(func() {
 		apiVerifier = mcp.NewHubVerifier(envOr("VERIDIAN_API_AUDIENCE", defaultAPIAudience))
 	})
-	g := &Gate{Verifier: apiVerifier, HMAC: hmac}
+	g := &Gate{
+		Verifier: apiVerifier,
+		HMAC:     hmac,
+		Admins:   parseAdmins(envOr("VERIDIAN_PLATFORM_ADMIN_HUB_USER_IDS", defaultPlatformAdmin)),
+	}
 	if db != nil {
 		g.Users = SQLUsers{DB: db}
 		g.Sessions = SQLSessions{DB: db}
