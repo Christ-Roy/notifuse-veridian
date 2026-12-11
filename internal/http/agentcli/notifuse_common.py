@@ -581,12 +581,15 @@ def hub_secret_for_env(env):
 
 
 def call_hmac(env, method, route, body=None):
-    """Tape une route HMAC Hub (provision/admin/cold-simulate)."""
-    secret = hub_secret_for_env(env)
+    """Tape une route du Hub. CLI utilisateur (mode scopé) : JWT du Hub de la personne, jamais la super-clé.
+    Mode admin : signature HMAC (provisionnement, GC, ménage), inchangée tant que la phase 2 n'est pas faite."""
     raw = json.dumps(body) if body is not None else ""
     url = BASES[env] + route
     headers = {"Content-Type": "application/json"}
-    headers.update(hmac_headers(secret, raw, method, route))
+    if _SCOPED_MODE:
+        headers["Authorization"] = f"Bearer {hub_app_jwt(env)}"
+    else:
+        headers.update(hmac_headers(hub_secret_for_env(env), raw, method, route))
     return _request(url, method, headers, raw if body is not None else None)
 
 
@@ -658,27 +661,11 @@ _SCOPED_OPERATOR_WARNED = False
 
 
 def _scoped_jwt_or_fallback(env, tenant_id, want_owner):
-    """Dans le CLI user : utilise la clé API scopée comme Bearer direct.
-    Fallback OPÉRATEUR (bastion, super clé dispo) seulement si NOTIFUSE_STRICT
-    n'est pas posé — alors on retombe sur le comportement admin historique."""
-    global _SCOPED_OPERATOR_WARNED
+    """CLI utilisateur : clé scopée explicite si fournie, sinon le JWT du Hub de la personne (fiche 110).
+    Jamais la super-clé, jamais d'emprunt, jamais de repli opérateur. Sans jeton : arrêt net (hub_subject)."""
     if _SCOPED_JWT:
         return _SCOPED_JWT
-    # Défaut STRICT (27/10/2026, incident ws-test : sans clé scopée, le CLI utilisateur
-    # créait/relisait un tenant avec la super clé). Le repli n'a lieu que si l'opérateur
-    # le demande explicitement (bastion) : NOTIFUSE_OPERATOR=1.
-    if os.environ.get("NOTIFUSE_OPERATOR") != "1":
-        die("aucune clé scopée (NOTIFUSE_API_KEY / --key) fournie : repli super-clé refusé par défaut. "
-            "Mint une clé avec `notifuse-admin keys:mint`, ou NOTIFUSE_OPERATOR=1 pour le repli opérateur (bastion).")
-    # Repli opérateur : seulement possible si le secret HMAC est dispo (bastion).
-    if not _SCOPED_OPERATOR_WARNED:
-        print("⚠️  mode opérateur (super clé) : aucune NOTIFUSE_API_KEY scopée fournie, "
-              "retombe sur la super clé Hub (NOTIFUSE_STRICT=1 pour l'interdire).",
-              file=sys.stderr)
-        _SCOPED_OPERATOR_WARNED = True
-    if want_owner:
-        return _owner_jwt_impl(env, tenant_id)
-    return _apikey_for_impl(env, tenant_id)
+    return hub_app_jwt(env)
 
 
 # ---------------------------------------------------------------- cache disque du JWT propriétaire
@@ -802,6 +789,96 @@ def owner_login_url(env, tenant_id):
     die(f"lien de connexion d'un propriétaire de '{tenant_id}' refusé (HTTP {st}) : {r if not isinstance(r, dict) else r.get('error')}.", code=2)
 
 
+# ---------------------------------------------------------------- jeton d'accès du Hub (fiche 110, contrat CLI 11/12)
+# Ordre de Robert (11/12) : tout accès passe par l'OAuth du Hub. La personne se connecte par `veridian login`
+# (cache ~/.config/veridian/credentials.json, mode 600, contrat §7.1). Le JWT d'app (audience notifuse, RFC 8693, §7.2)
+# est celui de CETTE personne : le serveur applique ses droits réels. Prioritaire dès qu'un jeton existe.
+HUB_CREDENTIALS_FILE_DEFAULT = os.path.join(os.path.expanduser("~"), ".config", "veridian", "credentials.json")
+HUB_APP_AUDIENCE = "notifuse"
+HUB_CLIENT_ID_DEFAULT = "veridian-cli"
+HUB_BASE_DEFAULT = "https://app.veridian.site"
+_HUB_APP_JWT = {}  # jeton d'app du process : audience -> (jwt, expiration epoch)
+
+
+def _hub_credentials():
+    """Cache de `veridian login` (contrat §7.1). None si absent. Refus si le fichier n'est pas en mode 600."""
+    path = os.environ.get("VERIDIAN_CREDENTIALS_FILE") or HUB_CREDENTIALS_FILE_DEFAULT
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return None
+    if st.st_mode & 0o077:
+        die(f"{path} est lisible par d'autres que son propriétaire (mode {oct(st.st_mode & 0o777)}) : chmod 600, ou `veridian login`.", code=2)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        die(f"cache de `veridian login` illisible : {path} (relancer `veridian login`).", code=2)
+
+
+def hub_token_present():
+    """Un jeton de la personne existe-t-il (VERIDIAN_HUB_TOKEN ou cache de `veridian login`) ?"""
+    if os.environ.get("VERIDIAN_HUB_TOKEN", "").strip():
+        return True
+    cred = _hub_credentials()
+    return bool(cred and cred.get("access_token"))
+
+
+def _iso_passed(stamp):
+    try:
+        when = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.timestamp() < time.time()
+
+
+def hub_subject():
+    """Jeton SUJET de la personne (mcpt_ opaque), client_id et base du Hub. VERIDIAN_HUB_TOKEN d'abord, sinon le cache
+    de `veridian login`. Absent : arrêt net, jamais de repli sur la super-clé."""
+    cred = _hub_credentials() or {}
+    base = os.environ.get("VERIDIAN_HUB_URL") or cred.get("hub") or HUB_BASE_DEFAULT
+    tok = os.environ.get("VERIDIAN_HUB_TOKEN", "").strip()
+    if tok:
+        return tok, os.environ.get("VERIDIAN_HUB_CLIENT_ID", HUB_CLIENT_ID_DEFAULT), base
+    if not cred.get("access_token"):
+        die("aucune connexion au Hub : lancer `veridian login` (ou VERIDIAN_HUB_TOKEN). La super-clé n'est jamais utilisée ici.", code=2)
+    if cred.get("access_expires_at") and _iso_passed(cred["access_expires_at"]):
+        die("jeton du Hub expiré : relancer `veridian login`.", code=2)
+    return cred["access_token"], cred.get("client_id") or HUB_CLIENT_ID_DEFAULT, base
+
+
+def hub_app_jwt(env=None):
+    """JWT d'app du Hub pour cette personne (RFC 8693, audience notifuse, contrat CLI §7.2), gardé en mémoire du process
+    jusqu'à peu avant son expiration. Un refus du Hub est dit tel quel : aucun repli."""
+    cached = _HUB_APP_JWT.get(HUB_APP_AUDIENCE)
+    if cached and cached[1] - time.time() > 60:
+        return cached[0]
+    subject, client_id, base = hub_subject()
+    form = urllib.parse.urlencode({
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "subject_token": subject,
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "audience": HUB_APP_AUDIENCE,
+        "client_id": client_id,
+    }).encode()
+    req = urllib.request.Request(base.rstrip("/") + "/api/oauth/token", data=form, method="POST",
+                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        die(f"échange de jeton refusé par le Hub (HTTP {e.code}) : relancer `veridian login`.", code=2)
+    except Exception as e:
+        die(f"Hub injoignable pour l'échange de jeton : {e}", code=2)
+    tok = data.get("access_token") if isinstance(data, dict) else None
+    if not tok:
+        die("réponse du Hub sans access_token (échange RFC 8693).", code=2)
+    _HUB_APP_JWT[HUB_APP_AUDIENCE] = (tok, time.time() + float(data.get("expires_in") or 900))
+    return tok
+
+
 def owner_jwt(env, tenant_id, email=DEFAULT_OWNER_EMAIL):
     """JWT pour une route owner-only. En mode scopé (CLI `notifuse`), renvoie
     la clé API du client (ou refuse/opère en fallback, cf _scoped_jwt_or_fallback) —
@@ -816,6 +893,8 @@ def _owner_jwt_impl(env, tenant_id, email=DEFAULT_OWNER_EMAIL):
     (`owner_login_url`). Jamais de provision. `email` ne sert plus que de clé au cache disque (mêmes règles qu'avant).
     Le lien a un TTL court (~60s) ; on l'échange immédiatement.
     """
+    if hub_token_present():
+        return hub_app_jwt(env)
     cache_key = (env, tenant_id)
     if cache_key in _OWNER_CACHE:
         return _OWNER_CACHE[cache_key]
@@ -1887,6 +1966,8 @@ def _sweep_stale_magiclink_keys(env, workspace, owner_token, now=None):
 
 
 def cmd_magic_link(a):
+    if _SCOPED_MODE:
+        die("magic-link refusé dans la CLI utilisateur : aucun lien de connexion pour un autre compte (fiche 110).", code=2)
     """Lien de connexion auto-login pour un utilisateur, par la route HMAC SSO
     du Hub (POST /api/sso/issue-magic-link, body {hub_user_id, email}).
 
