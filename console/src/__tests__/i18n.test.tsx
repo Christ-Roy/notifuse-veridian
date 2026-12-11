@@ -82,14 +82,18 @@ const italianMessages = {
 }
 
 // Mock the dynamic imports for locale files
-vi.mock('../i18n/locales/en.po', () => ({ messages: englishMessages }))
-vi.mock('../i18n/locales/fr.po', () => ({ messages: frenchMessages }))
-vi.mock('../i18n/locales/es.po', () => ({ messages: spanishMessages }))
-vi.mock('../i18n/locales/de.po', () => ({ messages: germanMessages }))
-vi.mock('../i18n/locales/ca.po', () => ({ messages: catalanMessages }))
-vi.mock('../i18n/locales/pt-BR.po', () => ({ messages: portugueseBRMessages }))
-vi.mock('../i18n/locales/ja.po', () => ({ messages: japaneseMessages }))
-vi.mock('../i18n/locales/it.po', () => ({ messages: italianMessages }))
+// Sous vitest 5, un .po est demandé sous `en.po?import` et vi.mock('…/en.po') ne le reconnaît plus : on remplace le
+// module qui charge les catalogues. Les messages sont lus à l'appel (jamais pendant le hissage de vi.mock).
+vi.mock('../i18n/catalogs', () => ({
+  loadCatalog: async (locale: string) => {
+    const byLocale: Record<string, Record<string, string>> = {
+      en: englishMessages, fr: frenchMessages, es: spanishMessages, de: germanMessages,
+      ca: catalanMessages, 'pt-BR': portugueseBRMessages, ja: japaneseMessages, it: italianMessages,
+    }
+    if (!byLocale[locale]) throw new Error(`unknown locale ${locale}`)
+    return { messages: byLocale[locale] }
+  },
+}))
 
 describe('i18n utility functions', () => {
   beforeEach(() => {
