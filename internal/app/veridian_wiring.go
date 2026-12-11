@@ -200,9 +200,10 @@ func (h *veridianHost) JWTSecret() func() ([]byte, error) {
 	}
 }
 
-// RequireAuth : l'authentification de l'application, précédée du garde du Hub (jeton d'accès ES256, fiche 109).
+// RequireAuth : l'authentification de l'application, inchangée. Le jeton du Hub (ES256) est traduit en jeton natif au niveau
+// du mux (veridianWrapHandler, fiche 109) : aucune route n'a besoin de le connaître.
 func (h *veridianHost) RequireAuth() func(http.Handler) http.Handler {
-	return hubapi.NewGate(h.DB(), nil).RequireAuth(middleware.NewAuthMiddleware(h.JWTSecret()).RequireAuth())
+	return middleware.NewAuthMiddleware(h.JWTSecret()).RequireAuth()
 }
 
 func (h *veridianHost) AuthService() *service.AuthService { return h.a.authService }
@@ -1168,6 +1169,9 @@ func (a *App) veridianWrapHandler(handler http.Handler) http.Handler {
 		}
 		return ids, nil
 	})(handler)
+	// Garde du Hub (fiche 109), le plus externe : il traduit le JWT d'app ES256 en jeton natif AVANT que le journal d'accès
+	// et toute route ne le lisent. Le rate-limit global reste câblé sur a.mux (règle 11), inchangé.
+	handler = hubapi.NewGate(a.db, a.authService, nil).Mux(handler)
 	return handler
 }
 

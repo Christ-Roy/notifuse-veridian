@@ -20,7 +20,7 @@ Chaque ligne : le chemin, qui l'utilise (mesuré par lecture du code et `rg` sur
 | Chemin | Qui | Remplaçant | État |
 |---|---|---|---|
 | Super-clé `NOTIFUSE_HUB_API_SECRET` (HMAC Hub) dans `notifuse-admin` : routes `/api/tenants/*`, `/api/veridian/admin/*`, ET fabrication d'un JWT de propriétaire par `issue-magic-link` (emprunt d'identité par script) | agents du bastion (skill `notifuse-cli`), `hub-admin/scripts/orphelins-e2e.sh`, `nomad-veridian/tests/notifuse.sh` | jeton d'accès du Hub (device flow, VER-282) accepté par l'API ; un admin plateforme du Hub garde les routes d'admin | à faire après VER-282 |
-| Repli opérateur de `notifuse` (`NOTIFUSE_OPERATOR=1`) sur la super-clé | bastion | même remplaçant | à retirer avec la super-clé |
+| Repli opérateur de `notifuse` (`NOTIFUSE_OPERATOR=1`) sur la super-clé | bastion | JWT du Hub de la personne | retiré dans `notifuse` (phase 1, à déployer) ; sans jeton ni clé scopée, la CLI s'arrête |
 | Clés API (`workspaces.createAPIKey`, `keys:mint`), JWT longs | `all-cron/animal-services-distribution/relance-panier-abandonne.sh` (`NOTIFUSE_API_KEY`), job `tunnel-bridge` (`NOTIFUSE_API_KEY_TUNNEL`), CLI distribuée `/agent/notifuse` | humain : jeton du Hub ; machine : client OAuth du Hub (`client_credentials`), non offert aujourd'hui | à arbitrer avec le Hub |
 | Mesure maison `scripts/veridian/mesure-alternance.py` (super-clé + `dig MX` côté client) | ma session, le 11/12 | `notifuse logs:alternance` (éditeur porté par `trace.editor`) | script supprimé le 11/12 |
 
@@ -32,8 +32,8 @@ odh-recherche, postfix, email-marketing, notifuse-cli) ; `~/nomad-veridian` (run
 
 | Commande | Route | Consommateur | Remplaçant | État |
 |---|---|---|---|---|
-| `magic-link` | `/api/sso/issue-magic-link` | `notifuse-admin` (emprunt) | aucun : retiré de la CLI | retiré (CLI, à déployer) |
-| `owner` (JWT propriétaire, toute commande espace) | `issue-magic-link` puis `auto-login` | toutes les commandes espace de `notifuse-admin` | JWT d'app de la personne (`veridian login`, RFC 8693) | retiré (CLI, à déployer) |
+| `magic-link` | `/api/sso/issue-magic-link` | `notifuse-admin` (emprunt) | aucun | `notifuse` : refusé (phase 1, à déployer) ; `notifuse-admin` : phase 2, patch prêt |
+| `owner` (JWT propriétaire, toute commande espace) | `issue-magic-link` puis `auto-login` | toutes les commandes espace de `notifuse-admin` | JWT d'app de la personne (`veridian login`, RFC 8693) | `notifuse` : jeton du Hub seul (phase 1). `notifuse-admin` : jeton du Hub prioritaire, emprunt gardé tant que le Hub ne sert pas RFC 8693 |
 | `users:by-email` | `POST /api/users/by-email` (HMAC) | hub-admin `hub-client` l.83 | JWT d'admin plateforme (route dans RegisterRoutes) | prêt, non prouvé |
 | `api POST /api/tenants/provision` | `/api/tenants/provision` (HMAC) | hub-admin `hub-client` l.97 | JWT d'admin plateforme | prêt, non prouvé |
 | `admin:tenants --prefix --orphans` | `/api/veridian/admin/tenants` (HMAC) | hub-admin `orphelins-e2e.sh` l.19 | JWT d'admin plateforme | prêt, non prouvé ; le script reste HMAC |
@@ -51,6 +51,27 @@ odh-recherche, postfix, email-marketing, notifuse-cli) ; `~/nomad-veridian` (run
 Repli local : `hubapi` tient pour administrateur plateforme un JWT qui porte `veridian_role = admin_plateforme` OU dont le `sub` figure
 dans la liste locale (PLATFORM_ADMINS du Hub). **Liste locale à retirer quand le Hub aura montré le claim dans un JWT réel** (le Hub
 enverra deux JWT décodés, un admin et un ordinaire, dès que VER-282 et VER-283 seront servis).
+
+### Retrait en deux temps (état au 11/12)
+
+- **Le jeton du Hub est accepté au niveau du mux** (fiche 109) : un JWT d'app ES256 est traduit en jeton natif avant tout routage, donc
+  toutes les routes upstream (contacts, broadcasts, templates, analytics…) l'acceptent, pas seulement les routes Veridian. Les routes
+  HMAC-seules (hors `RegisterRoutes`, ex. `/api/veridian/membres`) restent à basculer route par route.
+
+- **Phase 1 (à déployer)** : `notifuse` (CLI utilisateur, distribuée) n'a plus ni repli opérateur, ni emprunt `issue-magic-link`, ni
+  super-clé. Son chemin d'accès est le jeton du Hub (`credentials.json` de `veridian login`, ou `VERIDIAN_HUB_TOKEN`), échangé en RFC 8693
+  avec `audience=notifuse`. Sans jeton ni clé scopée : arrêt net, prouvé par `tests/test_hub_token.py` (14 tests, dont le refus).
+  `notifuse-admin` : le jeton du Hub passe en premier s'il existe ; sans jeton, son chemin historique reste (HMAC + emprunt), car le Hub
+  ne sert pas encore l'échange (VER-282) et retirer maintenant couperait les commandes réservées au propriétaire.
+- **Phase 2 (NON appliquée)** : retrait de `issue-magic-link` et de la super-clé dans `notifuse-admin`. Patch prêt :
+  `scripts/veridian/cli108/patch_retrait_admin.py`, ses tests `test_patch_retrait_admin.py`. Condition : le Hub sert l'échange en prod, et une
+  commande admin passe en vrai avec son jeton (preuve à joindre ici). Les routes HMAC hors `RegisterRoutes` n'acceptent pas encore le Bearer :
+  elles seront basculées route par route avant ce retrait.
+- **Clés API** : non mesurées. Aucune route admin ne les liste par espace (`workspaces.listAPIKeys` existe pour un propriétaire, donc
+  à interroger espace par espace avec un jeton de propriétaire, pas en masse). Une clé est une ligne `users` de type `api_key` ; son créateur
+  n'est pas stocké (seul le workspace et le préfixe d'email l'indiquent). Aucun identifiant de lecture de la base Notifuse de prod n'est
+  présent dans `~/credentials` sous un nom reconnu : pas de mesure directe.
+- **Liste locale d'admins plateforme** : repli de `hubapi`, à retirer quand le Hub aura montré le claim dans un JWT réel (deux JWT décodés).
 
 Comptes de service (contrat §6.2) : refusés en 403 `compte de service non servi par cette application` tant que le Hub ne sert pas
 `client_credentials`. Ils remplaceront les routes HMAC **route par route**, dès que le Hub les servira.

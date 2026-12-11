@@ -120,59 +120,57 @@ func (f *fakeSessions) count() int {
 	return len(f.open)
 }
 
-// upstreamOK : l'authentification de l'application réduite à « un HS256 de l'app ou rien ».
-func upstreamOK(called *int) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			*called++
-			if r.Header.Get("Authorization") == "Bearer app-hs256" {
-				next.ServeHTTP(w, r)
-				return
-			}
-			http.Error(w, `{"error":"upstream"}`, http.StatusUnauthorized)
-		})
-	}
+// fakeNative fabrique un jeton natif reconnaissable et retient l'utilisateur et la session demandés.
+type fakeNative struct {
+	user    *domain.User
+	session string
+	expires time.Time
+}
+
+func (f *fakeNative) GenerateUserAuthToken(u *domain.User, sid string, exp time.Time) string {
+	f.user, f.session, f.expires = u, sid, exp
+	return "native-" + u.ID
 }
 
 type harness struct {
 	gate     *Gate
 	key      hubKey
 	sessions *fakeSessions
-	upCalls  int
-	seenUser string
-	seenSess string
+	native   *fakeNative
+	// Ce que la route (ici un leurre) a reçu : en-tête Authorization, et sessions ouvertes pendant son exécution.
+	seenAuth     string
+	sessionsSeen int
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{key: newHubKey(t, "k1"), sessions: &fakeSessions{}}
+	h := &harness{key: newHubKey(t, "k1"), sessions: &fakeSessions{}, native: &fakeNative{}}
 	srv := jwksServer(t, h.key)
 	h.gate = &Gate{
-		Verifier: mcp.NewHubVerifier(testAud),
+		Verifier: &mcp.Verifier{JWKSURL: srv.URL, Issuer: testIss, Audience: testAud},
 		Users:    fakeUsers{known: map[string]string{testSub: "local-user-1"}},
 		Sessions: h.sessions,
+		Native:   h.native,
 		Admins:   map[string]bool{testAdmin: true},
 		HMAC:     middleware.VeridianHMACMiddleware("secret-hmac-de-test"),
 	}
-	// Le vérificateur pointe sur le JWKS de test (les défauts publics ne sont pas joignables en test).
-	h.gate.Verifier = &mcp.Verifier{JWKSURL: srv.URL, Issuer: testIss, Audience: testAud}
 	return h
 }
 
-// serve passe la requête par le garde puis par un handler qui relève l'identité posée.
+// serve passe la requête par le garde (mux, ou AdminOrHMAC pour une route admin) vers une route leurre.
 func (h *harness) serve(t *testing.T, method, path, auth string, admin bool) *httptest.ResponseRecorder {
 	t.Helper()
-	h.seenUser, h.seenSess = "", ""
-	final := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.seenUser, _ = r.Context().Value(domain.UserIDKey).(string)
-		h.seenSess, _ = r.Context().Value(domain.SessionIDKey).(string)
+	h.seenAuth, h.sessionsSeen = "", -1
+	route := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.seenAuth = r.Header.Get("Authorization")
+		h.sessionsSeen = h.sessions.count()
 		w.WriteHeader(http.StatusOK)
 	})
 	var handler http.Handler
 	if admin {
-		handler = h.gate.AdminOrHMAC()(final)
+		handler = h.gate.AdminOrHMAC()(route)
 	} else {
-		handler = h.gate.RequireAuth(upstreamOK(&h.upCalls))(final)
+		handler = h.gate.Mux(route)
 	}
 	req := httptest.NewRequest(method, path, nil)
 	if auth != "" {
@@ -183,14 +181,16 @@ func (h *harness) serve(t *testing.T, method, path, auth string, admin bool) *ht
 	return rec
 }
 
-func TestJetonValideOuvreLaSessionDeLUtilisateur(t *testing.T) {
+func TestJetonValideRemplaceLEnTeteParUnJetonNatifDeLUtilisateur(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", "Bearer "+h.key.sign(t, nil), false)
+	rec := h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+h.key.sign(t, nil), false)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, "local-user-1", h.seenUser)
-	assert.NotEmpty(t, h.seenSess)
-	assert.Equal(t, 0, h.sessions.count(), "la session courte est fermée à la fin de la requête")
-	assert.Equal(t, 0, h.upCalls, "un JWT du Hub ne passe pas par l'authentification de l'application")
+	assert.Equal(t, "Bearer native-local-user-1", h.seenAuth, "le JWT du Hub est remplacé par le jeton natif de Mail")
+	require.NotNil(t, h.native.user)
+	assert.Equal(t, "local-user-1", h.native.user.ID)
+	assert.NotEmpty(t, h.native.session)
+	assert.Equal(t, 1, h.sessionsSeen, "la session courte est ouverte pendant la requête")
+	assert.Equal(t, 0, h.sessions.count(), "et fermée à la fin de la requête")
 }
 
 func TestJetonRefuses(t *testing.T) {
@@ -207,9 +207,10 @@ func TestJetonRefuses(t *testing.T) {
 	}
 	for nom, auth := range cases {
 		t.Run(nom, func(t *testing.T) {
-			rec := h.serve(t, http.MethodGet, "/api/contacts.count", auth, false)
+			rec := h.serve(t, http.MethodGet, "/api/contacts.list", auth, false)
 			assert.Equal(t, http.StatusUnauthorized, rec.Code)
-			assert.Empty(t, h.seenUser, "aucune identité posée")
+			assert.Empty(t, h.seenAuth, "la route n'est jamais atteinte")
+			assert.Nil(t, h.native.user, "aucun jeton natif émis")
 		})
 	}
 }
@@ -221,63 +222,69 @@ func TestCompteDeServiceRefuseSansRepli(t *testing.T) {
 		c.Email, c.EmailVerified = "", false
 		c.Subject = "22222222-3333-4444-8555-666666666666"
 	})
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", auth, false)
+	rec := h.serve(t, http.MethodGet, "/api/contacts.list", auth, false)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Equal(t, 0, h.upCalls)
-	assert.Empty(t, h.seenUser)
+	assert.Empty(t, h.seenAuth)
 }
 
 func TestPortees(t *testing.T) {
 	h := newHarness(t)
 	lectureSeule := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.Scope = "apps:lecture:notifuse" })
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", lectureSeule, false)
+	rec := h.serve(t, http.MethodGet, "/api/contacts.list", lectureSeule, false)
 	assert.Equal(t, http.StatusOK, rec.Code, "une lecture passe avec apps:lecture")
 	rec = h.serve(t, http.MethodPost, "/api/contacts.create", lectureSeule, false)
 	assert.Equal(t, http.StatusForbidden, rec.Code, "une écriture exige apps:ecriture")
 	autreApp := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.Scope = "apps:lecture:crm apps:ecriture:crm" })
-	rec = h.serve(t, http.MethodGet, "/api/contacts.count", autreApp, false)
+	rec = h.serve(t, http.MethodGet, "/api/contacts.list", autreApp, false)
 	assert.Equal(t, http.StatusForbidden, rec.Code, "des portées d'une autre app ne suffisent pas")
 }
 
 func TestToleranceHorlogeDe60Secondes(t *testing.T) {
 	h := newHarness(t)
 	legerement := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-30 * time.Second)) })
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", legerement, false)
+	rec := h.serve(t, http.MethodGet, "/api/contacts.list", legerement, false)
 	assert.Equal(t, http.StatusOK, rec.Code, "un exp dépassé de moins de 60 s est accepté")
 	trop := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-2 * time.Minute)) })
-	rec = h.serve(t, http.MethodGet, "/api/contacts.count", trop, false)
+	rec = h.serve(t, http.MethodGet, "/api/contacts.list", trop, false)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
+// Un jeton qui n'est pas ES256 ne devient jamais une identité du Hub : il passe inchangé à l'authentification existante.
 func TestHS256NeDevientJamaisUneIdentiteDuHub(t *testing.T) {
 	h := newHarness(t)
-	// HS256 portant un sub du Hub : hors chemin Hub, il tombe sur l'upstream, qui le refuse.
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": testSub, "iss": testIss, "aud": testAud,
 		"exp": time.Now().Add(time.Minute).Unix(), "email_verified": true, "veridian_sujet": "personne"})
 	s, err := tok.SignedString([]byte(testHubSalt))
 	require.NoError(t, err)
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", "Bearer "+s, false)
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-	assert.Equal(t, 1, h.upCalls, "HS256 tombe sur l'authentification de l'application, jamais sur le Hub")
-	assert.Empty(t, h.seenUser)
+	h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+s, false)
+	assert.Equal(t, "Bearer "+s, h.seenAuth, "HS256 n'est pas réécrit")
+	assert.Nil(t, h.native.user, "aucun jeton natif pour un HS256 du Hub")
 }
 
-func TestAlgNoneRefuse(t *testing.T) {
+func TestAlgNoneNeDevientJamaisUneIdentite(t *testing.T) {
 	h := newHarness(t)
 	tok := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.MapClaims{"sub": testSub, "iss": testIss, "aud": testAud,
 		"exp": time.Now().Add(time.Minute).Unix()})
 	s, err := tok.SignedString(jwt.UnsafeAllowNoneSignatureType)
 	require.NoError(t, err)
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", "Bearer "+s, false)
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-	assert.Empty(t, h.seenUser)
+	h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+s, false)
+	assert.Nil(t, h.native.user)
+}
+
+// Le garde ne touche ni /api/mcp (son propre vérificateur, autre audience) ni un chemin hors /api/.
+func TestMcpEtHorsApiNonGardes(t *testing.T) {
+	h := newHarness(t)
+	auth := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.Audience = jwt.ClaimStrings{"https://notifuse.app.veridian.site/api/mcp"} })
+	h.serve(t, http.MethodPost, "/api/mcp", auth, false)
+	assert.Equal(t, auth, h.seenAuth, "la porte MCP reçoit son jeton tel quel")
+	h.serve(t, http.MethodGet, "/console/index.html", auth, false)
+	assert.Equal(t, auth, h.seenAuth, "hors /api/, rien n'est réécrit")
 }
 
 func TestAdminPlateformeSeulementSurRoutesAdmin(t *testing.T) {
 	h := newHarness(t)
-	// Personne ordinaire : 403 sur une route admin (le jeton est bon, le rôle non).
 	rec := h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "Bearer "+h.key.sign(t, nil), true)
-	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "une personne ordinaire est refusée sur une route admin")
 
 	admin := h.key.sign(t, func(c *mcp.Claims) { c.VeridianRole = "admin_plateforme" })
 	rec = h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "Bearer "+admin, true)
@@ -302,17 +309,15 @@ func TestCompteOrdinaireSansClaimNiListeRefuse(t *testing.T) {
 	ordinaire := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.VeridianRole = "" })
 	rec := h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", ordinaire, true)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	rec = h.serve(t, http.MethodGet, "/api/contacts.count", ordinaire, false)
+	rec = h.serve(t, http.MethodGet, "/api/contacts.list", ordinaire, false)
 	assert.Equal(t, http.StatusOK, rec.Code, "un compte ordinaire garde ses droits sur l'API")
 }
 
 func TestAdminOrHMACNeLaisseJamaisPasserUnHS256(t *testing.T) {
 	h := newHarness(t)
-	// Sans JWT ES256 : la signature HMAC reste le seul accès ; ici absente, donc refus par le garde HMAC.
 	rec := h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "", true)
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-	// Un HS256 d'admin n'ouvre pas la route.
-	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": testSub, "veridian_role": "admin_plateforme",
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "sans JWT ES256, le garde HMAC décide seul")
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": testAdmin, "veridian_role": "admin_plateforme",
 		"exp": time.Now().Add(time.Minute).Unix()})
 	s, _ := tok.SignedString([]byte(testHubSalt))
 	rec = h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "Bearer "+s, true)
@@ -322,7 +327,7 @@ func TestAdminOrHMACNeLaisseJamaisPasserUnHS256(t *testing.T) {
 func TestErreurBaseNestPasUnRefus(t *testing.T) {
 	h := newHarness(t)
 	h.gate.Users = errUsers{}
-	rec := h.serve(t, http.MethodGet, "/api/contacts.count", "Bearer "+h.key.sign(t, nil), false)
+	rec := h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+h.key.sign(t, nil), false)
 	assert.Equal(t, http.StatusInternalServerError, rec.Code, "une panne de base n'est pas un jeton refusé")
 }
 

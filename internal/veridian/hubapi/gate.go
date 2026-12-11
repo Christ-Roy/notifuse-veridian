@@ -36,13 +36,14 @@ var (
 
 // NewGate construit le garde des routes /api/* à partir de l'environnement. db peut être nil pour le seul garde admin
 // (qui ne lit pas la base). hmac est le garde HMAC existant (repli des routes admin).
-func NewGate(db *sql.DB, hmac func(http.Handler) http.Handler) *Gate {
+func NewGate(db *sql.DB, native NativeTokens, hmac func(http.Handler) http.Handler) *Gate {
 	apiVerifierOnce.Do(func() {
 		apiVerifier = mcp.NewHubVerifier(envOr("VERIDIAN_API_AUDIENCE", defaultAPIAudience))
 	})
 	g := &Gate{
 		Verifier: apiVerifier,
 		HMAC:     hmac,
+		Native:   native,
 		Admins:   parseAdmins(envOr("VERIDIAN_PLATFORM_ADMIN_HUB_USER_IDS", defaultPlatformAdmin)),
 	}
 	if db != nil {

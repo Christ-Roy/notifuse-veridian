@@ -54,6 +54,8 @@ type Gate struct {
 	Verifier Verifier
 	Users    Users
 	Sessions Sessions
+	// Native : jeton natif de Mail (AuthService), substitué au JWT du Hub pour la durée de la requête.
+	Native NativeTokens
 	// Admins : hub_user_id des administrateurs plateforme, repli de la voie par claim. LISTE LOCALE, à retirer quand le Hub
 	// aura montré le claim veridian_role dans un JWT réel (VER-282 et VER-283 : deux JWT décodés, un admin, un ordinaire).
 	Admins map[string]bool
@@ -124,47 +126,72 @@ func (g *Gate) check(ctx context.Context, tok, method string) (*mcp.Claims, int,
 	return nil, http.StatusForbidden, "portée insuffisante : " + need + " requise"
 }
 
-// RequireAuth : pour les routes applicatives. Un ES256 est un JWT d'app du Hub (refusé sans repli s'il est invalide) ;
-// tout le reste va à l'authentification de l'application, inchangée.
-func (g *Gate) RequireAuth(upstream func(http.Handler) http.Handler) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		up := upstream(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tok, hub := bearerES256(r)
-			if !hub {
-				up.ServeHTTP(w, r)
-				return
-			}
-			claims, status, msg := g.check(r.Context(), tok, r.Method)
-			if claims == nil {
-				writeError(w, status, msg)
-				return
-			}
-			userID, err := g.Users.UserIDByHubID(r.Context(), claims.Subject)
-			if errors.Is(err, ErrUnknownUser) {
-				writeError(w, http.StatusUnauthorized, "hub_user_unknown")
-				return
-			}
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "identité Hub indisponible")
-				return
-			}
-			sessionID := uuid.NewString()
-			if err := g.Sessions.Open(r.Context(), sessionID, userID, time.Now().Add(sessionTTL)); err != nil {
-				writeError(w, http.StatusInternalServerError, "session indisponible")
-				return
-			}
-			defer func() {
-				cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
-				defer cancel()
-				_ = g.Sessions.Close(cleanup, sessionID)
-			}()
-			ctx := context.WithValue(r.Context(), domain.UserIDKey, userID)
-			ctx = context.WithValue(ctx, domain.UserTypeKey, string(domain.UserTypeUser))
-			ctx = context.WithValue(ctx, domain.SessionIDKey, sessionID)
-			next.ServeHTTP(w, r.WithContext(ctx))
-		})
+// NativeTokens fabrique le jeton natif de Mail pour une session courte (AuthService.GenerateUserAuthToken).
+type NativeTokens interface {
+	GenerateUserAuthToken(user *domain.User, sessionID string, expiresAt time.Time) string
+}
+
+// adminPrefixes : routes d'administration plateforme, gardées par AdminOrHMAC au niveau de la route (le JWT y reste tel quel).
+var adminPrefixes = []string{"/api/veridian/admin/", "/api/tenants/", "/api/users/by-email", "/api/sso/issue-magic-link"}
+
+// apiPath dit si le garde du Hub s'applique à ce chemin : /api/*, hors MCP (porte à part, son propre vérificateur) et hors
+// routes d'administration (AdminOrHMAC).
+func apiPath(p string) bool {
+	if !strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/api/mcp") {
+		return false
 	}
+	for _, pre := range adminPrefixes {
+		if strings.HasPrefix(p, pre) {
+			return false
+		}
+	}
+	return true
+}
+
+// Mux est le garde AU NIVEAU DU MUX, avant tout routage : un Bearer ES256 valide (contrat CLI §1, §4, §5 : signature, iss,
+// aud notifuse, exp, sujet personne, email prouvé, portée selon la méthode) ouvre une session courte, et son en-tête
+// Authorization est REMPLACÉ par le jeton natif de Mail pour cette session. Toutes les routes, upstream compris, appliquent
+// alors leurs droits réels sans être touchées. Un refus est dit ici ; une requête sans JWT ES256 passe inchangée.
+func (g *Gate) Mux(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, hub := bearerES256(r)
+		if !hub || !apiPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		claims, status, msg := g.check(r.Context(), tok, r.Method)
+		if claims == nil {
+			writeError(w, status, msg)
+			return
+		}
+		userID, err := g.Users.UserIDByHubID(r.Context(), claims.Subject)
+		if errors.Is(err, ErrUnknownUser) {
+			writeError(w, http.StatusUnauthorized, "hub_user_unknown")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "identité Hub indisponible")
+			return
+		}
+		sessionID := uuid.NewString()
+		expires := time.Now().Add(sessionTTL)
+		if err := g.Sessions.Open(r.Context(), sessionID, userID, expires); err != nil {
+			writeError(w, http.StatusInternalServerError, "session indisponible")
+			return
+		}
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+			defer cancel()
+			_ = g.Sessions.Close(cleanup, sessionID)
+		}()
+		native := g.Native.GenerateUserAuthToken(&domain.User{ID: userID, Email: claims.Email}, sessionID, expires)
+		if native == "" {
+			writeError(w, http.StatusInternalServerError, "jeton interne non émis")
+			return
+		}
+		r.Header.Set("Authorization", "Bearer "+native)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // AdminOrHMAC : pour les routes d'administration plateforme. Un JWT d'app n'ouvre la route qu'à une personne portant

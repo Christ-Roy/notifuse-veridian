@@ -224,22 +224,23 @@ func TestVeridianInitRepositories_DeletedAccountsAreGated(t *testing.T) {
 	assert.IsType(t, &accountgate.Auth{}, a.authRepo)
 }
 
-// RequireAuth passe par le garde du Hub d'abord : un JWT ES256 invalide est refusé par lui, pas par l'authentification
-// de l'application.
-func TestVeridianHostRequireAuth_JetonHubInvalideRefuseAvantLAppli(t *testing.T) {
-	h := &veridianHost{a: &App{}}
+// RequireAuth reste l'authentification de l'application : un JWT ES256 du Hub n'y est pas traduit (la traduction est au
+// niveau du mux, hubapi.Gate.Mux). Preuve : la réponse vient de l'authentification upstream, pas du garde du Hub.
+func TestVeridianHostRequireAuth_EstLAuthentificationDeLApplication(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Security.JWTSecret = []byte("secret-de-test-application")
+	h := &veridianHost{a: &App{config: cfg}}
 	fin := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	handler := h.RequireAuth()(fin)
-	// En-tête ES256 bien formé mais sans signature valide : le garde du Hub le refuse.
 	jeton := "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ4In0.c2ln"
 	req := httptest.NewRequest(http.MethodGet, "/api/contacts.count", nil)
 	req.Header.Set("Authorization", "Bearer "+jeton)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("attendu 401 du garde Hub, reçu %d", rec.Code)
+		t.Fatalf("attendu 401 de l'authentification upstream, reçu %d", rec.Code)
 	}
-	if strings.Contains(rec.Body.String(), "signing method") {
-		t.Fatalf("le JWT ES256 a été routé vers l'authentification de l'application : %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "signing method") {
+		t.Fatalf("la réponse ne vient pas de l'authentification upstream : %s", rec.Body.String())
 	}
 }

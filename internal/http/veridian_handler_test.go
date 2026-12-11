@@ -2522,3 +2522,17 @@ func TestVeridianRegisterRoutes_AdminSansSignatureNiJetonRefuse(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
+
+// Une route admin ne s'ouvre ni à un JWT HS256 (signé avec le secret de l'application), ni à un Bearer sans signature Hub :
+// le garde du mux ne réécrit jamais ces routes, la chaîne HMAC décide seule (fiche 109).
+func TestVeridianRegisterRoutes_AdminAvecJwtHS256RefuseParLeGardeHMAC(t *testing.T) {
+	h := newHandlerWithCache(middleware.NewPaywallCache())
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux, "hub-secret-de-test")
+	req := httptest.NewRequest(http.MethodGet, "/api/veridian/admin/tenants", nil)
+	req.Header.Set("Authorization", "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ4In0.c2ln")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Signature")
+}
