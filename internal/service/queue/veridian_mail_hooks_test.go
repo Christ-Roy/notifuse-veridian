@@ -71,3 +71,20 @@ func TestRegisterMailboxSyncer_SetsReplacesAndClears(t *testing.T) {
 	p.RegisterMailboxSyncer(nil)
 	assert.Nil(t, p.currentMailSyncer())
 }
+
+// Le crochet d'envoi réussi (veridianObserveSent, appelé par le worker) mémorise la clé de l'entrée partie, par classe.
+func TestVeridianObserveSent_RemembersSentEditor(t *testing.T) {
+	ws := "ws-crochet-envoi"
+	a := &domain.EmailQueueEntry{ID: "a", Priority: 5}
+	b := &domain.EmailQueueEntry{ID: "b", Priority: 5}
+	keys := map[*domain.EmailQueueEntry]string{a: "security_gateway/mailinblack", b: "google"}
+	veridianOrderBatch(ws, []*domain.EmailQueueEntry{a, b}, keys)
+	veridianObserveSent(&domain.Workspace{ID: ws}, a)
+	m := veridianClassMemoryOf(ws)
+	m.mu.Lock()
+	got := m.last["security_gateway"]
+	m.mu.Unlock()
+	assert.Equal(t, "security_gateway/mailinblack", got)
+	v, _ := veridianLastRotationKey.Load(ws)
+	assert.Equal(t, "security_gateway/mailinblack", v)
+}
