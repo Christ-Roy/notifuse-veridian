@@ -59,8 +59,10 @@ export const VeridianMailFilters: React.FC<Props> = ({
   const lastSent = useRef(q)
   const foldedSet = !!nature || etat !== 'tous' || perimetre !== 'prospects' || refus || auto || !!min || tri === 'interet'
   const activeCount = [!!nature, etat !== 'tous', perimetre !== 'prospects', refus, auto, !!min, tri === 'interet'].filter(Boolean).length
-  const [plus, setPlus] = useState(foldedSet)
-  const open = plus || foldedSet
+  // Ouvert au chargement si un filtre est déjà posé (on voit ce qui filtre), puis le bouton décide seul : avant le
+  // 11/12/2026, `open = plus || foldedSet` empêchait de replier le panneau dès qu'un filtre était actif (Robert).
+  // Replié, le badge garde le nombre de filtres actifs.
+  const [open, setOpen] = useState(foldedSet)
 
   useEffect(() => {
     if (draft.trim() === lastSent.current) return
@@ -122,7 +124,7 @@ export const VeridianMailFilters: React.FC<Props> = ({
         type="button"
         aria-expanded={open}
         aria-controls="mail-plus-de-filtres"
-        onClick={() => setPlus((v) => !v)}
+        onClick={() => setOpen((v) => !v)}
         style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer', color: token.colorTextSecondary, fontSize: 13 }}
       >
         {open ? <UpOutlined /> : <DownOutlined />} {t`More filters`}

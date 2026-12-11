@@ -169,6 +169,30 @@ describe('page Boîte de réception', () => {
     expect(store.get().etat).toBe('a_traiter')
   })
 
+  it('« More filters » se replie même avec un filtre actif, et le badge garde le compte', async () => {
+    renderMail(<InboxPage />)
+    await screen.findAllByTestId('mail-row')
+    const bouton = screen.getByRole('button', { name: /More filters/ })
+    await user.click(bouton)
+    await user.click(screen.getByText('To handle'))
+    await waitFor(() => expect(store.get().etat).toBe('a_traiter'))
+    expect(screen.getByTestId('mail-plus')).toBeInTheDocument()
+    await user.click(bouton)
+    expect(screen.queryByTestId('mail-plus')).not.toBeInTheDocument()
+    expect(bouton).toHaveAttribute('aria-expanded', 'false')
+    expect(within(bouton).getByText('1')).toBeInTheDocument()
+    await user.click(bouton)
+    expect(screen.getByTestId('mail-plus')).toBeInTheDocument()
+  })
+
+  it('une URL qui porte déjà un filtre ouvre le panneau au chargement', async () => {
+    store.set({ tri: 'interet' })
+    renderMail(<InboxPage />)
+    await screen.findAllByTestId('mail-row')
+    expect(screen.getByTestId('mail-plus')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /More filters/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('URL partageable : ?message=…&boite=… ouvre ce message et filtre sur cette boîte', async () => {
     store.set({ message: 'm-bounce', boite: 'prof-sud', nature: 'rebonds' })
     renderMail(<InboxPage />)
