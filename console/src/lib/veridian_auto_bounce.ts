@@ -46,6 +46,15 @@ export function bounceUrl(hubUrl: string | undefined, nextHref: string, auto: bo
   return `${origin}/api/auth/bounce/prepare?next=${encodeURIComponent(nextHref)}${auto ? '&auto=1' : ''}`
 }
 
+/**
+ * Connexion silencieuse : Mail ouvre son OIDC avec prompt=none (VER-275). Session Hub ouverte : connecté sans écran ;
+ * sinon le retour pose le repère et montre la page de connexion (un seul essai). Seul le chemin de la console part.
+ */
+export function silentSigninUrl(nextHref: string): string {
+  const u = new URL(nextHref)
+  return `/veridian/oidc/start?prompt=none&next=${encodeURIComponent(u.pathname + u.search)}`
+}
+
 export interface AutoBounceInput {
   mode?: string
   hubUrl?: string
@@ -65,7 +74,7 @@ export function autoBounceTarget(input: AutoBounceInput): string | null {
   if (PUBLIC_PATHS.some((p) => input.pathname === p || input.pathname.startsWith(`${p}/`))) return null
   if (hasCookie(LOGOUT_COOKIE, input.cookie)) return null
   if (hasCookie(AUTO_BOUNCE_COOKIE, input.cookie)) return null
-  return bounceUrl(input.hubUrl, input.href, true)
+  return silentSigninUrl(input.href)
 }
 
 function setCookie(name: string, value: string, maxAgeSeconds: number): void {

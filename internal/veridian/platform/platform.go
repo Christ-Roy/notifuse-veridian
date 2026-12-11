@@ -28,6 +28,8 @@ type Host interface {
 	RequireAuth() func(http.Handler) http.Handler
 	JWTSecret() func() ([]byte, error)
 	AuthService() *service.AuthService
+	// UserService : ouverture de session pour une adresse déjà prouvée (connexion OIDC du Hub, fiche 108).
+	UserService() domain.UserServiceInterface
 
 	WorkspaceRepository() domain.WorkspaceRepository
 	ContactRepository() domain.ContactRepository

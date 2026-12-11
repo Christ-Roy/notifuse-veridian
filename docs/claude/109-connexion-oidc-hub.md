@@ -1,0 +1,29 @@
+# 109 — Connexion par le Hub, OIDC (VER-275, 11/12/2026)
+
+Ordre de Robert (11/12) : tout accès humain à Mail passe par l'OIDC du Hub, plus de rebond HMAC. Fiche 108, ligne « Humains ».
+
+## Code
+- `internal/veridian/huboidc/` : client OIDC (code + PKCE S256, state et nonce, cookie d'état scellé par HMAC, id_token ES256
+  vérifié sur le JWKS du Hub, logout token back-channel). Contrat du fournisseur : `veridian-hub/docs/OIDC-FOURNISSEUR.md`.
+- Câblage : `internal/app/veridian_mod_huboidc.go` (import vide), `Host.UserService()` dans `veridian_wiring.go`.
+- Routes (hors `/api/*`) : `GET /veridian/oidc/start` (`?prompt=none`, `?next=` chemin console, `?login_hint=`),
+  `GET /veridian/oidc/callback`, `POST /veridian/oidc/backchannel-logout`.
+- Utilisateur : retrouvé par `sub` = `hub_user_id` (fiche 89). Sans lien : relié seulement si le Hub atteste l'adresse
+  (`email_verified`) et que le compte n'est relié à personne. Jamais de création.
+- Session : `UserService.CreateAutoLoginSession` (même chemin que le rebond), jeton posé dans `localStorage`, puis `/console?rebond=1`.
+
+## Inactif tant que
+`VERIDIAN_OIDC_CLIENT_ID` et `VERIDIAN_OIDC_CLIENT_SECRET` sont absents. Variables lues depuis le chemin Nomad
+`nomad/jobs/notifuse/oidc` (`deploy/notifuse.nomad.hcl`). Le staging n'a pas d'émetteur : inactif.
+
+## Console
+Bouton unique (`veridian_oauth_buttons.tsx`). Rebond silencieux (`silentSigninUrl`) : `prompt=none`. Un `login_required`
+pose le repère `veridian-auto-bounce` et ramène à `/console/signin` : pas de boucle.
+
+## Épreuves
+- Tests colocalisés (`oidc_test.go`, `handlers_test.go`, `wire_test.go`). Mutation du contrôle de nonce : rouge, puis vert.
+- Vitest console : bouton unique, rebond prompt=none.
+- Prod : parcours navigateur réel (interactif et `prompt=none`), à consigner après déploiement.
+
+## À faire ensuite
+Fermer `issue-magic-link` et `auto-login` pour les humains, une fois le Hub bascule sur `/veridian/oidc/start`.

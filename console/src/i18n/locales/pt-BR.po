@@ -3214,12 +3214,12 @@ msgid "Content Structure Tree"
 msgstr "Árvore de Estrutura do Conteúdo"
 
 #: src/components/veridian_oauth_buttons.tsx
-msgid "Continue with Google"
-msgstr ""
+#~ msgid "Continue with Google"
+#~ msgstr ""
 
 #: src/components/veridian_oauth_buttons.tsx
-msgid "Continue with Microsoft"
-msgstr ""
+#~ msgid "Continue with Microsoft"
+#~ msgstr ""
 
 #: src/components/veridian_oauth_buttons.tsx
 msgid "Continue with my Veridian account"
@@ -9571,8 +9571,8 @@ msgid "Optionally filter contacts by segments within the selected lists"
 msgstr "Opcionalmente filtre contatos por segmentos dentro das listas selecionadas"
 
 #: src/components/veridian_oauth_buttons.tsx
-msgid "or"
-msgstr ""
+#~ msgid "or"
+#~ msgstr ""
 
 #: src/components/settings/veridian_mailbox_setup.tsx
 msgid "Or scan this code with your phone camera."

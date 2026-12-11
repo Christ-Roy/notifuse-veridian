@@ -54,11 +54,11 @@ describe('RootLayout — rebond automatique vers le Hub', () => {
       </I18nProvider>
     )
 
-  it('sans session : repart vers le Hub avec la page demandée, une seule fois', async () => {
+  it('sans session : entrée OIDC de Mail en prompt=none avec la page demandée, une seule fois', async () => {
     mount()
     await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
     expect(replace).toHaveBeenCalledWith(
-      'https://app.veridian.site/api/auth/bounce/prepare?next=' + encodeURIComponent(PAGE) + '&auto=1'
+      '/veridian/oidc/start?prompt=none&next=' + encodeURIComponent('/console/workspace/ws1/contacts')
     )
     expect(navigate).not.toHaveBeenCalled()
     expect(document.cookie).toContain('veridian-auto-bounce=1')

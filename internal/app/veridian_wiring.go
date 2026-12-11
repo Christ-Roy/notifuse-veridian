@@ -208,6 +208,13 @@ func (h *veridianHost) RequireAuth() func(http.Handler) http.Handler {
 
 func (h *veridianHost) AuthService() *service.AuthService { return h.a.authService }
 
+func (h *veridianHost) UserService() domain.UserServiceInterface {
+	if h.a.userService == nil {
+		return nil
+	}
+	return h.a.userService
+}
+
 func (h *veridianHost) WorkspaceRepository() domain.WorkspaceRepository { return h.a.workspaceRepo }
 func (h *veridianHost) ContactRepository() domain.ContactRepository     { return h.a.contactRepo }
 func (h *veridianHost) MessageHistoryRepository() domain.MessageHistoryRepository {

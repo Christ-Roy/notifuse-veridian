@@ -103,6 +103,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `77` couverture CLI embarquée (chaque route `/api/*` a sa commande, MANIFEST) et distribution du CLI
 - `44` rate-limit global de l'API (OWASP API4:2023)
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
+- `109` **connexion par le Hub, OIDC** (client `huboidc`, bouton unique, `prompt=none`, back-channel)
 - `99` **Mon IA, « Connecter Claude »** : seul point d'entrée IA, `data-mon-ia`
 - `104` **intérêt des réponses** (classifieur) · `105` **entrants de prospect** (`scope`, origine)
 - `106` **classe du fournisseur à l'écriture** (trigger V95, worker MX, invariant 6 détecteur seul)

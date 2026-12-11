@@ -23,11 +23,10 @@ const base: AutoBounceInput = {
 }
 
 describe('autoBounceTarget', () => {
-  it('repart vers le Hub avec la page demandée et auto=1', () => {
+  it('repart vers l’entrée OIDC de Mail en prompt=none, avec le chemin de la console seul', () => {
     expect(autoBounceTarget(base)).toBe(
-      'https://app.veridian.site/api/auth/bounce/prepare?next=' +
-        encodeURIComponent(base.href) +
-        '&auto=1'
+      '/veridian/oidc/start?prompt=none&next=' +
+        encodeURIComponent('/console/workspace/ws1/contacts?a=1')
     )
   })
 
@@ -41,10 +40,7 @@ describe('autoBounceTarget', () => {
     ['invitation', { pathname: '/console/accept-invitation' }],
     ['hors console', { pathname: '/veridian/auto-login' }],
     ['déconnexion explicite', { cookie: `${LOGOUT_COOKIE}=1` }],
-    ['un essai déjà fait', { cookie: `a=b; ${AUTO_BOUNCE_COOKIE}=1` }],
-    ['Hub en http', { hubUrl: 'http://app.veridian.site' }],
-    ['Hub hors veridian.site', { hubUrl: 'https://evil.example' }],
-    ['Hub absent', { hubUrl: undefined }]
+    ['un essai déjà fait', { cookie: `a=b; ${AUTO_BOUNCE_COOKIE}=1` }]
   ])('ne repart pas : %s', (_name, patch) => {
     expect(autoBounceTarget({ ...base, ...patch })).toBeNull()
   })
