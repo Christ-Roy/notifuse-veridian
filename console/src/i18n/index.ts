@@ -1,4 +1,4 @@
-import { i18n } from "@lingui/core"
+import { i18n, type Messages } from "@lingui/core"
 import { setDayjsLocale } from "../lib/dayjs"
 
 // Keep this list in sync with the backend's canonical set:
@@ -24,12 +24,25 @@ export const localeNames: Record<Locale, string> = {
   it: "Italiano",
 }
 
+// Un import par catalogue, chemin littéral : Vite en fait un morceau par langue comme avant, et vitest 5 sait les
+// remplacer par vi.mock (un import à gabarit `./locales/${locale}.po` lui échappe : 12 tests i18n rouges, 11/12/2026).
+const catalogs: Record<Locale, () => Promise<{ messages: Messages }>> = {
+  en: () => import("./locales/en.po"),
+  fr: () => import("./locales/fr.po"),
+  es: () => import("./locales/es.po"),
+  de: () => import("./locales/de.po"),
+  ca: () => import("./locales/ca.po"),
+  "pt-BR": () => import("./locales/pt-BR.po"),
+  ja: () => import("./locales/ja.po"),
+  it: () => import("./locales/it.po"),
+}
+
 /**
  * Load and activate a locale
  */
 export async function loadLocale(locale: Locale): Promise<void> {
   try {
-    const { messages } = await import(`./locales/${locale}.po`)
+    const { messages } = await catalogs[locale]()
     i18n.load(locale, messages)
     setDayjsLocale(locale)
     i18n.activate(locale)
