@@ -3408,6 +3408,12 @@ def gateway_alternation(decisions, until=None):
             continue
         rows.append((at, tr.get("editor") or "?"))
     rows.sort()
+    missing = sum(1 for _, e in rows if e == "?")
+    if missing:
+        # Éditeur inconnu (décision antérieure au 11/12/2026 au soir) : la série ne se mesure pas. NON ABOUTI, jamais une
+        # série inventée en comptant « ? » comme un éditeur.
+        return {"envois_passerelle": len(rows), "editeurs_distincts": None, "plus_longue_serie": None, "fin_de_serie": "-",
+                "sans_editeur": missing, "sequence": [f"{_ts(at)} {ed}" for at, ed in rows]}
     best, run, prev, best_at = 0, 0, None, ""
     for at, ed in rows:
         run = run + 1 if ed == prev else 1
@@ -3416,7 +3422,7 @@ def gateway_alternation(decisions, until=None):
         prev = ed
     return {"envois_passerelle": len(rows), "editeurs_distincts": len({e for _, e in rows}),
             "plus_longue_serie": best, "fin_de_serie": _ts(best_at) if best_at else "-",
-            "sans_editeur": sum(1 for _, e in rows if e == "?"),
+            "sans_editeur": 0,
             "sequence": [f"{_ts(at)} {ed}" for at, ed in rows]}
 
 
@@ -3429,15 +3435,19 @@ def cmd_logs_alternance(a):
         res["tronque"] = True
     if a.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
-        return
-    print(f"{res['envois_passerelle']} envoi(s) vers des passerelles, {res['editeurs_distincts']} éditeur(s), "
-          f"plus longue série d'un même éditeur : {res['plus_longue_serie']} (fin {res['fin_de_serie']} UTC)")
-    if res["sans_editeur"]:
-        print(f"{res['sans_editeur']} envoi(s) sans éditeur dans la trace (antérieurs au 11/12/2026)")
-    for ln in res["sequence"]:
-        print("  " + ln)
+    else:
+        if res["plus_longue_serie"] is None:
+            print(f"NON ABOUTI : {res['sans_editeur']} envoi(s) sur {res['envois_passerelle']} sans éditeur dans la trace "
+                  "(décisions antérieures au 11/12/2026 au soir) ; la série ne se mesure pas")
+        else:
+            print(f"{res['envois_passerelle']} envoi(s) vers des passerelles, {res['editeurs_distincts']} éditeur(s), "
+                  f"plus longue série d'un même éditeur : {res['plus_longue_serie']} (fin {res['fin_de_serie']} UTC)")
+        for ln in res["sequence"]:
+            print("  " + ln)
     if cursor:
         print("… plus de 4000 envois : période tronquée, resserre --since/--until", file=sys.stderr)
+    if res["plus_longue_serie"] is None:
+        sys.exit(2)
 
 
 def cmd_queue_recompute(a):
