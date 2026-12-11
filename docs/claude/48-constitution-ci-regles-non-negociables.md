@@ -58,7 +58,8 @@ Adaptations Go pour ce repo :
    - Stop-gap `[skip-prod]` / `[wip]` : bloquent toujours la prod (WIP en cours).
    - 🤖 **Mises à jour Dependabot (11/12/2026, « patch auto »)** : `.github/dependabot.yml` (patch+mineures groupées,
      sécurité à part) ; une PR dont la CI de PR est entièrement verte est fusionnée seule par
-     `fusion-dependances.yml` (logique publique `Christ-Roy/fusion-dependabot`, majeures laissées à un agent), qui relance
+     `fusion-dependances.yml` (appel DIRECT du public `Christ-Roy/fusion-dependabot` : ci-commun est privé, refusé à un
+     dépôt public ; majeures laissées à un agent), qui relance
      `veridian-ci.yml` par dispatch. Le job `promotion-dependances` promeut alors la prod seulement si chaque commit entre
      la prod servie (`/api/version`) et le commit Dependabot pourrait partir seul (`[risk:low]` en sujet, Dependabot, doc).
      Un commit 🟡/🔴 en attente bloque la promotion (staging seul). Renovate retiré (jamais exécuté).
