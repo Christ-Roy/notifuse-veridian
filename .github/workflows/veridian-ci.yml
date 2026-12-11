@@ -1208,10 +1208,39 @@ jobs:
       wait_for_staging_deploy: true
     secrets: inherit
 
+  # === Chantier « patch auto » (11/12/2026) — une PR Dependabot fusionnée seule part en prod seule ===
+  # La fusion automatique (.github/workflows/fusion-dependances.yml) relance ce workflow par workflow_dispatch : sans
+  # ce job, la mise à jour s'arrêtait au staging (pas de [risk:low] dans le titre Dependabot). Le décideur ne promeut que
+  # si TOUT ce qui sépare la prod servie du commit Dependabot pourrait partir seul ([risk:low], Dependabot, doc).
+  # Mesure ratée = NON ABOUTI = pas de promotion. Tests : scripts/ci/test_promotion_dependances.py.
+  promotion-dependances:
+    name: Promotion d'une mise à jour Dependabot fusionnée
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.decision.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Éprouver le décideur
+        run: python3 scripts/ci/test_promotion_dependances.py
+      - name: Décider
+        id: decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc=0; python3 scripts/ci/promotion-dependances.py > decision.txt || rc=$?
+          cat decision.txt; cat decision.txt >> "$GITHUB_OUTPUT"
+          { echo "### Promotion Dependabot"; cat decision.txt; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 2 ] && echo "::warning::$(grep '^raison=' decision.txt)" || true
+
   deploy-prod:
     name: Deploy prod (auto-promote sur push veridian — ship fast & safe)
     # === Veridian fix 2026-05-18 === build dans needs sinon outputs vide.
-    needs: [build, e2e-staging]
+    needs: [build, e2e-staging, promotion-dependances]
     # === Veridian patch === Auto-promote prod 2026-05-17, GATÉ §20 le 2026-06-10.
     #
     # ⚠️ CHANGEMENT DE MODÈLE (incident gouvernance 2026-06-10) : avant cette
@@ -1240,6 +1269,7 @@ jobs:
         && !contains(github.event.head_commit.message, '[skip-prod]')
         && !contains(github.event.head_commit.message, '[wip]'))
       || (github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_prod == 'true')
+      || needs.promotion-dependances.outputs.ok == 'true'
     # Runner ubuntu-latest (canon SSH-bastion prospection) : le deploy SSH vers
     # l'IP publique du bastion + le smoke prod (public) ne nécessitent PAS le
     # tailnet. Le NOMAD_TOKEN ne quitte jamais le bastion.

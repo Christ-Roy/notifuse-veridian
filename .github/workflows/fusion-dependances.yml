@@ -1,0 +1,21 @@
+# Fusion automatique des PR Dependabot patch/mineures quand la CI de PR est entièrement verte (chantier « patch auto »,
+# 11/12/2026). La logique vit dans le dépôt public Christ-Roy/fusion-dependabot, relayée par Christ-Roy/ci-commun :
+# ne rien recopier ici. Après fusion, la CI de `veridian` est relancée par workflow_dispatch ; son job
+# `promotion-dependances` promeut la prod si le commit fusionné est un commit Dependabot posé sur ce qui est servi.
+name: fusion-dependances
+on:
+  workflow_run:
+    workflows: ["Notifuse Veridian CI/CD"]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+  statuses: read
+jobs:
+  fusion:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    uses: Christ-Roy/ci-commun/.github/workflows/fusion-dependances.yml@main
+    with:
+      ci_workflow: veridian-ci.yml

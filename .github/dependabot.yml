@@ -1,0 +1,59 @@
+# Mises à jour automatiques (Robert, 11/12/2026 : « le plus possible on veut des patch auto »).
+# Patch et mineures groupées par écosystème, sécurité à part ; la fusion se fait seule si la CI de PR est verte
+# (.github/workflows/fusion-dependances.yml), puis la CI de `veridian` déploie staging et promeut la prod
+# (job `promotion-dependances` de veridian-ci.yml). Majeures : laissées à un agent (skill dep-upgrade).
+# Remplace .github/renovate.json, jamais exécuté (aucune branche renovate/ en 6 mois).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: veridian
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
+    open-pull-requests-limit: 5
+    groups:
+      mineures-et-correctifs: { update-types: [minor, patch] }
+      securite: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: gomod
+    directory: /telemetry
+    target-branch: veridian
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
+    open-pull-requests-limit: 3
+    groups:
+      mineures-et-correctifs: { update-types: [minor, patch] }
+      securite: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /console
+    target-branch: veridian
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
+    open-pull-requests-limit: 5
+    groups:
+      mineures-et-correctifs: { update-types: [minor, patch] }
+      # 09/12/2026 : sans ce groupe, chaque vulnérabilité ouvre SA PR et SA CI.
+      securite: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /notification_center
+    target-branch: veridian
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
+    open-pull-requests-limit: 3
+    groups:
+      mineures-et-correctifs: { update-types: [minor, patch] }
+      securite: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /tests/e2e-veridian
+    target-branch: veridian
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
+    open-pull-requests-limit: 2
+    groups:
+      mineures-et-correctifs: { update-types: [minor, patch] }
+      securite: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: docker
+    directory: /
+    target-branch: veridian
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
+    open-pull-requests-limit: 2
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: veridian
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
