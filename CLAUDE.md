@@ -85,6 +85,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `45` invariants CONTRAT-HUB v1.5
 - `46` secrets HMAC cross-app (v1 refusée, 29/11)
 - `47` pricing — source de vérité
+- `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25) : file bornée, worker, métriques
 
 **CI, tests, déploiement**
@@ -163,7 +164,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `60` capacité d'un profil (lot 6), CLI agent
 - `62` « pourquoi ça n'envoie pas » (V62) : raison de report, `queue.explain`
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
-- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35 ; alternance des éditeurs mesurée en vrai : `scripts/veridian/mesure-alternance.py <espace> <depuis RFC3339>` (plus longue série, 1 attendu)
+- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35 ; alternance mesurée : `notifuse logs:alternance <espace> --since <RFC3339>` (1 attendu)
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`)
 - `67` liste blanche IMAP/SMTP `NOTIFUSE_TRUSTED_INTERNAL_HOSTS`, owner-only invitations

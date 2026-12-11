@@ -282,3 +282,18 @@ func TestClassRotationProdLoop_MutantBatchEndMemoryRepeats(t *testing.T) {
 	}
 	assert.Greater(t, gatewayRunsInProdLoop(t, ancienne), 1, "sans mémoire des envois partis, le même éditeur repart")
 }
+
+func TestVeridianEditorOfEntry(t *testing.T) {
+	ws := "ws-editeur-de-lot"
+	t.Cleanup(func() { veridianBatchKeys.Delete(ws) })
+	assert.Empty(t, veridianEditorOfEntry(ws, "e1"), "aucun lot : aucun éditeur")
+	veridianBatchKeys.Store(ws, map[string]string{
+		"e1": domain.ProviderClassSecurityGateway + "/hornetsecurity",
+		"e2": "gmail",
+		"e3": "autre_classe/xyz",
+	})
+	assert.Equal(t, "hornetsecurity", veridianEditorOfEntry(ws, "e1"))
+	assert.Empty(t, veridianEditorOfEntry(ws, "e2"))
+	assert.Empty(t, veridianEditorOfEntry(ws, "e3"), "seule une passerelle porte un éditeur")
+	assert.Empty(t, veridianEditorOfEntry(ws, "inconnue"))
+}

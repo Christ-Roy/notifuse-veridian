@@ -152,6 +152,7 @@ func TestVeridianSendTrace_JSONContract(t *testing.T) {
 	s := string(b)
 	// omitempty : pas de bruit pour les champs vides.
 	assert.NotContains(t, s, `"class"`)
+	assert.NotContains(t, s, `"editor"`, "hors passerelle, pas d'éditeur")
 	assert.NotContains(t, s, `"delay_s"`)
 	assert.NotContains(t, s, `"detail"`)
 	// Une porte à valeur 0 sans limite ne sérialise pas "limit".
@@ -319,4 +320,10 @@ func TestVeridianDescribeContent_TextePixelEtJetons(t *testing.T) {
 	if !VeridianDescribeContent("o", `<img src="https://api.example/opens?mid=1&wid=2&ts=3">`).OpenPixel {
 		t.Fatal("ancien pixel non vu")
 	}
+}
+
+func TestVeridianSendTrace_EditorSerialized(t *testing.T) {
+	b, err := json.Marshal(VeridianSendTrace{Class: ProviderClassSecurityGateway, Editor: "mailinblack", Level: "full", Candidates: []VeridianCandidateTrace{}})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"editor":"mailinblack"`)
 }

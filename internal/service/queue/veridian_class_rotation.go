@@ -63,6 +63,20 @@ func veridianRememberSent(workspaceID, entryID string) {
 	m.mu.Unlock()
 }
 
+// veridianEditorOfEntry : éditeur de passerelle d'une entrée du lot courant (« security_gateway/<éditeur> »), vide sinon.
+// Porté par la trace de décision pour mesurer l'alternance côté serveur.
+func veridianEditorOfEntry(workspaceID, entryID string) string {
+	v, ok := veridianBatchKeys.Load(workspaceID)
+	if !ok {
+		return ""
+	}
+	key := v.(map[string]string)[entryID]
+	if i := strings.IndexByte(key, '/'); i >= 0 && key[:i] == domain.ProviderClassSecurityGateway {
+		return key[i+1:]
+	}
+	return ""
+}
+
 func veridianClassRotationDisabled() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("VERIDIAN_CLASS_ROTATION"))) {
 	case "off", "0", "false", "no":

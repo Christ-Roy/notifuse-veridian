@@ -163,6 +163,9 @@ type VeridianTraceDecision struct {
 // VeridianSendTrace est la trace complète d'une décision (colonne jsonb).
 type VeridianSendTrace struct {
 	Class      string                   `json:"class,omitempty"`
+	// Editor : éditeur de la passerelle du destinataire (classe security_gateway), lu au dépilage (11/12/2026). Mesure de
+	// l'alternance (`notifuse logs:alternance`) sans relire le MX côté client.
+	Editor     string                   `json:"editor,omitempty"`
 	Level      string                   `json:"level"` // full | reduced
 	Anchor     *VeridianTraceAnchor     `json:"anchor,omitempty"`
 	Candidates []VeridianCandidateTrace `json:"candidates"`

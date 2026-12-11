@@ -229,6 +229,19 @@ func TestVeridianBuildTrace_ReducedKeepsOnlyBlockingGates(t *testing.T) {
 	}
 }
 
+func TestVeridianBuildTrace_CarriesGatewayEditor(t *testing.T) {
+	s := paritySituation{}
+	env, ws, entry := s.setup(t)
+	t.Cleanup(func() { veridianBatchKeys.Delete(ws.ID) })
+	veridianBatchKeys.Store(ws.ID, map[string]string{entry.ID: domain.ProviderClassSecurityGateway + "/mailinblack"})
+	tr := env.worker.veridianBuildTrace(ws, entry, nil, domain.VeridianTraceDecision{Outcome: domain.VeridianOutcomeSent}, false)
+	assert.Equal(t, "mailinblack", tr.Editor, "l'éditeur de la passerelle part avec la décision")
+
+	veridianBatchKeys.Store(ws.ID, map[string]string{entry.ID: "gmail"})
+	tr = env.worker.veridianBuildTrace(ws, entry, nil, domain.VeridianTraceDecision{Outcome: domain.VeridianOutcomeSent}, false)
+	assert.Empty(t, tr.Editor, "hors passerelle, aucun éditeur")
+}
+
 func TestVeridianFailureReason(t *testing.T) {
 	assert.Equal(t, domain.VeridianReasonExcludedClass, veridianFailureReason(errors.New("excluded_provider_class:ionos")))
 	assert.Equal(t, "invalid_recipient", veridianFailureReason(errors.New("pre-filtered recipient: undeliverable_domain")))

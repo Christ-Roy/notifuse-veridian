@@ -119,6 +119,7 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
   notifuse queue:explain <ws> [--group-by node,reason,profile,class,automation] [--automation X] [--node N] [--reason R] [--profile P] [--class C] [--status S] [--entry ID] [--json]
                                                               pourquoi les mails sont en file : tableau groupé (count, jamais examinés, plus ancienne, prochaine tentative) + orphelins ;
                                                               --entry ID = détail de l'entrée et sa dernière décision gate par gate (lecture, clé scopée OK)
+  notifuse logs:alternance <ws> --since T [--until T] [--json]   plus longue série d'un même éditeur de passerelle (envois partis)
   notifuse logs:decisions <ws> [--email E] [--automation X] [--node N] [--entry ID] [--reason R] [--outcome sent|deferred|failed|discarded|exited|recomputed]
                                [--since 2h|7d|RFC3339] [--limit N] [--trace] [--all] [--json]    journal des décisions du worker (--all : jusqu'à 5 pages ; lecture)
   notifuse queue:recompute <ws> --automation X [--node N] [--reason R] [--profile P] [--entry ID ...] --limit N [--yes]
@@ -3355,28 +3356,33 @@ def format_decisions(decisions, trace=False):
     return L
 
 
-def cmd_logs_decisions(a):
-    jwt = apikey_for(a.env, a.workspace)
-    since = parse_since(a.since)
-    params = {"workspace_id": a.workspace, "email": a.email, "automation_id": a.automation, "node_id": a.node,
-              "entry_id": a.entry, "reason": a.reason, "outcome": a.outcome, "since": since,
-              "limit": a.limit, "trace": "1" if a.trace else None}
+def _fetch_decisions(env, workspace, params, max_pages):
+    """Pages de /api/veridian/decisions.list. Renvoie (décisions, curseur restant, niveau) ; une réponse non 200 sort (code 2)."""
+    jwt = apikey_for(env, workspace)
     decisions, cursor, level, pages = [], None, None, 0
-    max_pages = 5 if a.all else 1
     while pages < max_pages:
         p = dict(params)
         if cursor:
             p["cursor"] = cursor
-        st, data = call_jwt(a.env, "GET", "/api/veridian/decisions.list", jwt, params=p)
+        st, data = call_jwt(env, "GET", "/api/veridian/decisions.list", jwt, params=p)
         if st != 200 or not isinstance(data, dict):
             out(st, data)
-            return
+            sys.exit(2)
         pages += 1
         decisions += data.get("decisions") or []
         level = data.get("level", level)
         cursor = data.get("next_cursor") or None
         if not cursor:
             break
+    return decisions, cursor, level
+
+
+def cmd_logs_decisions(a):
+    since = parse_since(a.since)
+    params = {"workspace_id": a.workspace, "email": a.email, "automation_id": a.automation, "node_id": a.node,
+              "entry_id": a.entry, "reason": a.reason, "outcome": a.outcome, "since": since,
+              "limit": a.limit, "trace": "1" if a.trace else None}
+    decisions, cursor, level = _fetch_decisions(a.env, a.workspace, params, 5 if a.all else 1)
     if a.json:
         print(json.dumps({"decisions": decisions, "next_cursor": cursor or "", "level": level}, indent=2, ensure_ascii=False))
         return
@@ -3385,6 +3391,53 @@ def cmd_logs_decisions(a):
         print(f"… suite disponible : next_cursor={cursor}"
               + (" (limite de 5 pages atteinte)" if a.all else " (relance avec --all pour suivre jusqu'à 5 pages)"),
               file=sys.stderr)
+
+
+def gateway_alternation(decisions, until=None):
+    """Alternance des éditeurs de passerelle sur des décisions « sent » tracées (fonction pure, testée).
+    Seules les décisions de classe security_gateway comptent, dans l'ordre chronologique ; l'éditeur est celui que le
+    serveur a lu au dépilage (trace.editor, depuis le 11/12/2026 ; absent avant : « ? »). Renvoie un dict :
+    envois, éditeurs distincts, plus longue série d'un même éditeur, heure de fin de cette série, séquence."""
+    rows = []
+    for d in decisions:
+        tr = d.get("trace") or {}
+        if tr.get("class") != "security_gateway":
+            continue
+        at = d.get("at") or ""
+        if until and at >= until:
+            continue
+        rows.append((at, tr.get("editor") or "?"))
+    rows.sort()
+    best, run, prev, best_at = 0, 0, None, ""
+    for at, ed in rows:
+        run = run + 1 if ed == prev else 1
+        if run > best:
+            best, best_at = run, at
+        prev = ed
+    return {"envois_passerelle": len(rows), "editeurs_distincts": len({e for _, e in rows}),
+            "plus_longue_serie": best, "fin_de_serie": _ts(best_at) if best_at else "-",
+            "sans_editeur": sum(1 for _, e in rows if e == "?"),
+            "sequence": [f"{_ts(at)} {ed}" for at, ed in rows]}
+
+
+def cmd_logs_alternance(a):
+    since = parse_since(a.since)
+    params = {"workspace_id": a.workspace, "outcome": "sent", "since": since, "limit": 200, "trace": "1"}
+    decisions, cursor, _ = _fetch_decisions(a.env, a.workspace, params, 20)
+    res = gateway_alternation(decisions, a.until)
+    if cursor:
+        res["tronque"] = True
+    if a.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+    print(f"{res['envois_passerelle']} envoi(s) vers des passerelles, {res['editeurs_distincts']} éditeur(s), "
+          f"plus longue série d'un même éditeur : {res['plus_longue_serie']} (fin {res['fin_de_serie']} UTC)")
+    if res["sans_editeur"]:
+        print(f"{res['sans_editeur']} envoi(s) sans éditeur dans la trace (antérieurs au 11/12/2026)")
+    for ln in res["sequence"]:
+        print("  " + ln)
+    if cursor:
+        print("… plus de 4000 envois : période tronquée, resserre --since/--until", file=sys.stderr)
 
 
 def cmd_queue_recompute(a):
@@ -5757,6 +5810,14 @@ def build_parser(extra=None):
     sp.add_argument("--all", action="store_true", help="suit next_cursor jusqu'à 5 pages")
     sp.add_argument("--json", action="store_true", help="sortie JSON brute")
     sp.set_defaults(func=cmd_logs_decisions, _routes=["/api/veridian/decisions.list"])
+
+    sp = sub.add_parser("logs:alternance",
+                        help="alternance des éditeurs de passerelle sur les envois partis : plus longue série d'un même éditeur (1 attendu)")
+    sp.add_argument("workspace", nargs="?", default=None)
+    sp.add_argument("--since", required=True, help="durée (30m, 2h, 7d) ou date RFC3339")
+    sp.add_argument("--until", help="date RFC3339 exclue (défaut : maintenant)")
+    sp.add_argument("--json", action="store_true", help="sortie JSON")
+    sp.set_defaults(func=cmd_logs_alternance, _routes=["/api/veridian/decisions.list"])
 
     sp = sub.add_parser("queue:recompute",
                         help="remet des entrées en file au recalcul (next_retry_at et raison effacés) ; sans --yes : affiche et ne fait rien")

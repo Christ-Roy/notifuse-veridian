@@ -242,6 +242,9 @@ func (w *EmailQueueWorker) veridianBuildTrace(
 	if decision.Outcome == domain.VeridianOutcomeSent {
 		trace.Content = domain.VeridianDescribeContent(entry.Payload.Subject, entry.Payload.HTMLContent)
 	}
+	if workspace != nil && entry != nil {
+		trace.Editor = veridianEditorOfEntry(workspace.ID, entry.ID)
+	}
 	if sel == nil {
 		trace.Class = entry.Payload.VeridianProviderClass
 		return trace
