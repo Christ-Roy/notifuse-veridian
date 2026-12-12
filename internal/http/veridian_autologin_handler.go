@@ -63,6 +63,11 @@ func VerifyAutoLoginToken(token, hubSecret string) (*AutoLoginPayload, error) {
 	return domain.VerifyAutoLoginToken(token, hubSecret)
 }
 
+// autoLoginSessionBornee : session d'emprunt bornée (service.UserService.CreateAutoLoginSessionUntil).
+type autoLoginSessionBornee interface {
+	CreateAutoLoginSessionUntil(ctx context.Context, email string, until time.Time) (*domain.AuthResponse, error)
+}
+
 // VeridianAutoLoginHandler regroupe les helpers + handler GET /veridian/auto-login.
 type VeridianAutoLoginHandler struct {
 	userService domain.UserServiceInterface
@@ -193,8 +198,30 @@ func (h *VeridianAutoLoginHandler) handleAutoLogin(w http.ResponseWriter, r *htt
 		return
 	}
 
-	// Crée la session + JWT pour le user (doit déjà exister, créé au Provision)
-	authResp, err := h.userService.CreateAutoLoginSession(r.Context(), payload.Email)
+	// Crée la session + JWT pour le user (doit déjà exister, créé au Provision). Lien d'emprunt (§6bis.8.3) : session
+	// bornée à la fin signée dans le lien ; un service qui ne sait pas borner refuse (fail closed).
+	var authResp *domain.AuthResponse
+	if payload.SessionUntil > 0 {
+		borne, ok := h.userService.(autoLoginSessionBornee)
+		if !ok {
+			h.logger.Error("VeridianAutoLogin: emprunt refusé, session non bornable")
+			h.respondError(w, "Sign-in failed", http.StatusServiceUnavailable)
+			return
+		}
+		authResp, err = borne.CreateAutoLoginSessionUntil(r.Context(), payload.Email, time.UnixMilli(payload.SessionUntil))
+		if err == nil {
+			h.logger.WithFields(map[string]interface{}{
+				"evenement":    "sso.emprunt.entree",
+				"emprunt_id":   payload.EmpruntID,
+				"par":          payload.EmpruntPar,
+				"workspace_id": payload.WorkspaceID,
+				"user_id":      authResp.User.ID,
+				"expire_le":    authResp.ExpiresAt.UTC().Format(time.RFC3339),
+			}).Info("emprunt : administrateur entré chez le client")
+		}
+	} else {
+		authResp, err = h.userService.CreateAutoLoginSession(r.Context(), payload.Email)
+	}
 	if err != nil {
 		h.logger.WithFields(map[string]interface{}{
 			"email":        payload.Email,

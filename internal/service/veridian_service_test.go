@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
-	"net/url"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -2726,7 +2726,6 @@ func TestVeridianService_New_FrozenMemberRepoUnconfigured(t *testing.T) {
 	assert.Nil(t, concrete.frozenMemberRepo, "frozenMemberRepo doit rester nil sortie constructor (freeze opt-in via ConfigureFrozenMemberSupport)")
 }
 
-
 // === Durcissement 2026-10-04 (audit sécurité, race wipe/recréation) ===
 //
 // fakeWipeLockFailingRepo embed WorkspaceRepository (nil) et implémente
@@ -3544,3 +3543,25 @@ func TestSoftDelete_SansCablage_Fonctionne(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Emprunt (§6bis.8.3) : le lien émis porte la fin d'emprunt, signée ; une entrée sans emprunt n'en porte pas.
+func TestIssueMagicLinkForHub_EmpruntBorneLeLien(t *testing.T) {
+	svc, m := newVeridianService(t)
+	expectHubUserIDMiss(m)
+	ctx := context.Background()
+	user := &domain.User{ID: "u-c", Email: "c@x.test", Type: domain.UserTypeUser}
+	m.userRepo.EXPECT().GetUserByEmail(ctx, "c@x.test").Return(user, nil)
+	m.workspaceRepo.EXPECT().GetUserWorkspaces(ctx, "u-c").Return([]*domain.UserWorkspace{
+		{UserID: "u-c", WorkspaceID: "ws-c", Role: "owner", UpdatedAt: time.Now()},
+	}, nil)
+
+	fin := time.Now().Add(30 * time.Minute)
+	resp, err := svc.IssueMagicLinkForHub(ctx, domain.IssueMagicLinkInput{
+		HubUserID: "hub-c", Email: "c@x.test", Emprunt: &domain.AutoLoginEmprunt{Until: fin, ID: "j1", Par: "adm"},
+	})
+	require.NoError(t, err)
+	tok := resp.MagicLinkURL[strings.Index(resp.MagicLinkURL, "token=")+6:]
+	p, err := domain.VerifyAutoLoginToken(tok, svc.hubSecret)
+	require.NoError(t, err)
+	assert.Equal(t, fin.UnixMilli(), p.SessionUntil)
+	assert.Equal(t, "j1", p.EmpruntID)
+}

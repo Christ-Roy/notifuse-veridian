@@ -293,3 +293,26 @@ func TestAutoLoginTokenKey_IgnoresSignatureEncoding(t *testing.T) {
 	assert.NotEqual(t, AutoLoginTokenKey("payload.abcdef"), AutoLoginTokenKey("other.abcdef"))
 	assert.Len(t, AutoLoginTokenKey("payload.abcdef"), 64, "tient dans veridian_idempotency_keys.key VARCHAR(64)")
 }
+
+// Emprunt (§6bis.8.3) : la fin de session est signée dans le lien ; un emprunt passé n'émet rien.
+func TestVeridianBuildAutoLoginURLEmprunt_FinSigneeDansLeLien(t *testing.T) {
+	fin := time.Now().Add(20 * time.Minute).Truncate(time.Millisecond)
+	u, _, err := BuildAutoLoginURLEmprunt("https://n.test", "s", "ws", "c@x.test", &AutoLoginEmprunt{Until: fin, ID: "j1", Par: "adm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := VerifyAutoLoginToken(u[strings.Index(u, "token=")+6:], "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.SessionUntil != fin.UnixMilli() || p.EmpruntID != "j1" || p.EmpruntPar != "adm" {
+		t.Fatalf("emprunt mal porté : %+v", p)
+	}
+	ord, _, _ := BuildAutoLoginURL("https://n.test", "s", "ws", "c@x.test")
+	if q, _ := VerifyAutoLoginToken(ord[strings.Index(ord, "token=")+6:], "s"); q.SessionUntil != 0 || q.EmpruntID != "" {
+		t.Fatalf("une entrée ordinaire porte un emprunt : %+v", q)
+	}
+	if _, _, err := BuildAutoLoginURLEmprunt("https://n.test", "s", "ws", "c@x.test", &AutoLoginEmprunt{Until: time.Now().Add(-time.Second)}); err == nil {
+		t.Fatal("emprunt passé accepté")
+	}
+}

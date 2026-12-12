@@ -341,3 +341,45 @@ func TestVeridianAutoLogin_CSPPropreAvecNonce(t *testing.T) {
 	}
 	assert.Len(t, nonces, 2, "un nonce neuf par requête")
 }
+
+// serviceBorne : le service réel sait borner une session d'emprunt (service.UserService.CreateAutoLoginSessionUntil).
+type serviceBorne struct {
+	domain.UserServiceInterface
+	recu time.Time
+}
+
+func (s *serviceBorne) CreateAutoLoginSessionUntil(_ context.Context, _ string, until time.Time) (*domain.AuthResponse, error) {
+	s.recu = until
+	return &domain.AuthResponse{Token: "jwt-emprunt", User: domain.User{ID: "u-c"}, ExpiresAt: until}, nil
+}
+
+// Lien d'emprunt (§6bis.8.3) : la session s'ouvre par le chemin borné, à la fin signée ; jamais par l'entrée ordinaire.
+func TestVeridianAutoLogin_EmpruntOuvreUneSessionBornee(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := mocks.NewMockUserServiceInterface(ctrl) // CreateAutoLoginSession non attendu : un appel ferait échouer
+	svc := &serviceBorne{UserServiceInterface: mock}
+	fin := time.Now().Add(15 * time.Minute).Truncate(time.Millisecond)
+	u, _, err := domain.BuildAutoLoginURLEmprunt("https://api.example.com", "secret-1", "ws-1", "c@x.test",
+		&domain.AutoLoginEmprunt{Until: fin, ID: "j1", Par: "adm"})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	newAutologinHandler(svc, "secret-1").handleAutoLogin(rec, httptest.NewRequest(http.MethodGet, "/veridian/auto-login?token="+u[strings.Index(u, "token=")+6:], nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "jwt-emprunt")
+	assert.True(t, svc.recu.Equal(fin), "fin transmise %v, attendue %v", svc.recu, fin)
+}
+
+// Un service qui ne sait pas borner refuse l'emprunt (fail closed), sans retomber sur une session ordinaire.
+func TestVeridianAutoLogin_EmpruntSansBornageRefuse(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := mocks.NewMockUserServiceInterface(ctrl)
+	u, _, err := domain.BuildAutoLoginURLEmprunt("https://api.example.com", "secret-1", "ws-1", "c@x.test",
+		&domain.AutoLoginEmprunt{Until: time.Now().Add(time.Minute), ID: "j", Par: "a"})
+	require.NoError(t, err)
+	rec := httptest.NewRecorder()
+	newAutologinHandler(mock, "secret-1").handleAutoLogin(rec, httptest.NewRequest(http.MethodGet, "/veridian/auto-login?token="+u[strings.Index(u, "token=")+6:], nil))
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+}

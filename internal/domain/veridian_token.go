@@ -30,12 +30,32 @@ type AutoLoginPayload struct {
 	Email       string `json:"e"`
 	IssuedAt    int64  `json:"i"` // unix ms
 	ExpiresAt   int64  `json:"x"` // unix ms
+	// Emprunt (CONTRAT-HUB §6bis.8.3) : la session ouverte par ce lien expire au plus tard à SessionUntil (expire_le du
+	// Hub, unix ms). Zéro : entrée ordinaire. Signés avec le reste : un lien d'emprunt ne se rallonge pas.
+	SessionUntil int64  `json:"u,omitempty"`
+	EmpruntID    string `json:"ei,omitempty"`
+	EmpruntPar   string `json:"ep,omitempty"`
+}
+
+// AutoLoginEmprunt : ce qu'un lien d'emprunt porte en plus (fin de session, ligne du journal du Hub, administrateur).
+type AutoLoginEmprunt struct {
+	Until time.Time
+	ID    string
+	Par   string
 }
 
 // BuildAutoLoginURL genere une URL self-contained
 // `<API_ENDPOINT>/veridian/auto-login?token=<base64(payload).<hex(hmac)>`.
 // Utilise par VeridianService.Provision et GenerateMagicLink.
 func BuildAutoLoginURL(apiEndpoint, hubSecret, workspaceID, email string) (string, time.Time, error) {
+	return BuildAutoLoginURLEmprunt(apiEndpoint, hubSecret, workspaceID, email, nil)
+}
+
+// BuildAutoLoginURLEmprunt : comme BuildAutoLoginURL ; un emprunt non nul borne la session à emprunt.Until (signé).
+func BuildAutoLoginURLEmprunt(apiEndpoint, hubSecret, workspaceID, email string, emprunt *AutoLoginEmprunt) (string, time.Time, error) {
+	if emprunt != nil && !emprunt.Until.After(time.Now()) {
+		return "", time.Time{}, fmt.Errorf("emprunt expiré")
+	}
 	if hubSecret == "" {
 		return "", time.Time{}, fmt.Errorf("HUB_API_SECRET not configured")
 	}
@@ -46,6 +66,11 @@ func BuildAutoLoginURL(apiEndpoint, hubSecret, workspaceID, email string) (strin
 		Email:       email,
 		IssuedAt:    now.UnixMilli(),
 		ExpiresAt:   expiresAt.UnixMilli(),
+	}
+	if emprunt != nil {
+		payload.SessionUntil = emprunt.Until.UnixMilli()
+		payload.EmpruntID = emprunt.ID
+		payload.EmpruntPar = emprunt.Par
 	}
 	rawJSON, err := json.Marshal(payload)
 	if err != nil {

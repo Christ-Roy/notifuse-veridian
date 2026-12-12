@@ -466,12 +466,12 @@ type PlanQuotasInput struct {
 
 // ProvisionInput est le body de POST /api/tenants/provision.
 type ProvisionInput struct {
-	TenantID      string      `json:"tenant_id"` // workspace_id Notifuse
-	OwnerEmail    string      `json:"owner_email"`
-	WorkspaceName string      `json:"workspace_name,omitempty"` // optionnel, defaut = tenant_id
-	Plan          string      `json:"plan,omitempty"`           // optionnel, defaut = VERIDIAN_DEFAULT_PLAN
-	PlanSource    PlanSource  `json:"plan_source,omitempty"`    // optionnel, defaut = "stripe"
-	Quotas        *PlanQuotasInput `json:"quotas,omitempty"`    // optionnel, defaut = QuotaForPlan(plan)
+	TenantID      string           `json:"tenant_id"` // workspace_id Notifuse
+	OwnerEmail    string           `json:"owner_email"`
+	WorkspaceName string           `json:"workspace_name,omitempty"` // optionnel, defaut = tenant_id
+	Plan          string           `json:"plan,omitempty"`           // optionnel, defaut = VERIDIAN_DEFAULT_PLAN
+	PlanSource    PlanSource       `json:"plan_source,omitempty"`    // optionnel, defaut = "stripe"
+	Quotas        *PlanQuotasInput `json:"quotas,omitempty"`         // optionnel, defaut = QuotaForPlan(plan)
 	// OwnerHubUserID : la personne proprietaire (CONTRAT-HUB §5.19.7) ; a defaut metadata.hub_user_id.
 	OwnerHubUserID string `json:"owner_hub_user_id,omitempty"`
 	// Metadata : CONTRAT-HUB §5.1, porte le hub_user_id de l'owner (backfill §3.7).
@@ -718,13 +718,13 @@ type TouchResponse struct {
 
 // UsageSummaryResponse agrege l'utilisation effective d'un tenant (sec. 5.8).
 type UsageSummaryResponse struct {
-	TenantID         string     `json:"tenant_id"`
-	MessagesSent30d  int64      `json:"messages_sent_30d"`
-	LastActivityAt   *time.Time `json:"last_activity_at,omitempty"`
-	ContactsCount    int64      `json:"contacts_count"`
-	Plan             string     `json:"plan"`
-	Status           PlanStatus `json:"status"`
-	GeneratedAt      time.Time  `json:"generated_at"`
+	TenantID        string     `json:"tenant_id"`
+	MessagesSent30d int64      `json:"messages_sent_30d"`
+	LastActivityAt  *time.Time `json:"last_activity_at,omitempty"`
+	ContactsCount   int64      `json:"contacts_count"`
+	Plan            string     `json:"plan"`
+	Status          PlanStatus `json:"status"`
+	GeneratedAt     time.Time  `json:"generated_at"`
 }
 
 // StatusResponse est la reponse de GET /api/tenants/:id/status.
@@ -817,17 +817,17 @@ func (r AttachMemberRole) IsValid() bool {
 // Appele par le Hub apres acceptation d'une invitation cross-app Notifuse.
 type AttachMemberInput struct {
 	// HubUserID : id cote hub_app.users — champ user_id dans la table users Notifuse.
-	HubUserID    string           `json:"hub_user_id"`
+	HubUserID string `json:"hub_user_id"`
 	// HubUserEmail : email pour creation user Notifuse si absent.
-	HubUserEmail string           `json:"hub_user_email"`
+	HubUserEmail string `json:"hub_user_email"`
 	// EmailProven : le Hub atteste l'adresse ; sans elle un compte sans lien n'est jamais relie.
 	EmailProven bool `json:"email_proven,omitempty"`
 	// Role : owner | admin | member.
-	Role         AttachMemberRole `json:"role"`
+	Role AttachMemberRole `json:"role"`
 	// InvitationID : traçabilité audit — "attached via Hub invitation X".
-	InvitationID string           `json:"invitation_id,omitempty"`
+	InvitationID string `json:"invitation_id,omitempty"`
 	// TenantID est injecté par le handler depuis le path param {tenantId}.
-	TenantID     string           `json:"-"`
+	TenantID string `json:"-"`
 }
 
 // AttachMemberResponse est la reponse de POST /api/tenants/{tenantId}/attach-member.
@@ -844,12 +844,12 @@ type AttachMemberResponse struct {
 // toujours true en sortie si l'op a réussi ; `already_attached` indique si la
 // row user_workspaces existait déjà avant l'appel.
 type AttachOwnerResponse struct {
-	TenantID        string `json:"tenant_id"`
-	OwnerEmail      string `json:"owner_email"`
-	UserID          string `json:"user_id"`
-	Attached        bool   `json:"attached"`
-	AlreadyAttached bool   `json:"already_attached"`
-	OwnerTransferred bool  `json:"owner_transferred"` // true si TransferOwnership a effectivement promu le user à owner pendant cet appel
+	TenantID         string `json:"tenant_id"`
+	OwnerEmail       string `json:"owner_email"`
+	UserID           string `json:"user_id"`
+	Attached         bool   `json:"attached"`
+	AlreadyAttached  bool   `json:"already_attached"`
+	OwnerTransferred bool   `json:"owner_transferred"` // true si TransferOwnership a effectivement promu le user à owner pendant cet appel
 }
 
 // LimitsResponse est la reponse de GET /api/veridian/limits — expose au
@@ -1046,6 +1046,8 @@ type IssueMagicLinkInput struct {
 	// Next : page demandee par l'utilisateur avant le rebond (CONTRAT-HUB 6bis.8.0 point 5). Renvoye
 	// apres connexion si et seulement si elle est sur l'origine de l'app (ConsoleNextPath).
 	Next string `json:"next,omitempty"`
+	// Emprunt : entrée d'un administrateur chez le client (§6bis.8.3), session bornée à Emprunt.Until. Nil : entrée ordinaire.
+	Emprunt *AutoLoginEmprunt `json:"-"`
 }
 
 // ConsoleChooseSpacePath : la console rouvre le dernier espace choisi par cette personne dans ce navigateur, sinon le demande.
@@ -1320,4 +1322,3 @@ func (p VeridianEventPayload) MarshalJSON() ([]byte, error) {
 type WebhookEmitter interface {
 	Emit(ctx context.Context, eventType VeridianEvent, tenantID string, data map[string]interface{})
 }
-

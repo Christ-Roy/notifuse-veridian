@@ -614,7 +614,7 @@ func TestVeridianPlanRepository_ExposesNewMethods(t *testing.T) {
 // porte une logique observable (renvoie une liste plafonnee par `limit`).
 type fakePlanRepoListAll struct {
 	VeridianPlanRepository // embed l'interface → no-op nil pour les methodes non surchargees
-	ids []string
+	ids                    []string
 }
 
 func (f *fakePlanRepoListAll) ListAllIDs(_ context.Context, limit int) ([]string, error) {
@@ -645,7 +645,6 @@ func TestVeridianPlanRepository_ExposesListAllIDs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, capped, 2, "ListAllIDs doit plafonner le scan a `limit`")
 }
-
 
 // === Hub discovery types (2026-05-20) ===
 
@@ -930,6 +929,7 @@ func TestVeridianPlanRepository_ExposesMarkQuotaExceededEmitted(t *testing.T) {
 func TestEventQuotaExceeded_Value(t *testing.T) {
 	assert.Equal(t, VeridianEvent("tenant.quota_exceeded"), EventQuotaExceeded)
 }
+
 // TestVeridianService_ExposesRotateAPIKeyAndTransferOwner — invariant
 // compile-time que l'interface VeridianService expose bien les 2 methodes
 // du Lot K (CONTRAT-HUB §5.15 + §5.16). Si le mock est regenere et qu'on
@@ -1162,23 +1162,23 @@ func TestConsoleNextPath(t *testing.T) {
 	const app = "https://notifuse.app.veridian.site"
 	ok := map[string]string{
 		app + "/console/workspace/ws1/contacts?x=1": "/console/workspace/ws1/contacts?x=1",
-		"/console/workspace/ws1":                     "/console/workspace/ws1",
-		"/console":                                   "/console",
+		"/console/workspace/ws1":                    "/console/workspace/ws1",
+		"/console":                                  "/console",
 	}
 	for in, want := range ok {
 		assert.Equal(t, want, ConsoleNextPath(app, in), in)
 	}
 	for _, in := range []string{
 		"",
-		"https://evil.example/console/workspace/ws1",         // autre origine
+		"https://evil.example/console/workspace/ws1", // autre origine
 		"https://notifuse.app.veridian.site.evil.example/console/x",
-		"//evil.example/console/x",                           // scheme-relatif
-		"/\\evil.example",                                    // anti-slash
-		"/console/../admin",                                  // hors console apres nettoyage
-		"/console\r\nSet-Cookie: a=b",                        // controle
+		"//evil.example/console/x",    // scheme-relatif
+		"/\\evil.example",             // anti-slash
+		"/console/../admin",           // hors console apres nettoyage
+		"/console\r\nSet-Cookie: a=b", // controle
 		"javascript:alert(1)",
-		"/api/user.me",                                       // pas la console
-		"/console/signin",                                    // boucle
+		"/api/user.me",    // pas la console
+		"/console/signin", // boucle
 		"/console/logout",
 		"/console/setup",
 		"/veridian/auto-login?token=x",
@@ -1295,4 +1295,16 @@ func TestHubTenantConflict_Details(t *testing.T) {
 		(&HubTenantConflict{WorkspaceID: "beta", HubTenantID: "t", LinkedWorkspace: "alpha"}).Details())
 	assert.Equal(t, map[string]any{"tenant_id": "alpha", "hub_tenant_id": "t2", "linked_hub_tenant_id": "t1"},
 		(&HubTenantConflict{WorkspaceID: "alpha", HubTenantID: "t2", LinkedTenant: "t1"}).Details())
+}
+
+// L'emprunt d'une entrée ne se décode JAMAIS d'un corps JSON : seul le gestionnaire le pose, après l'avoir vérifié
+// (internal/veridian/rebond). Un champ « Emprunt » glissé dans un corps n'allonge aucune session.
+func TestIssueMagicLinkInput_EmpruntJamaisDecodeDuJSON(t *testing.T) {
+	var in IssueMagicLinkInput
+	if err := json.Unmarshal([]byte(`{"hub_user_id":"h","email":"a@x.test","Emprunt":{"Until":"2099-01-01T00:00:00Z"},"emprunt":{"Until":"2099-01-01T00:00:00Z"}}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.Emprunt != nil {
+		t.Fatalf("emprunt décodé depuis le JSON : %+v", in.Emprunt)
+	}
 }

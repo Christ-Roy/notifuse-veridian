@@ -17,6 +17,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -60,6 +61,25 @@ func avecEmprunt(body string) string {
 	return string(b)
 }
 
+// empruntBorne : l'entrée attendue, plus un emprunt borné dans le futur (porté par avecEmprunt), comparé à part.
+func empruntBorne(want domain.IssueMagicLinkInput) gomock.Matcher {
+	return gomock.GotFormatterAdapter(gomock.GotFormatterFunc(func(i interface{}) string { return fmt.Sprintf("%+v", i) }),
+		empruntMatcher{want: want})
+}
+
+type empruntMatcher struct{ want domain.IssueMagicLinkInput }
+
+func (m empruntMatcher) Matches(x interface{}) bool {
+	got, ok := x.(domain.IssueMagicLinkInput)
+	if !ok || got.Emprunt == nil || !got.Emprunt.Until.After(time.Now()) || got.Emprunt.ID == "" || got.Emprunt.Par == "" {
+		return false
+	}
+	got.Emprunt = nil
+	return got == m.want
+}
+
+func (m empruntMatcher) String() string { return fmt.Sprintf("%+v avec un emprunt borné", m.want) }
+
 // buildSSOHMACRequestRaw signe le corps tel quel (sans emprunt ajoute).
 func buildSSOHMACRequestRaw(t *testing.T, body string, timestampOffset time.Duration) *http.Request {
 	t.Helper()
@@ -101,10 +121,10 @@ func TestIssueMagicLink_Nominal_Returns200(t *testing.T) {
 	hubUserID := "hub-uuid-1"
 
 	svc := mocks.NewMockVeridianService(ctrl)
-	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), domain.IssueMagicLinkInput{
+	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), empruntBorne(domain.IssueMagicLinkInput{
 		HubUserID: hubUserID,
 		Email:     email,
-	}).Return(&domain.IssueMagicLinkResponse{
+	})).Return(&domain.IssueMagicLinkResponse{
 		MagicLinkURL: "https://notifuse.app.veridian.site/veridian/auto-login?token=abc.def",
 	}, nil)
 
@@ -169,9 +189,9 @@ func TestIssueMagicLink_EmailProvenForwarded(t *testing.T) {
 	defer ctrl.Finish()
 
 	svc := mocks.NewMockVeridianService(ctrl)
-	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), domain.IssueMagicLinkInput{
+	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), empruntBorne(domain.IssueMagicLinkInput{
 		HubUserID: "h1", Email: "a@example.com", EmailProven: true,
-	}).Return(&domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil)
+	})).Return(&domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil)
 
 	rec := invokeSSO(t, svc, buildSSOHMACRequest(t, `{"hub_user_id":"h1","email":"a@example.com","email_proven":true}`, 0))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -294,10 +314,10 @@ func TestIssueMagicLink_EmailTrimmed(t *testing.T) {
 	trimmedHubUserID := "hub-uuid"
 
 	svc := mocks.NewMockVeridianService(ctrl)
-	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), domain.IssueMagicLinkInput{
+	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), empruntBorne(domain.IssueMagicLinkInput{
 		HubUserID: trimmedHubUserID,
 		Email:     trimmedEmail,
-	}).Return(&domain.IssueMagicLinkResponse{
+	})).Return(&domain.IssueMagicLinkResponse{
 		MagicLinkURL: "https://notifuse.app.veridian.site/veridian/auto-login?token=t",
 	}, nil)
 
@@ -312,9 +332,9 @@ func TestIssueMagicLink_NextForwarded(t *testing.T) {
 	defer ctrl.Finish()
 
 	svc := mocks.NewMockVeridianService(ctrl)
-	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), domain.IssueMagicLinkInput{
+	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), empruntBorne(domain.IssueMagicLinkInput{
 		HubUserID: "h1", Email: "a@example.com", Next: "https://notifuse.app.veridian.site/console/workspace/ws1",
-	}).Return(&domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil)
+	})).Return(&domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil)
 
 	rec := invokeSSO(t, svc, buildSSOHMACRequest(t,
 		`{"hub_user_id":"h1","email":"a@example.com","next":"https://notifuse.app.veridian.site/console/workspace/ws1"}`, 0))
@@ -357,12 +377,21 @@ func TestIssueMagicLink_EmpruntValide_LienEmis(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	svc := mocks.NewMockVeridianService(ctrl)
-	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), domain.IssueMagicLinkInput{HubUserID: "h1", Email: "a@example.com"}).
-		Return(&domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil)
-
 	futur := time.Now().Add(30 * time.Minute).UTC().Format(time.RFC3339)
+	var recu domain.IssueMagicLinkInput
+	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, in domain.IssueMagicLinkInput) (*domain.IssueMagicLinkResponse, error) {
+			recu = in
+			return &domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil
+		})
+
 	rec := invokeSSO(t, svc, buildSSOHMACRequestRaw(t,
 		`{"hub_user_id":"h1","email":"a@example.com","emprunt":{"id":"j1","par":"cle:ADMIN_SECRET","expire_le":"`+futur+`"}}`, 0))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "magic_link_url")
+	// La fin d'emprunt descend jusqu'au lien : la session ne lui survivra pas (service, auto-login).
+	require.NotNil(t, recu.Emprunt)
+	assert.Equal(t, futur, recu.Emprunt.Until.UTC().Format(time.RFC3339))
+	assert.Equal(t, "j1", recu.Emprunt.ID)
+	assert.Equal(t, "cle:ADMIN_SECRET", recu.Emprunt.Par)
 }

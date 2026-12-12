@@ -2595,7 +2595,7 @@ func (s *veridianService) IssueMagicLinkForHub(ctx context.Context, input domain
 	// Le Hub valide host *.veridian.site + https (cf. bounce-apps.ts).
 	// Email LOCAL : la session se retrouve par users.email, qui peut differer de
 	// input.Email quand le user a ete resolu par hub_user_id.
-	autoLoginURL, _, err := domain.BuildAutoLoginURL(s.apiEndpoint, s.hubSecret, latest.WorkspaceID, user.Email)
+	autoLoginURL, _, err := domain.BuildAutoLoginURLEmprunt(s.apiEndpoint, s.hubSecret, latest.WorkspaceID, user.Email, input.Emprunt)
 	if err != nil {
 		// HUB_API_SECRET non configure → 500 cote handler.
 		return nil, fmt.Errorf("build auto-login url: %w", err)

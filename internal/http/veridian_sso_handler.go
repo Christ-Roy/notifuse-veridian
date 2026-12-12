@@ -103,6 +103,7 @@ func (h *VeridianHandler) handleIssueMagicLink(w http.ResponseWriter, r *http.Re
 		Email:       email,
 		EmailProven: body.EmailProven,
 		Next:        body.Next,
+		Emprunt:     &domain.AutoLoginEmprunt{Until: finEmprunt, ID: body.Emprunt.ID, Par: body.Emprunt.Par},
 	})
 	if err != nil {
 		// 400 hub_user_id_mismatch : le compte local est lie a un autre humain Hub.
