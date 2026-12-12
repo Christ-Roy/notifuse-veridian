@@ -16,6 +16,7 @@ class Faux:
     csrf = True
     erreur_oidc = False
     jeton_dans_page = True
+    jeton_accepte = True
     mdp = None
     supprimes = []
 
@@ -95,6 +96,9 @@ class FauxMail(Base):
             return self.rendre(200, PAGE if Faux.jeton_dans_page else "<html><body>Connexion en cours</body></html>", "text/html")
         if self.path == "/console/signin":
             return self.rendre(200, "<html>connexion</html>", "text/html")
+        if self.path == "/api/user.me":
+            bon = self.headers.get("Authorization") == f"Bearer {JWT}" and Faux.jeton_accepte
+            return self.rendre(200 if bon else 401, '{"user":{}}' if bon else '{"error":"unauthorized"}', "application/json")
         self.rendre(404, "")
 
 
@@ -167,6 +171,9 @@ class Cas(unittest.TestCase):
         os.environ["ADMIN_SECRET_STAGING"] = SECRET
         try:
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 0)
+            Faux.jeton_accepte = False
+            self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 1, "jeton refusé par Mail : défaut")
+            Faux.jeton_accepte = True
             Faux.jeton_dans_page = False
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2)
         finally:

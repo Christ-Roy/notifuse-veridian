@@ -200,6 +200,15 @@ class CompteTest:
                 raise
 
 
+def verifier_jeton(jwt, mail=MAIL_STAGING):
+    """Le jeton obtenu ouvre vraiment Mail : user.me répond 200 avec lui. Un refus (401/403) est un DÉFAUT (1)."""
+    opener = urllib.request.build_opener()
+    code, _ = _http(opener, "(e) user.me avec le jeton", "GET", mail.rstrip("/") + "/api/user.me",
+                    entetes={"Authorization": "Bearer " + jwt}, ok=(200, 401, 403))
+    if code != 200:
+        raise Defaut(f"Mail refuse le jeton obtenu par la connexion (HTTP {code})")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--hub", default=HUB_STAGING)
@@ -210,6 +219,7 @@ def main(argv=None):
         c = CompteTest.creer("essai", hub=a.hub)
         try:
             jwt, arrivee = c.session_mail(a.chemin, mail=a.mail)
+            verifier_jeton(jwt, mail=a.mail)
         finally:
             c.supprimer()
     except SystemExit as e:
