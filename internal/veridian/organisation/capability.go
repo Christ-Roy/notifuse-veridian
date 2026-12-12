@@ -10,6 +10,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/http/middleware"
 	"github.com/Notifuse/notifuse/internal/repository"
+	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 )
 
@@ -40,7 +41,7 @@ func init() {
 
 // Mount pose les routes. Sans secret Hub, les routes signées répondent 503 (middleware).
 func Mount(mux *http.ServeMux, h *Handler, hubSecret string, requireAuth func(http.Handler) http.Handler) {
-	signed := middleware.VeridianHMACMiddleware(hubSecret)
+	signed := hubapi.NewGate(nil, nil, middleware.VeridianHMACMiddleware(hubSecret)).AdminOrHMAC()
 	mux.Handle("POST /api/hub/organisations/sync", signed(http.HandlerFunc(h.Sync)))
 	mux.Handle("GET /api/hub/organisations/sync", signed(http.HandlerFunc(h.Version)))
 	mux.Handle("POST /api/hub/evenements/abonnement", signed(http.HandlerFunc(h.Subscription)))

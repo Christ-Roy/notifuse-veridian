@@ -6,6 +6,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/http/middleware"
+	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 )
 
@@ -33,7 +34,7 @@ func init() {
 
 // Mount pose les deux routes sous HMAC Hub. Sans secret configuré le middleware répond 503.
 func Mount(mux *http.ServeMux, h *Handler, hubSecret string) {
-	hmac := middleware.VeridianHMACMiddleware(hubSecret)
+	hmac := hubapi.NewGate(nil, nil, middleware.VeridianHMACMiddleware(hubSecret)).AdminOrHMAC()
 	mux.Handle("POST /api/hub/workspace-admins", hmac(http.HandlerFunc(h.Post)))
 	mux.Handle("GET /api/hub/workspace-admins", hmac(http.HandlerFunc(h.Get)))
 }

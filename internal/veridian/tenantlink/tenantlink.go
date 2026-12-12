@@ -18,6 +18,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/http/middleware"
+	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
@@ -41,7 +42,7 @@ func init() {
 
 // Mount pose la route. Sans secret Hub, elle répond 503 (middleware).
 func Mount(mux *http.ServeMux, h *Handler, hubSecret string) {
-	mux.Handle("POST /api/hub/tenants/link", middleware.VeridianHMACMiddleware(hubSecret)(h))
+	mux.Handle("POST /api/hub/tenants/link", hubapi.NewGate(nil, nil, middleware.VeridianHMACMiddleware(hubSecret)).AdminOrHMAC()(h))
 }
 
 // Store écrit le lien sur la base système.
