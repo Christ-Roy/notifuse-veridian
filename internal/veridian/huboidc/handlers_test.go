@@ -15,11 +15,11 @@ import (
 
 // fakeAccounts : base de comptes en mémoire, avec la trace de chaque écriture.
 type fakeAccounts struct {
-	mu        sync.Mutex
-	byHub     map[string]Account
-	byEmail   map[string]Account
-	linked    []string
-	revoked   []string
+	mu      sync.Mutex
+	byHub   map[string]Account
+	byEmail map[string]Account
+	linked  []string
+	revoked []string
 }
 
 func (f *fakeAccounts) ByHubUserID(_ context.Context, id string) (Account, error) {
@@ -220,10 +220,12 @@ func TestCallbackRefusesEtatFauxOuAbsent(t *testing.T) {
 
 func TestCallbackRefuseUnJetonFaux(t *testing.T) {
 	cases := map[string]func(f *fakeHub, nonce string) string{
-		"nonce faux":    func(f *fakeHub, _ string) string { return f.sign(f.idClaims("autre")) },
-		"audience":      func(f *fakeHub, n string) string { return f.sign(withClaim(f.idClaims(n), "aud", "autre")) },
-		"expiré":        func(f *fakeHub, n string) string { return f.sign(withClaim(f.idClaims(n), "exp", t0.Add(-time.Hour).Unix())) },
-		"jeton vide":    func(f *fakeHub, _ string) string { return "" },
+		"nonce faux": func(f *fakeHub, _ string) string { return f.sign(f.idClaims("autre")) },
+		"audience":   func(f *fakeHub, n string) string { return f.sign(withClaim(f.idClaims(n), "aud", "autre")) },
+		"expiré": func(f *fakeHub, n string) string {
+			return f.sign(withClaim(f.idClaims(n), "exp", t0.Add(-time.Hour).Unix()))
+		},
+		"jeton vide": func(f *fakeHub, _ string) string { return "" },
 	}
 	for name, mk := range cases {
 		e := newEnv(t)
@@ -363,8 +365,8 @@ func TestCallbackTolereUneOrganisationSansRole(t *testing.T) {
 			map[string]interface{}{"id": "org-1", "name": "Agence", "role": "admin"},
 			map[string]interface{}{"id": "org-2", "name": "Client"},
 		},
-		"role nul":    []interface{}{map[string]interface{}{"id": "org-1", "role": nil}},
-		"liste vide":  []interface{}{},
+		"role nul":   []interface{}{map[string]interface{}{"id": "org-1", "role": nil}},
+		"liste vide": []interface{}{},
 	}
 	for nom, orgs := range formes {
 		t.Run(nom, func(t *testing.T) {

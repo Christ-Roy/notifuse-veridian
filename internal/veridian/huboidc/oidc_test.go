@@ -224,13 +224,13 @@ func TestVerifyIDTokenBorneLesJetons(t *testing.T) {
 		alg    jwt.SigningMethod
 		key    interface{}
 	}{
-		"nonce faux":        {f.idClaims("autre"), "attendu", jwt.SigningMethodES256, f.key},
-		"audience faux":     {withClaim(f.idClaims("n"), "aud", "autre-client"), "n", jwt.SigningMethodES256, f.key},
-		"émetteur faux":     {withClaim(f.idClaims("n"), "iss", "https://evil.example/oidc"), "n", jwt.SigningMethodES256, f.key},
-		"expiré":            {withClaim(f.idClaims("n"), "exp", t0.Add(-time.Hour).Unix()), "n", jwt.SigningMethodES256, f.key},
-		"sub absent":        {withoutClaim(f.idClaims("n"), "sub"), "n", jwt.SigningMethodES256, f.key},
-		"HS256 accepté ?":   {f.idClaims("n"), "n", jwt.SigningMethodHS256, []byte(testSecret)},
-		"mauvaise clé":      {f.idClaims("n"), "n", jwt.SigningMethodES256, mustKey(t)},
+		"nonce faux":      {f.idClaims("autre"), "attendu", jwt.SigningMethodES256, f.key},
+		"audience faux":   {withClaim(f.idClaims("n"), "aud", "autre-client"), "n", jwt.SigningMethodES256, f.key},
+		"émetteur faux":   {withClaim(f.idClaims("n"), "iss", "https://evil.example/oidc"), "n", jwt.SigningMethodES256, f.key},
+		"expiré":          {withClaim(f.idClaims("n"), "exp", t0.Add(-time.Hour).Unix()), "n", jwt.SigningMethodES256, f.key},
+		"sub absent":      {withoutClaim(f.idClaims("n"), "sub"), "n", jwt.SigningMethodES256, f.key},
+		"HS256 accepté ?": {f.idClaims("n"), "n", jwt.SigningMethodHS256, []byte(testSecret)},
+		"mauvaise clé":    {f.idClaims("n"), "n", jwt.SigningMethodES256, mustKey(t)},
 	}
 	for name, c := range cases {
 		tok := jwt.NewWithClaims(c.alg, c.claims)

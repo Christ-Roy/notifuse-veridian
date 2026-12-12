@@ -96,10 +96,10 @@ func NewProvider(cfg Config) (*Provider, error) {
 
 // FlowState : ce qui relie un départ à son retour. Scellé dans un cookie HttpOnly, rien côté serveur.
 type FlowState struct {
-	State    string `json:"s"`
-	Nonce    string `json:"n"`
-	Verifier string `json:"v"`
-	Next     string `json:"x,omitempty"`
+	State     string `json:"s"`
+	Nonce     string `json:"n"`
+	Verifier  string `json:"v"`
+	Next      string `json:"x,omitempty"`
 	Prompt    string `json:"p,omitempty"` // "none" = connexion silencieuse
 	LoginHint string `json:"h,omitempty"` // adresse suggérée au Hub (non sensible, bornée à 254 car.)
 	Exp       int64  `json:"e"`
