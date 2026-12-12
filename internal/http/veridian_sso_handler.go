@@ -26,9 +26,11 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/veridian/rebond"
 )
 
 // handleIssueMagicLink : POST /api/sso/issue-magic-link.
@@ -54,13 +56,26 @@ import (
 // "user_not_in_app".
 func (h *VeridianHandler) handleIssueMagicLink(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		HubUserID   string `json:"hub_user_id"`
-		Email       string `json:"email"`
-		EmailProven bool   `json:"email_proven"` // attestation Hub
-		Next        string `json:"next"`         // page demandée avant le rebond, validée par le service
+		HubUserID   string          `json:"hub_user_id"`
+		Email       string          `json:"email"`
+		EmailProven bool            `json:"email_proven"` // attestation Hub
+		Next        string          `json:"next"`         // page demandée avant le rebond, validée par le service
+		Emprunt     *rebond.Emprunt `json:"emprunt"`      // seule entrée encore servie (§6bis.8.3, coupure du 12/12)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		WriteJSONErrorCode(w, ErrCodeInvalidPayload, "invalid JSON body", http.StatusBadRequest, nil)
+		return
+	}
+	// Mail est passé en OIDC (fiche 109) : le rebond ordinaire est coupé, seul l'emprunt entre encore.
+	finEmprunt, errEmprunt := rebond.Verifier(body.Emprunt, time.Now())
+	switch {
+	case errors.Is(errEmprunt, rebond.ErrCoupe):
+		WriteJSONErrorCode(w, "rebond_coupe", "rebond_coupe", http.StatusGone, map[string]interface{}{
+			"hint": "Mail se connecte par l'OIDC du Hub : /veridian/oidc/start",
+		})
+		return
+	case errEmprunt != nil:
+		WriteJSONErrorCode(w, "emprunt_expire", "emprunt_expire", http.StatusBadRequest, nil)
 		return
 	}
 
@@ -124,5 +139,15 @@ func (h *VeridianHandler) handleIssueMagicLink(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Journal de l'emprunt (§6bis.8.3) : qui, chez qui, jusqu'à quand. Jamais l'adresse en clair.
+	if h.logger != nil {
+		h.logger.WithFields(map[string]interface{}{
+			"evenement":   "sso.emprunt",
+			"emprunt_id":  body.Emprunt.ID,
+			"par":         body.Emprunt.Par,
+			"hub_user_id": hubUserID,
+			"expire_le":   finEmprunt.UTC().Format(time.RFC3339),
+		}).Info("emprunt : session ouverte chez le client")
+	}
 	writeJSON(w, http.StatusOK, resp)
 }

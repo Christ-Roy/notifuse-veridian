@@ -40,6 +40,12 @@ if (!NOTIFUSE_URL || !HUB_API_SECRET) {
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);
 const hmacFetch = hub.hmacFetch;
 
+// Coupure du rebond (CONTRAT-HUB §6bis.8.3, 12/12/2026) : Mail est en OIDC, la route ne sert plus que l'emprunt. Les
+// scénarios ci-dessous éprouvent ce qui suit la porte : ils portent un emprunt valide, comme le Hub pour `hub open`.
+const emprunt = () => ({
+  emprunt: { id: `e2e-${Date.now()}`, par: 'cle:e2e', expire_le: new Date(Date.now() + 30 * 60 * 1000).toISOString() },
+});
+
 async function provisionTenant(tenantId: string, ownerEmail: string, plan = 'free') {
   for (let attempt = 0; attempt < 5; attempt++) {
     const r = await hmacFetch('/api/tenants/provision', 'POST', {
@@ -88,6 +94,26 @@ const newTid = () => `tst${Date.now().toString(36).slice(-6)}${(_tidCounter++).t
 // =====================================================================
 
 test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-link', () => {
+  test('rebond ordinaire (sans emprunt) → 410 rebond_coupe, aucun lien ; emprunt expiré → 400', async () => {
+    const tid = newTid();
+    provisioned.push(tid);
+    const email = `${tid}@sso.test`;
+    await provisionTenant(tid, email, 'free');
+
+    const coupe = await hmacFetch('/api/sso/issue-magic-link', 'POST', { hub_user_id: hubId(email), email });
+    const raw = await coupe.text();
+    expect(coupe.status, raw).toBe(410);
+    expect(JSON.parse(raw).error).toBe('rebond_coupe');
+    expect(raw).not.toContain('magic_link_url');
+
+    const expire = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+      hub_user_id: hubId(email),
+      email,
+      emprunt: { id: 'e2e', par: 'cle:e2e', expire_le: new Date(Date.now() - 60 * 1000).toISOString() },
+    });
+    expect(expire.status, await expire.text()).toBe(400);
+  });
+
   test('happy path : HMAC valide + user owner d un workspace → 200 magic_link_url', async () => {
     const tid = newTid();
     provisioned.push(tid);
@@ -97,7 +123,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
     // Provision un tenant frais (user owner cree implicitement)
     await provisionTenant(tid, email, 'free');
 
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: hubUserID,
       email,
     });
@@ -126,7 +152,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
 
     await provisionTenant(tid, email, 'pro');
 
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: hubUserID,
       email,
     });
@@ -256,7 +282,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
   // =====================================================================
 
   test('body : email manquant → 400 (hub parser-friendly)', async () => {
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: 'hub-user-no-email',
     });
     expect(r.status).toBe(400);
@@ -266,7 +292,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
   });
 
   test('body : hub_user_id manquant → 400', async () => {
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       email: 'orphan@sso.test',
     });
     expect(r.status).toBe(400);
@@ -275,7 +301,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
   });
 
   test('body : les 2 champs manquants → 400 + mentionne les 2', async () => {
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {});
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),});
     expect(r.status).toBe(400);
     const body = JSON.stringify(await r.json());
     expect(body).toMatch(/email/i);
@@ -302,7 +328,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
   // =====================================================================
 
   test('email sans `@` → 400 (email is invalid)', async () => {
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: 'hub-user-bad-email',
       email: 'notanemail',
     });
@@ -319,7 +345,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
   test('user inconnu de Notifuse → 400 `error:"user_not_in_app"` (litteral, parse Hub)', async () => {
     // Email qui n'existe pas dans Notifuse (jamais provisionne)
     const ghostEmail = `tstghost${Date.now().toString(36).slice(-6)}@sso.test`;
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: 'hub-user-ghost',
       email: ghostEmail,
     });
@@ -365,7 +391,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
     await new Promise((res) => setTimeout(res, 1500));
     await provisionTenant(tid2, email, 'pro');
 
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: hubId(email),
       email,
     });
@@ -403,7 +429,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
 
     await provisionTenant(tid, email, 'pro');
 
-    const r1 = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r1 = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: hubUserID,
       email,
     });
@@ -413,7 +439,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
     // Pause 1s pour avoir un timestamp `i` (issued_at) different dans les claims
     await new Promise((res) => setTimeout(res, 1100));
 
-    const r2 = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r2 = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: hubUserID,
       email,
     });
@@ -452,7 +478,7 @@ test.describe('@regression sso-issue-magic-link — POST /api/sso/issue-magic-li
     await provisionTenant(tid, email, 'pro');
 
     // Step 3 (Hub → Notifuse) : HMAC call
-    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', {
+    const r = await hmacFetch('/api/sso/issue-magic-link', 'POST', { ...emprunt(),
       hub_user_id: hubUserID,
       email,
     });

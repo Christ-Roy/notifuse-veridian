@@ -11,7 +11,7 @@ Chaque ligne : le chemin, qui l'utilise (mesuré par lecture du code et `rg` sur
 
 | Chemin | Code | Qui | Remplaçant | État |
 |---|---|---|---|---|
-| Rebond HMAC : `POST /api/sso/issue-magic-link` (Hub, HMAC) puis `GET /veridian/auto-login?token=` (jeton HMAC 60 s) | `veridian_sso_handler.go`, `veridian_autologin_handler.go` | le Hub à chaque ouverture de Mail ; la CLI admin pour se fabriquer un JWT de propriétaire | OIDC du Hub, bouton unique « Se connecter », `prompt=none` | à faire (VER-275) |
+| Rebond HMAC : `POST /api/sso/issue-magic-link` (Hub, HMAC) puis `GET /veridian/auto-login?token=` (jeton HMAC 60 s) | `veridian_sso_handler.go`, `veridian_autologin_handler.go` | le Hub à chaque ouverture de Mail ; la CLI admin pour se fabriquer un JWT de propriétaire | OIDC du Hub, bouton unique « Se connecter », `prompt=none` (fiche 109) | **coupé le 12/12** : corps signé sans `emprunt` → 410 `rebond_coupe` (`internal/veridian/rebond`). L'emprunt (`hub open`, §6bis.8.3) entre encore, journalisé (`sso.emprunt`) ; session non bornée à `expire_le` ni attachée aux écritures (`emprunt_journalise` non renvoyé) |
 | Code par mail (`user.signin` / `user.verify`) | upstream + `internal/veridian/hubsignin` | fermé (403 `connexion_par_le_hub`) pour un compte relié ; ouvert aux comptes non reliés | OIDC ; la porte locale ne reste qu'au compte non prouvé (contrat §6bis.8.0.1) | à fermer avec l'OIDC |
 | `user.rootSignin` (signature HMAC de l'upstream, `SECRET_KEY`) | `user_handler.go` | `notifuse_root.py` (CLI) | aucun : à fermer (403) | à faire |
 
@@ -84,6 +84,10 @@ Comptes de service (contrat §6.2) : refusés en 403 `compte de service non serv
 | HMAC Notifuse vers Hub (`/api/users/by-email`, activité Mail §5.25, événements) | Mail → Hub | idem, sens inverse | dépend du Hub |
 | GC des espaces de test (`all-cron/veridian-infra/notifuse-staging-gc.sh`, secret HMAC staging lu dans Nomad) | cron → Mail staging | tâche du Hub ou de Mail, sans secret sur le bastion | à arbitrer |
 | MCP : JWT ES256 du Hub vérifié sur le JWKS (fiche `83`) | Hub → Mail | déjà OAuth | rien |
+
+Depuis la coupure, `notifuse-admin owner` et les scripts `scripts/e2e/*.py` (console_espace, csp-parcours-prod, role-admin,
+membres-au-hub, retrait-boite, personne-du-hub), qui se fabriquaient un JWT par `issue-magic-link`, reçoivent 410 : c'est voulu.
+Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis le 12/12) ou un vrai navigateur par l'OIDC.
 
 ## Ordre de fermeture
 

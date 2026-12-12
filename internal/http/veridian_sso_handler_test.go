@@ -39,9 +39,29 @@ import (
 
 const ssoTestSecret = "test-secret-sso-handler-32chars"
 
-// buildSSOHMACRequest construit une requete POST /api/sso/issue-magic-link signee HMAC.
+// buildSSOHMACRequest construit une requete POST /api/sso/issue-magic-link signee HMAC, PORTANT un emprunt valide
+// (seule entree servie depuis la coupure du rebond, 12/12) : les tests ci-dessous eprouvent ce qui suit la porte.
 // timestampOffset permet de simuler un drift (ex: -6 * time.Minute → 401).
 func buildSSOHMACRequest(t *testing.T, body string, timestampOffset time.Duration) *http.Request {
+	t.Helper()
+	return buildSSOHMACRequestRaw(t, avecEmprunt(body), timestampOffset)
+}
+
+// avecEmprunt ajoute un emprunt valide a un corps JSON objet qui n'en porte pas ; un corps non objet reste tel quel.
+func avecEmprunt(body string) string {
+	var m map[string]interface{}
+	if json.Unmarshal([]byte(body), &m) != nil {
+		return body
+	}
+	if _, ok := m["emprunt"]; !ok {
+		m["emprunt"] = map[string]interface{}{"id": "journal-1", "par": "admin-hub-1", "expire_le": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+// buildSSOHMACRequestRaw signe le corps tel quel (sans emprunt ajoute).
+func buildSSOHMACRequestRaw(t *testing.T, body string, timestampOffset time.Duration) *http.Request {
 	t.Helper()
 	ts := time.Now().Add(timestampOffset)
 	tsStr := strconv.FormatInt(ts.UnixMilli(), 10)
@@ -299,4 +319,50 @@ func TestIssueMagicLink_NextForwarded(t *testing.T) {
 	rec := invokeSSO(t, svc, buildSSOHMACRequest(t,
 		`{"hub_user_id":"h1","email":"a@example.com","next":"https://notifuse.app.veridian.site/console/workspace/ws1"}`, 0))
 	require.Equal(t, http.StatusOK, rec.Code)
+}
+
+// === Coupure du rebond (CONTRAT-HUB §6bis.8.3, 12/12/2026) : Mail est en OIDC, seul l'emprunt entre encore ===
+
+func TestIssueMagicLink_SansEmprunt_410RebondCoupe(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	svc := mocks.NewMockVeridianService(ctrl) // aucun appel attendu : aucun lien emis
+
+	rec := invokeSSO(t, svc, buildSSOHMACRequestRaw(t, `{"hub_user_id":"h1","email":"a@example.com"}`, 0))
+	require.Equal(t, http.StatusGone, rec.Code, rec.Body.String())
+	var resp VeridianErrorResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Equal(t, "rebond_coupe", resp.Error)
+	assert.NotContains(t, rec.Body.String(), "magic_link_url")
+}
+
+func TestIssueMagicLink_EmpruntInvalide_400(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	svc := mocks.NewMockVeridianService(ctrl)
+
+	passe := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	for nom, e := range map[string]string{
+		"expire passe":     `{"id":"j","par":"a","expire_le":"` + passe + `"}`,
+		"expire illisible": `{"id":"j","par":"a","expire_le":"demain"}`,
+		"sans par":         `{"id":"j","expire_le":"2099-01-01T00:00:00Z"}`,
+	} {
+		rec := invokeSSO(t, svc, buildSSOHMACRequestRaw(t, `{"hub_user_id":"h1","email":"a@example.com","emprunt":`+e+`}`, 0))
+		require.Equal(t, http.StatusBadRequest, rec.Code, nom)
+		assert.Contains(t, rec.Body.String(), "emprunt_expire", nom)
+	}
+}
+
+func TestIssueMagicLink_EmpruntValide_LienEmis(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	svc := mocks.NewMockVeridianService(ctrl)
+	svc.EXPECT().IssueMagicLinkForHub(gomock.Any(), domain.IssueMagicLinkInput{HubUserID: "h1", Email: "a@example.com"}).
+		Return(&domain.IssueMagicLinkResponse{MagicLinkURL: "https://x/y"}, nil)
+
+	futur := time.Now().Add(30 * time.Minute).UTC().Format(time.RFC3339)
+	rec := invokeSSO(t, svc, buildSSOHMACRequestRaw(t,
+		`{"hub_user_id":"h1","email":"a@example.com","emprunt":{"id":"j1","par":"cle:ADMIN_SECRET","expire_le":"`+futur+`"}}`, 0))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "magic_link_url")
 }
