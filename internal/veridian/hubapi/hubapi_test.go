@@ -374,3 +374,15 @@ type errUsers struct{}
 func (errUsers) UserIDByHubID(context.Context, string) (string, error) {
 	return "", errors.New("connexion coupée")
 }
+
+// Les routes d'administration du Hub (/api/hub/*, /api/veridian/membres) ne passent jamais par le mux : leur garde de route
+// (AdminOrHMAC) décide. Sinon le compte de service y recevait « données d'espace fermées » (vu en prod le 12/12).
+func TestMuxLaisseLesRoutesAdminDuHubAuGardeDeRoute(t *testing.T) {
+	h := newHarness(t)
+	auth := "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey }))
+	for _, p := range []string{"/api/hub/users", "/api/hub/workspace-admins", "/api/hub/tenants/link", "/api/veridian/membres"} {
+		rec := h.serve(t, http.MethodGet, p, auth, false)
+		assert.Equal(t, http.StatusOK, rec.Code, p+" : le mux ne doit pas décider")
+		assert.Equal(t, auth, h.seenAuth, p+" : en-tête inchangé, laissé au garde de route")
+	}
+}

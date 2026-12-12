@@ -137,7 +137,9 @@ type NativeTokens interface {
 }
 
 // adminPrefixes : routes d'administration plateforme, gardées par AdminOrHMAC au niveau de la route (le JWT y reste tel quel).
-var adminPrefixes = []string{"/api/veridian/admin/", "/api/tenants/", "/api/users/by-email", "/api/sso/issue-magic-link"}
+// /api/hub/* et /api/veridian/membres (12/12, VER-283) : routes d'administration du Hub, gardées chacune par AdminOrHMAC ou par
+// la signature seule ; le mux ne les traduit jamais en session d'espace (sinon un compte de service y prendrait un 403).
+var adminPrefixes = []string{"/api/veridian/admin/", "/api/tenants/", "/api/users/by-email", "/api/sso/issue-magic-link", "/api/hub/", "/api/veridian/membres"}
 
 // apiPath dit si le garde du Hub s'applique à ce chemin : /api/*, hors MCP (porte à part, son propre vérificateur) et hors
 // routes d'administration (AdminOrHMAC).
