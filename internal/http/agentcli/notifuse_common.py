@@ -156,6 +156,7 @@ import json
 import uuid
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -6634,12 +6635,27 @@ def _masquer_secrets_dans_erreurs_argparse():
     argparse.ArgumentParser.error = error
 
 
+def _sous_jeton_de_service(args):
+    """notifuse-admin en prod se relance sous le compte de service « opérateur bastion » (VER-283, contrat CLI §6.5) :
+    `hub compte-service run` pose VERIDIAN_JETON dans le processus (jamais affiché), call_hmac l'envoie en Bearer.
+    Déjà sous jeton, en staging, ou sans `hub` : rien (la signature reste jusqu'à la rotation du secret)."""
+    if str(getattr(args, "cmd", "") or "").startswith("__"):
+        return  # commandes internes (__routes, contrôles du MANIFEST) : aucun appel réseau, jamais de relance
+    if getattr(args, "env", "prod") != "prod" or os.environ.get("VERIDIAN_JETON") or not shutil.which("hub"):
+        return
+    # Par l'interpréteur : le point d'entrée peut être un .py non exécutable (copie embarquée, contrôles).
+    os.execvp("hub", ["hub", "compte-service", "run", "--variable", "OPERATEUR_BASTION", "--audience", "notifuse",
+                      "--", sys.executable, os.path.realpath(sys.argv[0]), *sys.argv[1:]])
+
+
 def main(mode="admin", extra=None):
     """mode='admin' -> notifuse-admin (superset historique, super clé).
     mode='user'    -> notifuse (scopé à un seul workspace, sa propre api_key)."""
     _masquer_secrets_dans_erreurs_argparse()
     args = build_parser(extra).parse_args()
 
+    if mode == "admin":
+        _sous_jeton_de_service(args)
     if mode == "user":
         if args.cmd not in WORKSPACE_COMMANDS:
             die(f"commande '{args.cmd}' refusée par `notifuse` (CLI utilisateur scopé) : "
