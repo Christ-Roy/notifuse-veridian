@@ -9,7 +9,9 @@ Ordre de Robert (11/12) : tout accès humain à Mail passe par l'OIDC du Hub, pl
 - Routes (hors `/api/*`) : `GET /veridian/oidc/start` (`?prompt=none`, `?next=` chemin console, `?login_hint=`),
   `GET /veridian/oidc/callback`, `POST /veridian/oidc/backchannel-logout`.
 - Utilisateur : retrouvé par `sub` = `hub_user_id` (fiche 89). Sans lien : relié seulement si le Hub atteste l'adresse
-  (`email_verified`) et que le compte n'est relié à personne. Jamais de création.
+  (`email_verified`) et que le compte n'est relié à personne. Jamais de création. `veridian_orgs` n'est pas lu à la
+  connexion : une organisation sans `role` (simple membre, Hub ab211c7) passe sans erreur ni rôle déduit
+  (`TestCallbackTolereUneOrganisationSansRole`) ; les rôles d'espace viennent du Hub par sa poussée (fiches 88, 95).
 - Session : `UserService.CreateAutoLoginSession` (même chemin que le rebond), jeton posé dans `localStorage`, puis `/console?rebond=1`.
 
 ## Inactif tant que

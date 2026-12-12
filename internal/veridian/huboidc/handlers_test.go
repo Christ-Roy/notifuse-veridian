@@ -353,3 +353,34 @@ func TestBackchannelPersonneInconnueNeCoupeRien(t *testing.T) {
 		t.Fatalf("personne inconnue : statut %d, révoqués %v", rec.Code, e.acc.revoked)
 	}
 }
+
+// Depuis le Hub ab211c7, veridian_orgs peut porter une organisation SANS role (simple membre). Le retour la tolère : même
+// connexion qu'avec un rôle, sans erreur, et aucun rôle n'est déduit ni écrit (la connexion ne lit que sub et l'adresse).
+func TestCallbackTolereUneOrganisationSansRole(t *testing.T) {
+	formes := map[string]interface{}{
+		"membre sans role": []interface{}{map[string]interface{}{"id": "org-1", "name": "Agence"}},
+		"role et sans role": []interface{}{
+			map[string]interface{}{"id": "org-1", "name": "Agence", "role": "admin"},
+			map[string]interface{}{"id": "org-2", "name": "Client"},
+		},
+		"role nul":    []interface{}{map[string]interface{}{"id": "org-1", "role": nil}},
+		"liste vide":  []interface{}{},
+	}
+	for nom, orgs := range formes {
+		t.Run(nom, func(t *testing.T) {
+			e := newEnv(t)
+			loc, cookie := e.depart(t, "next=/console/pages")
+			e.hub.idToken = e.hub.sign(withClaim(e.hub.idClaims(loc.Query().Get("nonce")), "veridian_orgs", orgs))
+			rec := e.retour(cookie, url.Values{"code": {"bon-code"}, "state": {loc.Query().Get("state")}})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("statut %d : %s", rec.Code, rec.Body.String())
+			}
+			if body := rec.Body.String(); !strings.Contains(body, "JETON-alice@example.org") || strings.Contains(body, "role") {
+				t.Fatalf("session absente ou rôle exposé : %s", body)
+			}
+			if len(e.mints) != 1 || e.mints[0] != "alice@example.org" || len(e.acc.linked) != 0 {
+				t.Fatalf("mints=%v liens=%v", e.mints, e.acc.linked)
+			}
+		})
+	}
+}
