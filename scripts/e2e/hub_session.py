@@ -182,10 +182,48 @@ class CompteTest:
             raise NonAbouti(etape, "renvoyé à la page de connexion, pas de session Hub reconnue")
         m = re.search(r"localStorage\.setItem\('auth_token',\s*(\"(?:[^\"\\]|\\.)*\")", html)
         if not m:
-            raise NonAbouti("(d) page finale de Mail", "aucun jeton auth_token dans la page")
+            fin = urllib.parse.urlparse(journal.vues[-1] if journal.vues else url).path
+            texte = re.sub(r"\s+", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", html, flags=re.S)).strip()[:160]
+            raise NonAbouti("(d) page finale de Mail", f"aucun jeton auth_token ; arrivée {fin} ; page : {texte!r}")
         jwt = json.loads(m.group(1))
         arrivee = re.search(r"window\.location\.replace\((\"(?:[^\"\\]|\\.)*\")\)", html)
         return jwt, (json.loads(arrivee.group(1)) if arrivee else None)
+
+    # -- (c bis) le callback OIDC de Mail ne crée jamais de compte (fiche 109) : l'épreuve provisionne, comme le Hub, un espace
+    # Mail jetable dont le compte de test est propriétaire (route signée /api/tenants/provision), retiré à la fin.
+    def ouvrir_mail(self, mail=MAIL_STAGING, secret=None):
+        secret = secret or os.environ.get("HUB_API_SECRET_STAGING", "")
+        if not secret:
+            raise NonAbouti("(c bis) provision Mail", "HUB_API_SECRET_STAGING absent")
+        self.espace = "tst" + secrets.token_hex(5)
+        self._mail, self._secret_mail = mail.rstrip("/"), secret
+        self._signe("(c bis) provision Mail", "POST", "/api/tenants/provision",
+                    {"tenant_id": self.espace, "owner_email": self.email, "owner_hub_user_id": self.hub_user_id, "plan": "free"})
+
+    def _signe(self, etape, methode, route, corps):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "internal", "http", "agentcli"))
+        from notifuse_common import hmac_headers  # signature v2 du Hub, la même que la CLI embarquée
+        raw = json.dumps(corps)
+        entetes = hmac_headers(self._secret_mail, raw, methode, route)
+        req = urllib.request.Request(self._mail + route, data=raw.encode(), method=methode,
+                                     headers={"Content-Type": "application/json", "User-Agent": UA, **entetes})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            raise NonAbouti(etape, f"HTTP {e.code}")
+        except (urllib.error.URLError, OSError) as e:
+            raise NonAbouti(etape, f"injoignable : {str(e)[:100]}")
+
+    def retirer_mail(self):
+        if getattr(self, "espace", None):
+            try:
+                self._signe("(e) retrait espace Mail", "POST", "/api/veridian/admin/wipe-test-tenants",
+                            {"tenant_ids": [self.espace], "safety_client_prefixes": ["canary", "robertbrunon", "robertstagingtest"],
+                             "include_orphans": False})
+            except SystemExit:
+                print(f"note : espace de test {self.espace} non retiré (le GC staging le reprendra)", file=sys.stderr)
+            self.espace = None
 
     # -- (e)
     def supprimer(self, silencieux=False):
@@ -218,9 +256,11 @@ def main(argv=None):
     try:
         c = CompteTest.creer("essai", hub=a.hub)
         try:
+            c.ouvrir_mail(mail=a.mail)
             jwt, arrivee = c.session_mail(a.chemin, mail=a.mail)
             verifier_jeton(jwt, mail=a.mail)
         finally:
+            c.retirer_mail()
             c.supprimer()
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else 2

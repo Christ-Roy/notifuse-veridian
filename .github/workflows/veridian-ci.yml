@@ -1149,10 +1149,13 @@ jobs:
     if: |
       github.ref == 'refs/heads/veridian'
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, veridian-jit]
     env:
       # Secret admin du Hub staging (users/create, onboarding/invite, delete-tenant). Jamais affiché.
       ADMIN_SECRET_STAGING: ${{ secrets.HUB_ADMIN_SECRET_STAGING }}
+      # Signature Hub → Mail de STAGING (provision et retrait de l'espace jetable du compte de test). Jamais affichée.
+      HUB_API_SECRET_STAGING: ${{ secrets.NOTIFUSE_HUB_API_SECRET_STAGING }}
       E2E_SABOTER: ${{ github.event.inputs.saboter == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4

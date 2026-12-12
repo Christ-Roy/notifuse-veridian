@@ -17,6 +17,7 @@ class Faux:
     erreur_oidc = False
     jeton_dans_page = True
     jeton_accepte = True
+    exige_compte_mail = False  # vrai pour main() : le parcours complet provisionne d'abord l'espace Mail
     mdp = None
     supprimes = []
 
@@ -86,6 +87,21 @@ class FauxHub(Base):
 
 class FauxMail(Base):
     hub = ""
+    provisions = []
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        corps = json.loads(self.rfile.read(n) or b"{}")
+        if not self.headers.get("X-Veridian-Hub-Signature"):
+            return self.rendre(401, '{"error":"signature"}')
+        if self.path == "/api/tenants/provision":
+            FauxMail.provisions.append(corps.get("tenant_id"))
+            return self.rendre(200, '{"created":true}')
+        if self.path == "/api/veridian/admin/wipe-test-tenants":
+            for tid in corps.get("tenant_ids", []):
+                FauxMail.provisions.remove(tid)
+            return self.rendre(200, '{"wiped":1}')
+        self.rendre(404, "")
 
     def do_GET(self):
         if self.path.startswith("/veridian/oidc/start"):
@@ -93,6 +109,9 @@ class FauxMail(Base):
         if self.path.startswith("/veridian/oidc/callback"):
             if "error=" in self.path:
                 return self.rendre(302, "", entetes=[("Location", "/console/signin")])
+            if not FauxMail.provisions and Faux.exige_compte_mail:
+                # Comme le vrai callback (fiche 109) : aucun compte Mail pour cette personne, aucune session, rien de créé.
+                return self.rendre(200, "<html><body>Aucun compte Mail pour cette personne</body></html>", "text/html")
             return self.rendre(200, PAGE if Faux.jeton_dans_page else "<html><body>Connexion en cours</body></html>", "text/html")
         if self.path == "/console/signin":
             return self.rendre(200, "<html>connexion</html>", "text/html")
@@ -169,8 +188,11 @@ class Cas(unittest.TestCase):
 
     def test_main_codes_de_sortie(self):
         os.environ["ADMIN_SECRET_STAGING"] = SECRET
+        os.environ["HUB_API_SECRET_STAGING"] = "secret-mail-de-test"
+        Faux.exige_compte_mail = True
         try:
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 0)
+            self.assertEqual(FauxMail.provisions, [], "l'espace Mail de l'épreuve est retiré à la fin")
             Faux.jeton_accepte = False
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 1, "jeton refusé par Mail : défaut")
             Faux.jeton_accepte = True
@@ -178,6 +200,8 @@ class Cas(unittest.TestCase):
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2)
         finally:
             del os.environ["ADMIN_SECRET_STAGING"]
+            del os.environ["HUB_API_SECRET_STAGING"]
+            Faux.exige_compte_mail = False
 
 
 if __name__ == "__main__":
