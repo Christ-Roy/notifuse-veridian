@@ -71,7 +71,8 @@ try:
     st, r = hub("POST", "/api/hub/users/sync", {"hub_user_id": ALICE, "email": NEW})
     check("adresse d'Alice changée", st == 200 and r.get("updated") is True, f"{st} {r}")
     st, r = hub("POST", "/api/sso/issue-magic-link", {"hub_user_id": NOBODY, "email": OLD})
-    check("l'ancienne adresse n'ouvre plus rien", st == 400 and "user_not_in_app" in str(r), f"{st} {r.get('error')}")  # jamais le lien à l'écran
+    # Depuis le 12/12 la route est fermée à tout corps signé sans emprunt : l'ancienne adresse n'ouvre rien, personne n'ouvre rien par ici.
+    check("l'ancienne adresse n'ouvre plus rien (route fermée, 410 rebond_coupe)", st == 410 and "rebond_coupe" in str(r), f"{st} {r.get('error')}")  # jamais le lien à l'écran
     st, r = geste("sync-member", {"hub_user_id": BOB, "email": OLD, "user_email": OLD, "email_proven": True, "role": "member"})
     check("Bob, compte neuf, prend l'ancienne adresse", st == 200 and r.get("app_user_id") != alice_local, f"{st} {r}")
     m, n = membres()

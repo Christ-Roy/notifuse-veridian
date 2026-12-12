@@ -47,6 +47,11 @@ on:
         description: 'Skip e2e-staging job (test manuel staging via Chrome)'
         required: false
         default: 'false'
+      saboter:
+        description: 'e2e-sso-staging : omettre l etape csrf de la connexion au Hub, pour voir le job rouge une fois'
+        type: boolean
+        required: false
+        default: false
 
 # === Veridian fix 2026-10-10 (historique, remplacé le 27/11 par le groupe unique plus bas) — un run qui déploie la prod n est JAMAIS annulé ===
 # Sémantique GitHub : annuler un run annule TOUS ses jobs, quel que soit le
@@ -1132,6 +1137,50 @@ jobs:
             tests/e2e-veridian/playwright-results.json
             tests/e2e-veridian/test-results/
           retention-days: 14
+
+  # === Connexion réelle au Hub (12/12/2026) — plus aucun emprunt d'identité ===
+  # /api/sso/issue-magic-link répond 410 rebond_coupe : les épreuves obtiennent leur session de Mail comme un humain
+  # (scripts/e2e/hub_session.py : compte de test e2e-sso-…@veridian.site au Hub staging, mot de passe aléatoire, session Hub,
+  # /veridian/oidc/start, jeton lu dans la page finale, compte supprimé). Sortie 0 prouvé, 1 défaut, 2 non abouti : 1 et 2 font échouer le job.
+  # console_espace.py n'y est pas : il exige un navigateur (CDP) que le runner n'a pas.
+  e2e-sso-staging:
+    name: E2E connexion Hub réelle (staging)
+    needs: deploy-staging
+    if: |
+      github.ref == 'refs/heads/veridian'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, veridian-jit]
+    env:
+      # Secret admin du Hub staging (users/create, onboarding/invite, delete-tenant). Jamais affiché.
+      ADMIN_SECRET_STAGING: ${{ secrets.HUB_ADMIN_SECRET_STAGING }}
+      E2E_SABOTER: ${{ github.event.inputs.saboter == 'true' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests hors ligne de l'aide (faux Hub, faux Mail)
+        env:
+          E2E_SABOTER: '0'  # le mutant se voit dans l'étape réelle, pas ici
+        run: nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py
+      - name: Connexion réelle au Hub staging puis session de Mail
+        run: |
+          set -u
+          rc=0; python3 scripts/e2e/hub_session.py --hub https://hub.staging.veridian.site --mail https://notifuse.staging.veridian.site || rc=$?
+          [ "$rc" = 0 ] || { echo "::error::hub_session.py sort $rc (1 défaut, 2 non abouti)"; exit "$rc"; }
+      - name: Épreuves basculées (comptes de test du Hub, créés puis supprimés)
+        run: |
+          set -u
+          # Les épreuves utilisent la boîte à outils notifuse-cli (notifuse_common, secret HMAC staging lu dans Nomad, nomad-v) :
+          # absente du runner, c'est « non abouti » (2), jamais un vert.
+          NC="$HOME/.claude/skills/notifuse-cli/bin/notifuse_common.py"
+          if [ ! -f "$NC" ] || ! command -v nomad-v >/dev/null 2>&1; then
+            echo "::error::boîte à outils notifuse-cli ou nomad-v absente du runner : épreuves NON ABOUTIES"; exit 2
+          fi
+          worst=0
+          for ep in membres-au-hub personne-du-hub role-admin retrait-boite; do
+            rc=0; python3 "scripts/e2e/${ep}.py" || rc=$?
+            echo "${ep} : sortie ${rc}"
+            [ "$rc" -gt "$worst" ] && worst=$rc
+          done
+          exit "$worst"
 
   # === Gate §20 — staging vert SANS [risk:low] : reco/promotion attendue ===
   # Symétrique du gate sur deploy-prod : quand staging + e2e-staging passent

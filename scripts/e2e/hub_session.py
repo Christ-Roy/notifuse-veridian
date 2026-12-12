@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Une session de Mail obtenue comme un humain : une vraie connexion au Hub, en HTTP pur (ni navigateur, ni mail, ni emprunt).
+
+Depuis le 12/12, /api/sso/issue-magic-link répond 410 rebond_coupe : plus aucune épreuve n'emprunte une identité. Chaque personne d'une épreuve
+est un compte de test du Hub (`e2e-sso-…@veridian.site`), créé puis supprimé.
+
+Cinq étapes :
+  (a) compte de test : users/create (organisation), onboarding/invite sans mail (le lien sort en `invite_url`, <hub>/onboard/<jeton>) ;
+  (b) mot de passe : POST /api/onboarding/<jeton>/activate {password}, mot de passe aléatoire, jamais affiché ni écrit ;
+  (c) session Hub : GET /api/auth/csrf puis POST /api/auth/callback/credentials, cookie authjs.session-token ;
+  (d) session Mail : <mail>/veridian/oidc/start?prompt=none&next=<chemin> suivi jusqu'à la page qui pose auth_token dans localStorage ;
+  (e) ménage : DELETE delete-tenant (confirm).
+
+Le compte de Mail doit exister (espace provisionné avec owner_hub_user_id = compte.hub_user_id, ou sync-member) AVANT l'étape (d).
+
+    from hub_session import CompteTest
+    c = CompteTest.creer("proprio")          # (a)(b)(c)
+    try:
+        jwt, arrivee = c.session_mail("/console")   # (d)
+    finally:
+        c.supprimer()                         # (e)
+
+Secret admin du Hub : variable ADMIN_SECRET_STAGING (ou HUB_ADMIN_SECRET_STAGING), sinon ~/credentials/.all-creds.env. Jamais affiché.
+Sortie : 0 prouvé, 1 défaut, 2 non abouti. Toute étape HTTP inattendue sort en 2 et nomme l'étape avec son code.
+Essai de bout en bout (comptes réels) : python3 hub_session.py [--hub URL] [--mail URL] [--chemin /console] ; E2E_SABOTER=1 omet l'étape csrf."""
+import argparse, atexit, http.cookiejar, json, os, re, secrets, sys, time, urllib.error, urllib.parse, urllib.request
+
+HUB_STAGING = "https://hub.staging.veridian.site"
+MAIL_STAGING = "https://notifuse.staging.veridian.site"  # notifuse_common.BASES["staging"]
+DOMAINE = "veridian.site"
+PREFIXE = "e2e-sso-"
+UA = "Veridian-E2E-HubSession/1.0"
+
+
+class NonAbouti(SystemExit):
+    """Étape inattendue : sortie 2, nommée."""
+
+    def __init__(self, etape, detail=""):
+        self.etape = etape
+        msg = f"NON ABOUTI : {etape}" + (f" ({detail})" if detail else "")
+        print(msg, file=sys.stderr)
+        super().__init__(2)
+
+
+class Defaut(SystemExit):
+    def __init__(self, quoi):
+        print(f"DÉFAUT : {quoi}", file=sys.stderr)
+        super().__init__(1)
+
+
+class _SansRedirection(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+class _Journal(urllib.request.HTTPRedirectHandler):
+    """Suit les redirections et en garde la trace (les erreurs OIDC s'y lisent)."""
+
+    def __init__(self):
+        self.vues = []
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        self.vues.append(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _secret_admin():
+    for nom in ("ADMIN_SECRET_STAGING", "HUB_ADMIN_SECRET_STAGING"):
+        if os.environ.get(nom):
+            return os.environ[nom]
+    chemin = os.path.expanduser("~/credentials/.all-creds.env")
+    try:
+        for ligne in open(chemin, encoding="utf-8"):
+            k, _, v = ligne.strip().partition("=")
+            if k.replace("export ", "") in ("ADMIN_SECRET_STAGING", "HUB_ADMIN_SECRET_STAGING") and v:
+                return v.strip().strip("'\"")
+    except OSError:
+        pass
+    raise NonAbouti("secret admin du Hub absent", "ADMIN_SECRET_STAGING")
+
+
+def _http(opener, etape, methode, url, corps=None, form=None, entetes=None, ok=(200, 201), timeout=60):
+    """Une requête ; rend (code, texte). Un code hors `ok` sort en 2 en nommant l'étape."""
+    data, h = None, {"User-Agent": UA, **(entetes or {})}
+    if corps is not None:
+        data, h["Content-Type"] = json.dumps(corps).encode(), "application/json"
+    elif form is not None:
+        data, h["Content-Type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
+    req = urllib.request.Request(url, data=data, method=methode, headers=h)
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            code, texte = r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        code, texte = e.code, e.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError) as e:
+        raise NonAbouti(etape, f"injoignable : {str(e)[:100]}")
+    if code not in ok:
+        raise NonAbouti(etape, f"HTTP {code}")
+    return code, texte
+
+
+def _json(etape, texte):
+    try:
+        v = json.loads(texte)
+    except ValueError:
+        raise NonAbouti(etape, "réponse non JSON")
+    return v if isinstance(v, dict) else {}
+
+
+class CompteTest:
+    def __init__(self, hub, email, secret):
+        self.hub, self.email, self.hub_user_id = hub.rstrip("/"), email, None
+        self._secret = secret
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.vivant = False
+
+    # -- (a) à (c)
+    @classmethod
+    def creer(cls, etiquette, hub=HUB_STAGING, secret=None, saboter=None):
+        etiquette = re.sub(r"[^a-z0-9]", "", etiquette.lower())[:20] or "x"
+        email = f"{PREFIXE}{int(time.time()) % 10**8}-{secrets.token_hex(3)}-{etiquette}@{DOMAINE}"
+        c = cls(hub, email, secret or _secret_admin())
+        atexit.register(c.supprimer, True)  # filet : jamais de compte de test oublié, même sur une sortie anticipée
+        try:
+            c._ouvrir_compte()
+            c._connecter_hub(saboter)
+        except BaseException:
+            c.supprimer(silencieux=True)
+            raise
+        return c
+
+    def _admin(self, etape, methode, route, corps):
+        return _json(etape, _http(urllib.request.build_opener(), etape, methode, f"{self.hub}/api/admin/{route}", corps=corps,
+                                  entetes={"x-admin-secret": self._secret})[1])
+
+    def _ouvrir_compte(self):
+        r = self._admin("(a) users/create", "POST", "users/create", {"email": self.email, "name": "TEST E2E SSO", "organisation": True})
+        self.vivant = True
+        self.hub_user_id = r.get("supabase_user_id") or r.get("user_id") or (r.get("user") or {}).get("supabase_user_id")
+        if not self.hub_user_id:
+            raise NonAbouti("(a) users/create", "identifiant du compte absent de la réponse")
+        r = self._admin("(a) onboarding/invite", "POST", "onboarding/invite", {"email": self.email, "sendEmail": False, "apps": ["hub"], "invitedBy": "TEST E2E SSO"})
+        m = re.search(r"/onboard/([^/?#]+)", r.get("invite_url") or "")
+        if not m:
+            raise NonAbouti("(a) onboarding/invite", "invite_url absent ou sans jeton")
+        mdp = secrets.token_urlsafe(24)  # jamais affiché, jamais écrit
+        _http(self.opener, "(b) onboarding/activate", "POST", f"{self.hub}/api/onboarding/{m.group(1)}/activate", corps={"password": mdp},
+              entetes={"Origin": self.hub})
+        self._mdp = mdp
+
+    def _connecter_hub(self, saboter=None):
+        if saboter is None:
+            saboter = os.environ.get("E2E_SABOTER") == "1"
+        form = {"email": self.email, "password": self._mdp, "json": "true"}
+        if not saboter:  # étape csrf (le mutant du test l'omet)
+            _, t = _http(self.opener, "(c) auth/csrf", "GET", f"{self.hub}/api/auth/csrf")
+            csrf = _json("(c) auth/csrf", t).get("csrfToken")
+            if not csrf:
+                raise NonAbouti("(c) auth/csrf", "csrfToken absent")
+            form["csrfToken"] = csrf
+        sans = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), _SansRedirection)
+        _http(sans, "(c) auth/callback/credentials", "POST", f"{self.hub}/api/auth/callback/credentials", form=form,
+              entetes={"Origin": self.hub}, ok=(200, 302, 303))
+        if not any("authjs" in k.name and ".session-token" in k.name for k in self.jar):
+            raise NonAbouti("(c) session Hub", "cookie authjs.session-token absent")
+        self._mdp = None
+
+    # -- (d)
+    def session_mail(self, chemin="/console", mail=MAIL_STAGING):
+        """Rend (JWT de Mail pour Authorization: Bearer, chemin d'arrivée). Jamais affiché. chemin=None : Mail choisit l'atterrissage."""
+        journal = _Journal()
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), journal)
+        url = f"{mail.rstrip('/')}/veridian/oidc/start?" + urllib.parse.urlencode({"prompt": "none", **({"next": chemin} if chemin else {})})
+        etape = "(d) oidc/start"
+        _, html = _http(op, etape, "GET", url)
+        for vue in journal.vues:
+            erreur = urllib.parse.parse_qs(urllib.parse.urlparse(vue).query).get("error")
+            if erreur:
+                raise NonAbouti(etape, f"redirection OIDC en erreur : {erreur[0]}")
+        if urllib.parse.urlparse(journal.vues[-1] if journal.vues else url).path == "/console/signin":
+            raise NonAbouti(etape, "renvoyé à la page de connexion, pas de session Hub reconnue")
+        m = re.search(r"localStorage\.setItem\('auth_token',\s*(\"(?:[^\"\\]|\\.)*\")", html)
+        if not m:
+            raise NonAbouti("(d) page finale de Mail", "aucun jeton auth_token dans la page")
+        jwt = json.loads(m.group(1))
+        arrivee = re.search(r"window\.location\.replace\((\"(?:[^\"\\]|\\.)*\")\)", html)
+        return jwt, (json.loads(arrivee.group(1)) if arrivee else None)
+
+    # -- (e)
+    def supprimer(self, silencieux=False):
+        if not self.vivant:
+            return
+        self.vivant = False
+        try:
+            _http(urllib.request.build_opener(), "(e) delete-tenant", "DELETE", f"{self.hub}/api/admin/delete-tenant",
+                  corps={"email": self.email, "confirm": True}, entetes={"x-admin-secret": self._secret}, ok=(200, 201, 404))
+        except SystemExit:
+            if not silencieux:
+                raise
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--hub", default=HUB_STAGING)
+    ap.add_argument("--mail", default=MAIL_STAGING)
+    ap.add_argument("--chemin", default="/console")
+    a = ap.parse_args(argv)
+    try:
+        c = CompteTest.creer("essai", hub=a.hub)
+        try:
+            jwt, arrivee = c.session_mail(a.chemin, mail=a.mail)
+        finally:
+            c.supprimer()
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else 2
+    print(f"PROUVÉ : session de Mail obtenue, arrivée {arrivee}, jeton de {len(jwt)} caractères (non affiché)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

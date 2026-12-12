@@ -1,16 +1,21 @@
 """Ouvrir la console pour une mesure, dans UN espace et aucun autre (25/11/2026 : une mesure partie pour un espace à nous a ouvert celui d'un client).
 
-    with espace(navigateur, "prod", "robertbrunon") as page: ...
+    with espace(navigateur, "staging", "mon-espace", jeton=jwt, arrivee="/console?rebond=1") as page: ...
+
+La personne se connecte par le Hub (hub_session.py, vraie connexion, aucun emprunt) : le navigateur reçoit le jeton de Mail dans localStorage, comme la page de
+retour de /veridian/oidc/callback, puis ouvre le chemin d'arrivée que Mail a rendu.
 
 La garde est posée AVANT le premier chargement, dans le navigateur : toute requête /api/ qui vise un autre espace est coupée avant de partir, et
 l'épreuve s'arrête, sortie 2. Par défaut (lecture) toute écriture est coupée aussi. L'espace ouvert est relu dans l'adresse.
 
 Épreuve : python3 scripts/e2e/console_espace.py   (staging, deux espaces jetables ; NAVIGATEUR_CDP, défaut http://127.0.0.1:9444) : 0, 1 ou 2.
 """
-import contextlib, json, os, sys, time, urllib.parse, uuid
+import contextlib, json, os, sys, time, urllib.parse
 
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/notifuse-cli/bin"))
 import notifuse_common as nc  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hub_session import CompteTest  # noqa: E402
 
 LECTURES_POST = {"/api/analytics.query"}  # POST qui ne font que lire
 SANS_ESPACE = ("/api/user.me", "/api/veridian/mode", "/api/setup.status")
@@ -39,7 +44,7 @@ def vise(request):
 
 
 @contextlib.contextmanager
-def espace(navigateur, env, ws, lecture=True, lien=None, **options):
+def espace(navigateur, env, ws, jeton, arrivee, lecture=True, **options):
     ctx = navigateur.new_context(**{"viewport": {"width": 1440, "height": 900}, "locale": "fr-FR", **options})
     coupees = []
 
@@ -61,9 +66,10 @@ def espace(navigateur, env, ws, lecture=True, lien=None, **options):
 
     try:
         ctx.route("**/api/**", garde)
+        ctx.add_init_script("try{localStorage.setItem('auth_token'," + json.dumps(jeton) + ")}catch(e){}")  # le jeton ne s'affiche jamais
         page = ctx.new_page()
         page.controle = controle
-        page.goto(lien or nc.owner_login_url(env, ws), timeout=60000)
+        page.goto(nc.BASES[env] + arrivee, timeout=60000)
         page.wait_for_url("**/console/**", timeout=60000)
         page.wait_for_timeout(2500)
         controle()
@@ -80,12 +86,8 @@ def epreuve():
     from playwright.sync_api import sync_playwright
     n = str(int(time.time()))[-7:]
     a, b = f"garde{n}a", f"garde{n}b"
-    mail = f"garde{n}@e2e.veridian.site"
-    hub = str(uuid.uuid5(uuid.NAMESPACE_URL, mail))
     bad = []
-
-    def lien(suite=None):
-        return nc.call_hmac("staging", "POST", "/api/sso/issue-magic-link", {"hub_user_id": hub, "email": mail, **({"next": suite} if suite else {})})[1]["magic_link_url"]
+    compte = None
 
     def attendu(nom, arret, geste):
         try:
@@ -99,6 +101,8 @@ def epreuve():
             bad.append(nom)
 
     try:
+        compte = CompteTest.creer("garde")
+        mail, hub = compte.email, compte.hub_user_id
         for w in (a, b):  # b en dernier : c'est lui que l'ancien atterrissage choisissait
             st, _ = nc.call_hmac("staging", "POST", "/api/tenants/provision", {"tenant_id": w, "owner_email": mail, "plan": "free", "owner_hub_user_id": hub})
             if st != 200:
@@ -108,7 +112,8 @@ def epreuve():
             nav = p.chromium.connect_over_cdp(os.environ.get("NAVIGATEUR_CDP", "http://127.0.0.1:9444"))
 
             def ouvre(ws, suite, geste=None, lecture=True):
-                with espace(nav, "staging", ws, lecture=lecture, lien=lien(suite)) as page:
+                jeton, arrivee = compte.session_mail(suite, mail=nc.BASES["staging"])
+                with espace(nav, "staging", ws, jeton, arrivee, lecture=lecture) as page:
                     if geste:
                         geste(page)
 
@@ -123,13 +128,15 @@ def epreuve():
                     lambda: ouvre(a, f"/console/workspace/{a}", lambda pg: pg.evaluate(api, ["POST", "/api/lists.create", json.dumps({"workspace_id": a, "id": "refusee", "name": "r"})])))
             attendu("même écriture, permise", False,
                     lambda: ouvre(a, f"/console/workspace/{a}", lambda pg: pg.evaluate(api, ["POST", "/api/lists.create", json.dumps({"workspace_id": a, "id": "permise", "name": "p"})]), lecture=False))
-        ids = [x["id"] for x in nc.call_jwt("staging", "GET", "/api/lists.list", nc.owner_jwt("staging", a), params={"workspace_id": a})[1].get("lists") or []]
+        ids = [x["id"] for x in nc.call_jwt("staging", "GET", "/api/lists.list", compte.session_mail(f"/console/workspace/{a}", mail=nc.BASES["staging"])[0], params={"workspace_id": a})[1].get("lists") or []]
         ok = "permise" in ids and "refusee" not in ids
         print(("ok   " if ok else "FAUX ") + f"listes relues côté serveur : {ids} (permise oui, refusee non)")
         if not ok:
             bad.append("listes")
     finally:
         nc.call_hmac("staging", "POST", "/api/veridian/admin/wipe-test-tenants", {"tenant_ids": [a, b], "safety_client_prefixes": ["canary"]})
+        if compte:
+            compte.supprimer()
     return 1 if bad else 0
 
 

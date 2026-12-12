@@ -3,21 +3,23 @@
 jetable ; l'admin est désigné par la route signée du Hub, retiré par le propriétaire, et rien d'automatique ne le ramène.
 Sort 0 (prouvé), 1 (défaut), 2 (non abouti). Aucun mail ne part (profils jamais essayés, adresses example.com, mot de passe d'application factice).
 
-Défaut : staging. --prod : mêmes gestes sur un espace jetable de prod, retiré à la fin. --liens <fichier> garde l'espace et y écrit (0600) deux liens
-de connexion pour les captures ; relancer ensuite avec --nettoyer <espace>."""
-import argparse, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+Les trois personnes qui se connectent (propriétaire, admin, membre) sont des comptes de test du Hub (e2e-sso-…@veridian.site), créés puis supprimés,
+connectés par une vraie connexion (hub_session.py), jamais par emprunt. « second » et « opérateur » restent des identifiants sans connexion.
+Staging seulement (plus de --prod : les comptes de test vivent au Hub staging)."""
+import argparse, json, os, sys, time, uuid
 
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/notifuse-cli/bin"))
 import notifuse_common as nc  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hub_session import CompteTest  # noqa: E402
 
-p = argparse.ArgumentParser()
-p.add_argument("--prod", action="store_true"); p.add_argument("--liens"); p.add_argument("--nettoyer")
-a = p.parse_args()
-ENV = "prod" if a.prod else "staging"
+ENV = "staging"
 T = f"{int(time.time()) % 10**8}"
-WS = a.nettoyer or f"wsadm{T}"
-P = {k: str(uuid.uuid4()) for k in ("proprio", "admin", "membre", "second", "operateur")}
+WS = f"wsadm{T}"
+CONNECTES = ("proprio", "admin", "membre")
+P = {k: str(uuid.uuid4()) for k in ("second", "operateur")}
 MAIL = {k: f"e2e-wsadm-{T}-{k}@example.com" for k in P}
+COMPTES = {}
 bad = []
 
 
@@ -52,39 +54,25 @@ def decision(qui, action, **plus):
                "actor_hub_user_id": P["operateur"], "reason": "e2e role-admin", **plus})
 
 
-def lien(qui):
-    st, r = hub("POST", "/api/sso/issue-magic-link", {"hub_user_id": P[qui], "email": MAIL[qui], "email_proven": True,
-                "next": f"/console/workspace/{WS}"})
-    return r.get("magic_link_url") if st == 200 else None
-
-
 def jeton(qui):
-    """Jeton de session, jamais à l'écran. None si la connexion est refusée."""
-    u = lien(qui)
-    if not u:
-        return None
+    """Jeton de session de Mail par la vraie connexion de la personne au Hub, jamais à l'écran. None si la connexion est refusée."""
     try:
-        html = urllib.request.urlopen(u, timeout=30).read().decode()
-    except urllib.error.HTTPError:
+        return COMPTES[qui].session_mail(f"/console/workspace/{WS}", mail=nc.BASES[ENV])[0]
+    except SystemExit:
         return None
-    m = re.search(r"setItem\('auth_token',\s*\"([^\"]+)\"", html)
-    return json.loads(f'"{m.group(1)}"') if m else None
 
 
 def nettoyer():
     for q in ("admin", "membre", "second"):
-        if not a.nettoyer:
-            geste("remove-member", {"hub_user_id": P[q], "reason": "e2e"})
+        geste("remove-member", {"hub_user_id": P[q], "reason": "e2e"})
     st, r = hub("POST", "/api/veridian/admin/wipe-test-tenants", {"tenant_ids": [WS]})
-    if not a.nettoyer:
-        for q in P:
-            hub("POST", "/api/hub/users/sync", {"hub_user_id": P[q], "deleted": True})
+    for q in ("second", "operateur"):
+        hub("POST", "/api/hub/users/sync", {"hub_user_id": P[q], "deleted": True})
+    for c in COMPTES.values():
+        c.supprimer(silencieux=True)
     return st, r
 
 
-if a.nettoyer:
-    st, r = nettoyer()
-    print(st, json.dumps(r)[:300]); sys.exit(0 if st == 200 else 1)
 for _ in range(40):  # le staging s'endort : on l'attend, 2 min au plus
     st, _r = nc.call_anon(ENV, "GET", "/api/veridian/mode")
     if st == 200:
@@ -92,6 +80,10 @@ for _ in range(40):  # le staging s'endort : on l'attend, 2 min au plus
     time.sleep(3)
 else:
     print("NON ABOUTI : instance endormie ou injoignable", st); sys.exit(2)
+HUB = os.environ.get("HUB_URL", "https://hub.staging.veridian.site")
+for q in CONNECTES:
+    COMPTES[q] = CompteTest.creer(q, hub=HUB)
+    P[q], MAIL[q] = COMPTES[q].hub_user_id, COMPTES[q].email
 st, r = hub("POST", "/api/tenants/provision", {"tenant_id": WS, "owner_email": MAIL["proprio"], "owner_hub_user_id": P["proprio"]})
 if st != 200:
     print("NON ABOUTI : espace", st, r); sys.exit(2)
@@ -199,13 +191,6 @@ try:
     rl = roles()
     check("transfert retour depuis un admin", st == 200 and rl[P["proprio"]]["role"] == "owner" and rl[P["membre"]]["role"] == "member", f"{st} {rl}")
 
-    if a.liens:
-        with os.fdopen(os.open(a.liens, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            json.dump({"ws": WS, "admin": lien("admin"), "proprio": lien("proprio"), "personnes": P}, f)
-        print("liens écrits ; espace gardé :", WS)
-        print("PROUVÉ (hors retrait)" if not bad else f"DÉFAUT : {len(bad)}")
-        os._exit(1 if bad else 0)
-
     # --- le propriétaire retire l'admin, rien ne le ramène
     st, r = api("proprio", "POST", "/api/workspaces.removeMember", {"workspace_id": WS, "user_id": uid["admin"]})
     check("le propriétaire retire l'admin", 200 <= st < 300, f"{st} {r}")
@@ -233,8 +218,7 @@ try:
     st, r = decision("proprio", "revoke")
     check("révoquer un propriétaire : 409 is_owner", st == 409 and r.get("code") == "is_owner", f"{st} {r}")
 finally:
-    if not a.liens:
-        st, r = nettoyer()
-        check("espace jetable retiré", st == 200, f"{st} {r}")
+    st, r = nettoyer()
+    check("espace jetable retiré", st == 200, f"{st} {r}")
 print("PROUVÉ" if not bad else f"DÉFAUT : {len(bad)}")
 sys.exit(1 if bad else 0)

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Ce qui dure après le retrait d'un membre (fiche 91), sur STAGING : accès de boîte (vrais IMAP et SMTP, connexion en veille ouverte avant), flux de la boîte
-unifiée, gel, suspension, compte supprimé au Hub. Deux témoins : le propriétaire, un accès d'espace (clé d'API). Sort 0 (prouvé), 1 (défaut), 2 (non abouti). Aucun mail ne part (profil vers un hôte inexistant)."""
-import imaplib, json, os, re, smtplib, ssl, socket, subprocess, sys, threading, time, urllib.parse, urllib.request, uuid
+unifiée, gel, suspension, compte supprimé au Hub. Deux témoins : le propriétaire, un accès d'espace (clé d'API). Le propriétaire et le membre sont des comptes de test du Hub (hub_session.py, vraie connexion, aucun emprunt), créés puis supprimés. Sort 0 (prouvé), 1 (défaut), 2 (non abouti). Aucun mail ne part (profil vers un hôte inexistant)."""
+import imaplib, json, os, smtplib, ssl, socket, subprocess, sys, threading, time, urllib.parse, urllib.request, uuid
 
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/notifuse-cli/bin"))
 import notifuse_common as nc  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hub_session import CompteTest  # noqa: E402
 
 ENV, T = "staging", f"{int(time.time()) % 10**8}"
-WS, OWNER, M = f"retr{T}", str(uuid.uuid4()), str(uuid.uuid4())
-MAILS = {OWNER: f"e2e-retr-{T}-owner@example.com", M: f"e2e-retr-{T}-membre@example.com"}
+WS = f"retr{T}"
+CPT = {}  # personne -> compte de test du Hub, créé plus bas (après l'attente du staging)
 bad = []
 
 
@@ -31,19 +33,12 @@ def geste(nom, body):
     return hub("POST", f"/api/tenants/{WS}/{nom}", body)
 
 
-def lien(who):
-    st, r = hub("POST", "/api/sso/issue-magic-link", {"hub_user_id": who, "email": MAILS[who], "email_proven": True})
-    return next((v for v in r.values() if isinstance(v, str) and "token=" in v), None) if st == 200 else None
-
-
-def entrer(url):
-    """Suit un lien de connexion ; rend le jeton de session, None si refusé. Jamais à l'écran."""
+def entrer(who):
+    """Connexion de la personne par le Hub (vraie connexion) ; rend le jeton de session de Mail, None si Mail refuse. Jamais à l'écran."""
     try:
-        html = urllib.request.urlopen(url, timeout=30).read().decode()
-    except urllib.error.HTTPError:
+        return CPT[who].session_mail(f"/console/workspace/{WS}", mail=nc.BASES[ENV])[0]
+    except SystemExit:
         return None
-    m = re.search(r"setItem\('auth_token',\s*\"([^\"]+)\"", html)
-    return json.loads(f'"{m.group(1)}"') if m else None
 
 
 for _ in range(40):
@@ -149,6 +144,10 @@ class Flux(threading.Thread):
         self.fin = time.time()
 
 
+HUB = os.environ.get("HUB_URL", "https://hub.staging.veridian.site")
+CPT["owner"], CPT["membre"] = CompteTest.creer("owner", hub=HUB), CompteTest.creer("membre", hub=HUB)
+OWNER, M = CPT["owner"].hub_user_id, CPT["membre"].hub_user_id
+MAILS = {OWNER: CPT["owner"].email, M: CPT["membre"].email}
 st, r = hub("POST", "/api/tenants/provision", {"tenant_id": WS, "owner_email": MAILS[OWNER], "owner_hub_user_id": OWNER})
 if st != 200 or not r.get("api_key"):
     non_abouti("espace", st, r.get("error"))
@@ -157,7 +156,7 @@ try:
     st, r = geste("sync-member", {"hub_user_id": M, "email": MAILS[M], "user_email": MAILS[M], "email_proven": True, "role": "member"})
     if st != 200:
         non_abouti("membre", st, r)
-    jo, jm = entrer(lien(OWNER)), entrer(lien(M))
+    jo, jm = entrer("owner"), entrer("membre")
     if not jo or not jm:
         non_abouti("sessions", bool(jo), bool(jm))
     st, r = nc.call_jwt(ENV, "POST", "/api/workspaces.createIntegration", jo, body={"workspace_id": WS, "name": "retrait", "type": "email", "provider": {
@@ -205,7 +204,6 @@ try:
     vm, vo, ve = Veille(*am), Veille(*ao), Veille(*ae)
     time.sleep(3)
     check("avant : flux et veilles ouverts", all(x.fin is None for x in (fm, fo, vm, vo, ve)))
-    emis = lien(M)  # émis avant le retrait, consommé après
     st, r = geste("remove-member", {"hub_user_id": M, "reason": "e2e"})
     t0 = time.time()
     check("remove-member : retiré", st == 200 and r.get("removed") is True, st)
@@ -228,9 +226,13 @@ try:
     check("témoins : veilles et flux du propriétaire intacts", vo.fin is None and ve.fin is None and fo.fin is None)
     check("retiré : son flux fermé", fm.fin is not None and any("access_revoked" in l for l in fm.lignes), fm.lignes[-3:])
     print(f"    flux fermé {((fm.fin or 0) - t0):.1f} s après la réponse")
-    j = entrer(emis) if emis else non_abouti("lien d'avant le retrait")
-    st, _r = nc.call_jwt(ENV, "GET", "/api/veridian/mail.messages.list", j or jm, params={"workspace_id": WS})
-    check("retiré : un lien déjà émis n'ouvre pas l'espace", st in (401, 403), st)
+    # Deux façons d'entrer encore : la session émise avant le retrait (jm), et une connexion neuve par le Hub (refusée par Mail, ou jeton sans droits).
+    st, _r = nc.call_jwt(ENV, "GET", "/api/veridian/mail.messages.list", jm, params={"workspace_id": WS})
+    check("retiré : la session émise avant le retrait n'ouvre pas l'espace", st in (401, 403), st)
+    j = entrer("membre")
+    if j:
+        st, _r = nc.call_jwt(ENV, "GET", "/api/veridian/mail.messages.list", j, params={"workspace_id": WS})
+    check("retiré : une connexion neuve par le Hub n'ouvre pas l'espace", j is None or st in (401, 403), st if j else "")
     st, r = nc.call_jwt(ENV, "GET", "/api/veridian/mail.access.list", jo, params={"workspace_id": WS})
     etat = sorted((bool(x.get("holder_user_id")), bool(x.get("closed")), bool(x.get("revoked_at"))) for x in r.get("accesses", []))
     check("le propriétaire voit l'accès fermé, rien de révoqué", etat == [(False, False, False), (True, False, False), (True, True, False)], etat)
@@ -240,17 +242,14 @@ try:
     check("rétabli : son accès rouvre, même mot de passe", imap(*am) and smtp(*am) == (True, 250))
 
     # Compte supprimé au Hub : ni code par e-mail, ni lien déjà émis, ni session neuve.
-    avant = lien(M)
     st, _r = nc.call_anon(ENV, "POST", "/api/user.signin", {"email": MAILS[M]})
     check("avant suppression : la connexion répond", st == 200, st)
-    am2 = acces(entrer(lien(M)))
+    am2 = acces(entrer("membre") or non_abouti("connexion du membre avant suppression"))
     check("avant suppression : accès neuf ouvert", imap(*am2))
-    if not avant:
-        non_abouti("lien d'avant la suppression")
     hub("POST", "/api/hub/users/sync", {"hub_user_id": M, "deleted": True})
     st, _r = nc.call_anon(ENV, "POST", "/api/user.signin", {"email": MAILS[M]})
     check("supprimé : user.signin refusé", st == 400, st)
-    check("supprimé : lien déjà émis refusé", entrer(avant) is None)
+    check("supprimé : connexion neuve par le Hub refusée", entrer("membre") is None)
     check("supprimé (encore membre) : IMAP refusé", imap(*am2) is False)
     st, r = geste("transfer-owner", {"owner_hub_user_id": OWNER, "reason": "e2e"})
     check("gestes du Hub toujours possibles", st in (200, 409), f"{st} {r}")
@@ -258,5 +257,7 @@ finally:
     if "--keep" not in sys.argv:
         hub("POST", "/api/hub/users/sync", {"hub_user_id": M, "deleted": True})
         hub("POST", "/api/veridian/admin/wipe-test-tenants", {"tenant_ids": [WS]})
+    for c in CPT.values():
+        c.supprimer()
 print("PROUVÉ" if not bad else f"DÉFAUT : {len(bad)}")
 sys.exit(1 if bad else 0)
