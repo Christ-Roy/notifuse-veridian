@@ -28,12 +28,11 @@ class Phase2Tests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.nc = load(self.copy)
 
-    def test_plus_d_emprunt_ni_de_route(self):
+    def test_plus_d_emprunt(self):
         with open(self.copy, encoding="utf-8") as f:
             code = f.read()
         self.assertFalse(hasattr(self.nc, "owner_login_url"))
-        self.assertNotIn('"/api/sso/issue-magic-link"', code)
-        self.assertNotIn('"sso:issue-magic-link"', code)
+        self.assertNotIn('call_hmac(env, "POST", "/api/sso/issue-magic-link"', code)
 
     def test_magic_link_refuse(self):
         class A:
@@ -42,22 +41,24 @@ class Phase2Tests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.nc.cmd_magic_link(A())
 
-    def test_call_hmac_bearer_sans_signature(self):
-        captured = {}
-        self.nc.hub_app_jwt = lambda env=None: "jwt-app"
-        self.nc.hub_secret_for_env = lambda env: (_ for _ in ()).throw(AssertionError("super-clé lue"))
-
-        def fake_request(url, method, headers, body):
-            captured["headers"] = headers
-            return 200, {}
-        self.nc._request = fake_request
-        self.nc.call_hmac("prod", "GET", "/api/tenants/x/status")
-        self.assertEqual(captured["headers"]["Authorization"], "Bearer jwt-app")
-        self.assertNotIn("X-Veridian-Hub-Signature", captured["headers"])
+    def test_call_hmac_garde_la_signature(self):
+        # Les routes d'administration restent signées tant que client_credentials n'a pas remplacé chaque consommateur.
+        with open(self.copy, encoding="utf-8") as f:
+            code = f.read()
+        self.assertIn("X-Veridian-Hub-Signature", code)
 
     def test_owner_jwt_sans_emprunt(self):
+        self.nc.hub_token_present = lambda: True
         self.nc.hub_app_jwt = lambda env=None: "jwt-app"
         self.assertEqual(self.nc._owner_jwt_impl("prod", "ws1"), "jwt-app")
+
+    def test_owner_jwt_sans_jeton_refuse_sans_emprunt(self):
+        self.nc.hub_token_present = lambda: False
+        appels = []
+        self.nc.call_hmac = lambda *a, **k: appels.append(a) or (200, {})
+        with self.assertRaises(SystemExit):
+            self.nc._owner_jwt_impl("prod", "ws1")
+        self.assertEqual(appels, [], "aucun appel signé : ni membres, ni issue-magic-link")
 
 
 if __name__ == "__main__":

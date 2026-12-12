@@ -32,7 +32,7 @@ odh-recherche, postfix, email-marketing, notifuse-cli) ; `~/nomad-veridian` (run
 
 | Commande | Route | Consommateur | Remplaçant | État |
 |---|---|---|---|---|
-| `magic-link` | `/api/sso/issue-magic-link` | `notifuse-admin` (emprunt) | aucun | `notifuse` : refusé (phase 1, à déployer) ; `notifuse-admin` : phase 2, patch prêt |
+| `magic-link` | `/api/sso/issue-magic-link` | `notifuse-admin` (emprunt) | `hub open` (emprunt journalisé, borné) | **retiré le 12/12** dans les deux CLI (phase 2 appliquée), et 410 côté serveur |
 | `owner` (JWT propriétaire, toute commande espace) | `issue-magic-link` puis `auto-login` | toutes les commandes espace de `notifuse-admin` | JWT d'app de la personne (`veridian login`, RFC 8693) | `notifuse` : jeton du Hub seul (phase 1). `notifuse-admin` : jeton du Hub prioritaire, emprunt gardé tant que le Hub ne sert pas RFC 8693 |
 | `users:by-email` | `POST /api/users/by-email` (HMAC) | hub-admin `hub-client` l.83 | JWT d'admin plateforme (route dans RegisterRoutes) | prêt, non prouvé |
 | `api POST /api/tenants/provision` | `/api/tenants/provision` (HMAC) | hub-admin `hub-client` l.97 | JWT d'admin plateforme | prêt, non prouvé |
@@ -63,7 +63,7 @@ enverra deux JWT décodés, un admin et un ordinaire, dès que VER-282 et VER-28
   avec `audience=notifuse`. Sans jeton ni clé scopée : arrêt net, prouvé par `tests/test_hub_token.py` (14 tests, dont le refus).
   `notifuse-admin` : le jeton du Hub passe en premier s'il existe ; sans jeton, son chemin historique reste (HMAC + emprunt), car le Hub
   ne sert pas encore l'échange (VER-282) et retirer maintenant couperait les commandes réservées au propriétaire.
-- **Phase 2 (NON appliquée)** : retrait de `issue-magic-link` et de la super-clé dans `notifuse-admin`. Patch prêt :
+- **Phase 2 (appliquée le 12/12, emprunt seulement)** : `owner_login_url` retiré, `--auth owner` = jeton du Hub ou arrêt net (code 2), `magic-link` refusé. La super-clé HMAC des routes d'administration RESTE jusqu'à `client_credentials` (VER-283). Ancien texte : Patch prêt :
   `scripts/veridian/cli108/patch_retrait_admin.py`, ses tests `test_patch_retrait_admin.py`. Condition : le Hub sert l'échange en prod, et une
   commande admin passe en vrai avec son jeton (preuve à joindre ici). Les routes HMAC hors `RegisterRoutes` n'acceptent pas encore le Bearer :
   elles seront basculées route par route avant ce retrait.

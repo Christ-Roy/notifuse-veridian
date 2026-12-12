@@ -758,37 +758,6 @@ def require_existing_workspace(env, tenant_id):
         die(f"existence de l'espace '{tenant_id}' non vérifiée (HTTP {st}) : {p}. Rien n'a été tenté.", code=2)
 
 
-def owner_login_url(env, tenant_id):
-    """Lien de connexion du PROPRIÉTAIRE d'un espace EXISTANT, sans jamais provisionner (25/11/2026 : `provision` exige
-    `owner_hub_user_id`, une personne du Hub ; rejouer une provision pour obtenir un jeton créait ou refusait selon l'adresse).
-    Lit le propriétaire par la route signée `GET /api/veridian/membres`, prend un membre `owner` relié au Hub, demande son lien à
-    `POST /api/sso/issue-magic-link` par `hub_user_id`. Aucun propriétaire relié : message clair, sortie 2, jamais de repli."""
-    require_existing_workspace(env, tenant_id)
-    st, p = call_hmac(env, "GET", "/api/veridian/membres?" + urllib.parse.urlencode({"workspace_id": tenant_id}))
-    if st != 200 or not (isinstance(p, dict) and isinstance(p.get("members"), list)):
-        die(f"propriétaire de '{tenant_id}' non lu (HTTP {st}) : {p}. Rien n'a été tenté.", code=2)
-    # Un admin d'espace (fiche 95) a les droits utiles : le nôtre passe avant d'emprunter le compte d'un client propriétaire.
-    owners = [m for m in p["members"] if isinstance(m, dict) and m.get("hub_user_id")
-              and (m.get("role") == "owner" or (m.get("role") == "admin" and (m.get("email") or "").lower().endswith((DEFAULT_OWNER_EMAIL.lower(), "@veridian.site"))))]
-    if not owners:
-        die(f"espace '{tenant_id}' sur {env} : aucun propriétaire relié à une personne du Hub (hub_user_id). "
-            f"Relier le compte au Hub (sync-member / attach-member), puis relancer. Rien n'a été créé.", code=2)
-    # Le propriétaire de chez nous d'abord ; celui d'un client en dernier recours, et on le dit. Un compte supprimé au Hub est refusé : on passe au suivant.
-    ours = (DEFAULT_OWNER_EMAIL.lower(), "@veridian.site")
-    owners.sort(key=lambda m: (not (m.get("email") or "").lower().endswith(ours), m.get("role") != "owner"))
-    for m in owners:
-        st, r = call_hmac(env, "POST", "/api/sso/issue-magic-link",
-                          {"hub_user_id": m["hub_user_id"], "email": m.get("email") or "", "email_proven": False,
-                           # L'espace DEMANDÉ : sans lui, une personne de plusieurs espaces atterrit ailleurs (chez un client, 25/11/2026).
-                           "next": "/console/workspace/" + urllib.parse.quote(tenant_id, safe="")})
-        url = r.get("magic_link_url") if isinstance(r, dict) else None
-        if st == 200 and url:
-            if not (m.get("email") or "").lower().endswith(ours) and env == "prod":
-                print(f"note : '{tenant_id}' n'a pas de propriétaire Veridian, jeton d'un propriétaire de l'espace.", file=sys.stderr)
-            return url
-    die(f"lien de connexion d'un propriétaire de '{tenant_id}' refusé (HTTP {st}) : {r if not isinstance(r, dict) else r.get('error')}.", code=2)
-
-
 # ---------------------------------------------------------------- jeton d'accès du Hub (fiche 110, contrat CLI 11/12)
 # Ordre de Robert (11/12) : tout accès passe par l'OAuth du Hub. La personne se connecte par `veridian login`
 # (cache ~/.config/veridian/credentials.json, mode 600, contrat §7.1). Le JWT d'app (audience notifuse, RFC 8693, §7.2)
@@ -889,32 +858,11 @@ def owner_jwt(env, tenant_id, email=DEFAULT_OWNER_EMAIL):
 
 
 def _owner_jwt_impl(env, tenant_id, email=DEFAULT_OWNER_EMAIL):
-    """JWT owner d'un espace EXISTANT : propriétaire lu par `/api/veridian/membres`, lien par `issue-magic-link`, auth_token du HTML
-    (`owner_login_url`). Jamais de provision. `email` ne sert plus que de clé au cache disque (mêmes règles qu'avant).
-    Le lien a un TTL court (~60s) ; on l'échange immédiatement.
-    """
+    """Jeton de la personne (JWT d'app du Hub), avec SES droits. Plus d'emprunt d'un propriétaire (fiche 108, phase 2)."""
     if hub_token_present():
         return hub_app_jwt(env)
-    cache_key = (env, tenant_id)
-    if cache_key in _OWNER_CACHE:
-        return _OWNER_CACHE[cache_key]
-    cached = _jwt_cache_get(env, tenant_id, email)
-    if cached:
-        _OWNER_CACHE[cache_key] = cached
-        return cached
-    auto_url = owner_login_url(env, tenant_id)
-    try:
-        with urllib.request.urlopen(auto_url, timeout=20) as r:
-            html = r.read().decode()
-    except Exception as e:
-        die(f"auto-login injoignable : {e}", code=2)
-    m = re.search(r"setItem\('auth_token',\s*\"([^\"]+)\"", html)
-    if not m:
-        die("extraction JWT owner échouée (auth_token absent du HTML auto-login).", code=2)
-    jwt = m.group(1)
-    _OWNER_CACHE[cache_key] = jwt
-    _jwt_cache_put(env, tenant_id, email, jwt)
-    return jwt
+    die("aucun jeton du Hub : l'emprunt d'un propriétaire est retiré (fiche 108). "
+        "Connectez-vous (veridian login) pour agir avec VOS droits, ou entrez chez le client par hub open.", code=2)
 
 
 def apikey_for(env, tenant_id):
@@ -1966,23 +1914,8 @@ def _sweep_stale_magiclink_keys(env, workspace, owner_token, now=None):
 
 
 def cmd_magic_link(a):
-    if _SCOPED_MODE:
-        die("magic-link refusé dans la CLI utilisateur : aucun lien de connexion pour un autre compte (fiche 110).", code=2)
-    """Lien de connexion auto-login pour un utilisateur, par la route HMAC SSO
-    du Hub (POST /api/sso/issue-magic-link, body {hub_user_id, email}).
-
-    Changement du 19/10/2026 : workspaces.generateMagicLink n'accepte plus que
-    les clés gérées par le Hub (correctif de sécurité, une clé de workspace
-    pouvait obtenir le lien de connexion de l'owner). L'ancien chemin (clé
-    éphémère mintée puis révoquée) rend désormais 403 « this endpoint requires
-    a Hub-managed API key ». La route SSO ne crée aucune clé : plus rien à
-    révoquer. Le workspace n'entre pas dans la requête (le lien ouvre la
-    session de l'utilisateur, qui voit tous ses workspaces) ; l'argument est
-    gardé pour la compatibilité des appels existants."""
-    email = a.email or "robert@veridian.site"
-    hub_id = getattr(a, "hub_user_id", None) or _hub_user_id_for(email)
-    body = {"hub_user_id": hub_id, "email": email}
-    out(*call_hmac(a.env, "POST", "/api/sso/issue-magic-link", body))
+    die("magic-link retiré (fiche 108, phase 2) : aucun lien de connexion pour un autre compte ; "
+        "l'assistance passe par hub open.", code=2)
 
 
 def _hub_user_id_for(email):
