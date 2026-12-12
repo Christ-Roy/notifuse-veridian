@@ -394,13 +394,11 @@ VERIDIAN_OIDC_CLIENT_SECRET={{ .VERIDIAN_OIDC_CLIENT_SECRET }}{{ end }}{{ end }}
 # Rotation du secret Hub ↔ Mail (VER-283) : le neuf, posé dans nomad/jobs/notifuse/stack/notifuse, est accepté EN PLUS
 # du courant (middleware veridianAcceptedHubSecrets). Clé absente = un seul secret, rien ne change.
 {{ if nomadVarExists "nomad/jobs/notifuse/stack/notifuse" }}{{ with nomadVar "nomad/jobs/notifuse/stack/notifuse" }}{{ if .HUB_API_SECRET_NEXT }}HUB_API_SECRET_NEXT={{ .HUB_API_SECRET_NEXT }}{{ end }}{{ end }}{{ end }}
-# Étape c de la rotation : le secret courant, posé au chemin de la tâche, l'emporte sur celui du job (NOTIFUSE_HUB_API_SECRET,
-# l'ancien, à retirer ensuite). Clé absente = le secret du job, comme avant.
 {{ with nomadVar "nomad/jobs/notifuse" }}
 DB_PASSWORD={{ .PG_SAAS_PASSWORD }}
 SECRET_KEY={{ .NOTIFUSE_SECRET_KEY }}
 ROOT_EMAIL={{ .NOTIFUSE_ROOT_EMAIL }}
-{{ $courant := .NOTIFUSE_HUB_API_SECRET }}{{ if nomadVarExists "nomad/jobs/notifuse/stack/notifuse" }}{{ with nomadVar "nomad/jobs/notifuse/stack/notifuse" }}{{ if .HUB_API_SECRET }}{{ $courant = .HUB_API_SECRET }}{{ end }}{{ end }}{{ end }}HUB_API_SECRET={{ $courant }}
+HUB_API_SECRET={{ .NOTIFUSE_HUB_API_SECRET }}
 HUB_WEBHOOK_URL={{ .NOTIFUSE_HUB_WEBHOOK_URL }}
 HUB_WEBHOOK_SECRET={{ .NOTIFUSE_HUB_WEBHOOK_SECRET }}
 SMTP_HOST={{ .SMTP_HOST }}
