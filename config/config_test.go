@@ -294,3 +294,20 @@ func TestVeridianTrialReadonlyEnforced_CoupeParDefaut(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, cfg.VeridianTrialReadonlyEnforced, "seule la variable explicite le leve")
 }
+
+// Rotation Hub <-> Mail (VER-283, étape c) : HUB_API_SECRET_COURANT, posé au chemin de la tâche, l'emporte sur HUB_API_SECRET.
+func TestLoadWithOptions_HubAPISecretCourantPrime(t *testing.T) {
+	for k, v := range map[string]string{"SECRET_KEY": "test-secret-key-1234567890123456", "ROOT_EMAIL": "test@example.com",
+		"DB_HOST": "h", "DB_PORT": "5432", "DB_USER": "u", "DB_PASSWORD": "p", "DB_PREFIX": "t", "DB_NAME": "n",
+		"ENVIRONMENT": "development", "HUB_API_SECRET": "ancien"} {
+		t.Setenv(k, v)
+	}
+	cfg, err := LoadWithOptions(LoadOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "ancien", cfg.HubAPISecret, "sans courant : le secret du job")
+
+	t.Setenv("HUB_API_SECRET_COURANT", "neuf")
+	cfg, err = LoadWithOptions(LoadOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "neuf", cfg.HubAPISecret, "le courant de la tâche l'emporte")
+}

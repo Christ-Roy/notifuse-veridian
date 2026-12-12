@@ -896,7 +896,7 @@ func LoadWithOptions(opts LoadOptions) (*Config, error) {
 		MaxWorkspaces:       v.GetInt("MAX_WORKSPACES"),
 
 		// === Veridian patches ===
-		HubAPISecret:                v.GetString("HUB_API_SECRET"),
+		HubAPISecret:                veridianHubAPISecret(v.GetString("HUB_API_SECRET_COURANT"), v.GetString("HUB_API_SECRET")),
 		HubWebhookURL:               v.GetString("HUB_WEBHOOK_URL"),
 		HubWebhookSecret:            v.GetString("HUB_WEBHOOK_SECRET"),
 		VeridianDefaultPlan:         v.GetString("VERIDIAN_DEFAULT_PLAN"),
