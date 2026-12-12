@@ -117,3 +117,11 @@ export function signinPageTarget(input: {
   const nextPart = input.next ? `&next=${encodeURIComponent(input.next)}` : ''
   return `/veridian/oidc/start?prompt=none${nextPart}`
 }
+
+/**
+ * Consomme le repère de retour du Hub (login_required) : la page de connexion l'a montré une fois, la visite suivante
+ * retente la connexion silencieuse. Le repère de déconnexion explicite reste : il ne tombe qu'à la connexion réussie.
+ */
+export function consumeAutoBounceMark(): void {
+  setCookie(AUTO_BOUNCE_COOKIE, '', 0)
+}

@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { veridianApi, type VeridianModeResponse } from '../services/api/veridian'
-import { signinPageTarget } from '../lib/veridian_auto_bounce'
+import { consumeAutoBounceMark, hasCookie, AUTO_BOUNCE_COOKIE, signinPageTarget } from '../lib/veridian_auto_bounce'
 
 /** Code d'erreur du serveur pour un compte relié qui demande un code (internal/veridian/hubsignin). */
 export const HUB_SIGNIN_ERROR = 'connexion_par_le_hub'
@@ -74,5 +74,11 @@ export function useSilentSignin(next: string | undefined): boolean {
   useEffect(() => {
     if (target) window.location.replace(target)
   }, [target])
+  // Repère de retour consommé une fois affiché : une visite suivante retente la connexion silencieuse (pas de boucle).
+  const decided = !isLoading && !!data && data.mode === 'veridian-managed'
+  const markerShown = decided && !target && hasCookie(AUTO_BOUNCE_COOKIE, document.cookie)
+  useEffect(() => {
+    if (markerShown) consumeAutoBounceMark()
+  }, [markerShown])
   return isLoading || target !== null
 }

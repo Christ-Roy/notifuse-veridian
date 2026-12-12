@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   autoBounceTarget,
   signinPageTarget,
+  consumeAutoBounceMark,
   bounceUrl,
   hubOrigin,
   hasCookie,
@@ -111,5 +112,24 @@ describe('signinPageTarget (cas 61 : prompt=none avant tout affichage)', () => {
     expect(signinPageTarget({ ...page, hasToken: true })).toBeNull()
     expect(signinPageTarget({ ...page, isTopWindow: false })).toBeNull()
     expect(signinPageTarget({ ...page, mode: 'self-hosted' })).toBeNull()
+  })
+})
+
+describe('consumeAutoBounceMark (repère de retour montré une fois)', () => {
+  beforeEach(() => {
+    clearBounceMarks()
+  })
+
+  it('consomme le repère de retour, garde le repère de déconnexion explicite', () => {
+    markAutoBounceAttempt()
+    markExplicitLogout()
+    consumeAutoBounceMark()
+    expect(hasCookie(AUTO_BOUNCE_COOKIE, document.cookie)).toBe(false)
+    expect(hasCookie(LOGOUT_COOKIE, document.cookie)).toBe(true)
+    // La visite suivante retente la connexion silencieuse (hors déconnexion explicite).
+    clearBounceMarks()
+    expect(signinPageTarget({ mode: 'veridian-managed', hasToken: false, isTopWindow: true, cookie: document.cookie })).toBe(
+      '/veridian/oidc/start?prompt=none'
+    )
   })
 })
