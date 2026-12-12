@@ -38,11 +38,11 @@ func provisionRequiresHubPerson() bool {
 
 // VeridianHandler regroupe les handlers Hub-driven.
 type VeridianHandler struct {
-	service          domain.VeridianService
-	logger           logger.Logger
-	paywallCache     *middleware.PaywallCache              // Peut etre nil (mode self-hosted sans paywall)
-	frozenCache      *middleware.FrozenMemberCache         // Peut etre nil (mode self-hosted sans freeze)
-	idempotencyRepo  domain.VeridianIdempotencyRepository // Peut etre nil (passthrough du middleware)
+	service         domain.VeridianService
+	logger          logger.Logger
+	paywallCache    *middleware.PaywallCache             // Peut etre nil (mode self-hosted sans paywall)
+	frozenCache     *middleware.FrozenMemberCache        // Peut etre nil (mode self-hosted sans freeze)
+	idempotencyRepo domain.VeridianIdempotencyRepository // Peut etre nil (passthrough du middleware)
 	// pricingSync est le service de sync catalogue pricing Hub (lot O 2026-05-21).
 	// Peut etre nil (mode self-hosted sans Hub) : handlePricingCache retourne
 	// alors 503. Cf. veridian_pricing_cache_handler.go.
@@ -253,7 +253,9 @@ func (h *VeridianHandler) RegisterRoutes(mux *http.ServeMux, hubSecret string) {
 	// magic link self-contained sans 2eme tour OAuth cote app. Idempotent par
 	// nature (chaque call genere un token TTL 60s), pas besoin d Idempotency-Key.
 	// Auth : HMAC seul.
-	mux.Handle("POST /api/sso/issue-magic-link", hmac(http.HandlerFunc(h.handleIssueMagicLink)))
+	// Signature du Hub SEULE, jamais un JWT (12/12/2026) : un administrateur ou un compte de service muni d'un JWT forgerait
+	// lui-même un `emprunt` et entrerait chez un client hors du journal du Hub. L'emprunt ne vient que de `hub open`.
+	mux.Handle("POST /api/sso/issue-magic-link", middleware.VeridianHMACMiddleware(hubSecret)(http.HandlerFunc(h.handleIssueMagicLink)))
 	// Fiche 46 : sans route GET, le catchall sert la SPA en 200 et un appelant
 	// lit un corps vide sans aucune erreur.
 	mux.HandleFunc("GET /api/sso/issue-magic-link", func(w http.ResponseWriter, _ *http.Request) {
@@ -372,7 +374,7 @@ func (h *VeridianHandler) handleUpdatePlan(w http.ResponseWriter, r *http.Reques
 	// === CONTRAT-BILLING v2 §3 — statut d'essai (stocke, jamais applique) ===
 	if !domain.IsValidTrialStatus(input.TrialStatus) {
 		WriteJSONErrorCode(w, ErrCodeInvalidPayload, "invalid trial_status", http.StatusBadRequest, map[string]interface{}{
-			"trial_status":          input.TrialStatus,
+			"trial_status":           input.TrialStatus,
 			"allowed_trial_statuses": domain.AllowedTrialStatuses,
 		})
 		return
@@ -942,10 +944,12 @@ func (h *VeridianHandler) handleListTenants(w http.ResponseWriter, r *http.Reque
 // Le timestamp drift de 5min + signature SHA256 reject les replays.
 //
 // Body :
-//   {"workspace_id": "abc123"}
+//
+//	{"workspace_id": "abc123"}
 //
 // Reponse :
-//   {"workspace_id": "abc123", "invalidated": true}
+//
+//	{"workspace_id": "abc123", "invalidated": true}
 //
 // Si le PaywallCache n'a pas ete injecte (mode self-hosted sans paywall),
 // on retourne 503 plutot qu'un 200 silencieusement faux : le caller (Hub)
@@ -978,17 +982,18 @@ func (h *VeridianHandler) handleInvalidateCache(w http.ResponseWriter, r *http.R
 	})
 }
 
-
 // handleAttachOwner répare un workspace existant en y attachant un user humain
 // comme owner (cf. todo/2026-05-17-provision-owner-attach.md). Idempotent.
 //
 // Body :
-//   {"tenant_id": "robertbrunon", "owner_email": "robert.brunon@veridian.site"}
+//
+//	{"tenant_id": "robertbrunon", "owner_email": "robert.brunon@veridian.site"}
 //
 // Réponse 200 :
-//   {"tenant_id":"robertbrunon","owner_email":"robert.brunon@veridian.site",
-//    "user_id":"0cb49456-...","attached":true,"already_attached":false,
-//    "owner_transferred":true}
+//
+//	{"tenant_id":"robertbrunon","owner_email":"robert.brunon@veridian.site",
+//	 "user_id":"0cb49456-...","attached":true,"already_attached":false,
+//	 "owner_transferred":true}
 func (h *VeridianHandler) handleAttachOwner(w http.ResponseWriter, r *http.Request) {
 	var input domain.AttachOwnerInput
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
@@ -1140,7 +1145,8 @@ func (h *VeridianHandler) handleVersion(w http.ResponseWriter, _ *http.Request) 
 //
 // Route : POST /api/tenants/{tenantId}/attach-member
 // Auth  : middleware HMAC (X-Veridian-Hub-Signature) — identique aux autres
-//         routes Hub→Notifuse. Meme secret HUB_API_SECRET.
+//
+//	routes Hub→Notifuse. Meme secret HUB_API_SECRET.
 //
 // Securite : 404 est retourne APRES validation HMAC pour eviter l'enumeration
 // de tenantId. Le body n'est pas loggue en clair (contient hub_user_email).
@@ -1250,9 +1256,10 @@ func (h *VeridianHandler) handleAttachMember(w http.ResponseWriter, r *http.Requ
 // elle doit afficher la page Create Workspace ou rediriger vers /console/signin.
 //
 // Reponse :
-//   { "mode": "veridian-managed" | "self-hosted",
-//     "signin_url": "/console/signin",
-//     "hub_url": "https://app.veridian.site" (uniquement si veridian-managed) }
+//
+//	{ "mode": "veridian-managed" | "self-hosted",
+//	  "signin_url": "/console/signin",
+//	  "hub_url": "https://app.veridian.site" (uniquement si veridian-managed) }
 //
 // La presence de HUB_API_SECRET dans la config = mode veridian-managed.
 func (h *VeridianHandler) handleMode(hubSecret string) http.HandlerFunc {

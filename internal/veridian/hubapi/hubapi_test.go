@@ -215,16 +215,53 @@ func TestJetonRefuses(t *testing.T) {
 	}
 }
 
-func TestCompteDeServiceRefuseSansRepli(t *testing.T) {
-	h := newHarness(t)
-	auth := "Bearer " + h.key.sign(t, func(c *mcp.Claims) {
-		c.VeridianSujet = "service"
+const testCompte = "22222222-3333-4444-8555-666666666666"
+
+// service : jeton d'un compte de service (contrat CLI §6.5) : sub = veridian_compte, ni adresse ni rôle.
+func service(mutate func(*mcp.Claims)) func(*mcp.Claims) {
+	return func(c *mcp.Claims) {
+		c.VeridianSujet, c.VeridianCompte, c.Subject = "service", testCompte, testCompte
 		c.Email, c.EmailVerified = "", false
-		c.Subject = "22222222-3333-4444-8555-666666666666"
-	})
-	rec := h.serve(t, http.MethodGet, "/api/contacts.list", auth, false)
+		if mutate != nil {
+			mutate(c)
+		}
+	}
+}
+
+// Un compte de service n'ouvre JAMAIS les données d'un espace (contrat CLI §6.5) : l'assistance passe par hub open.
+func TestCompteDeServiceFermeAuxDonneesDEspace(t *testing.T) {
+	h := newHarness(t)
+	rec := h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+h.key.sign(t, service(nil)), false)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Empty(t, h.seenAuth)
+	assert.Empty(t, h.seenAuth, "aucune route d'espace atteinte")
+}
+
+// Compte de service plateforme : routes d'administration, portée selon la méthode ; refus d'un compte d'organisation,
+// d'un compte sans identifiant stable, d'une autre audience.
+func TestCompteDeServicePlateformeSurRoutesAdmin(t *testing.T) {
+	h := newHarness(t)
+	ecrit := "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey }))
+	lit := "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:lecture:" + appKey }))
+
+	rec := h.serve(t, http.MethodPost, "/api/tenants/provision", ecrit, true)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", lit, true)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	refus := map[string]struct {
+		method, auth string
+		want         int
+	}{
+		"lecture sur une écriture": {http.MethodPost, lit, http.StatusForbidden},
+		"écriture sur une lecture": {http.MethodGet, ecrit, http.StatusForbidden},
+		"compte d'organisation":    {http.MethodPost, "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.VeridianOrg = "org-1" })), http.StatusForbidden},
+		"sans identifiant stable":  {http.MethodPost, "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.VeridianCompte = "" })), http.StatusUnauthorized},
+		"audience crm":             {http.MethodPost, "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.Audience = jwt.ClaimStrings{"crm"} })), http.StatusUnauthorized},
+	}
+	for nom, c := range refus {
+		rec := h.serve(t, c.method, "/api/tenants/provision", c.auth, true)
+		assert.Equal(t, c.want, rec.Code, nom)
+	}
 }
 
 func TestPortees(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -112,8 +113,11 @@ func (g *Gate) check(ctx context.Context, tok, method string) (*mcp.Claims, int,
 			return nil, http.StatusUnauthorized, "adresse non prouvée"
 		}
 	case "service":
-		// Les comptes de service ne sont pas encore servis par Mail (fiche 110) : refus net, jamais de repli.
-		return nil, http.StatusForbidden, "compte de service non servi par cette application"
+		// Compte de service (contrat CLI §6.5, VER-283) : sub = veridian_compte, l'UUID stable du compte. Ses droits sont
+		// décidés par la route : administration seulement (AdminOrHMAC), jamais les données d'un espace (Mux).
+		if claims.Subject == "" || claims.VeridianCompte != claims.Subject {
+			return nil, http.StatusUnauthorized, "compte de service sans identifiant stable"
+		}
 	default:
 		return nil, http.StatusUnauthorized, "sujet du jeton inconnu"
 	}
@@ -164,6 +168,11 @@ func (g *Gate) Mux(next http.Handler) http.Handler {
 			writeError(w, status, msg)
 			return
 		}
+		if claims.VeridianSujet == "service" {
+			// Contrat CLI §6.5 : un compte de service n'ouvre JAMAIS les données d'un espace client ; l'assistance passe par hub open.
+			writeError(w, http.StatusForbidden, "compte de service : données d'espace fermées (hub open)")
+			return
+		}
 		userID, err := g.Users.UserIDByHubID(r.Context(), claims.Subject)
 		if errors.Is(err, ErrUnknownUser) {
 			writeError(w, http.StatusUnauthorized, "hub_user_unknown")
@@ -209,6 +218,17 @@ func (g *Gate) AdminOrHMAC() func(http.Handler) http.Handler {
 			claims, status, msg := g.check(r.Context(), tok, r.Method)
 			if claims == nil {
 				writeError(w, status, msg)
+				return
+			}
+			if claims.VeridianSujet == "service" {
+				// Compte de service plateforme (sans veridian_org) : routes d'administration, portée vérifiée par check.
+				// Un compte d'organisation n'administre pas la plateforme.
+				if claims.VeridianOrg != "" {
+					writeError(w, http.StatusForbidden, "compte d'organisation : administration plateforme refusée")
+					return
+				}
+				log.Printf("hubapi: compte de service compte=%s jti=%s route=%s %s", claims.VeridianCompte, claims.ID, r.Method, r.URL.Path)
+				next.ServeHTTP(w, r)
 				return
 			}
 			if !g.isPlatformAdmin(claims) {

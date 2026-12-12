@@ -2106,6 +2106,25 @@ func TestVeridianHandleIssueMagicLink_RouteRegisteredInMainHandler(t *testing.T)
 	assert.Contains(t, pattern, "issue-magic-link")
 }
 
+// issue-magic-link n'accepte QUE la signature du Hub (12/12/2026) : un JWT, même d'un administrateur ou d'un compte de
+// service, n'y est jamais examiné ; il forgerait sinon son propre emprunt. Le refus vient du garde HMAC, pas du garde JWT.
+func TestVeridianHandleIssueMagicLink_SignatureDuHubSeule(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h := newHandlerWithService(mocks.NewMockVeridianService(ctrl)) // aucun appel au service attendu
+
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux, "test-secret-hub-secret-32chars-min-ok-padding")
+
+	req := httptest.NewRequest(http.MethodPost, "/api/sso/issue-magic-link", bytes.NewReader([]byte(`{"hub_user_id":"h","email":"a@x.test","emprunt":{"id":"j","par":"p","expire_le":"2099-01-01T00:00:00Z"}}`)))
+	req.Header.Set("Authorization", "Bearer eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ4In0.c2ln")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "jeton du Hub", "le garde JWT ne doit même pas être consulté")
+}
+
 // Fiche 46, piege catchall : sans route GET, le catchall sert la SPA en 200 et un
 // appelant lit un corps vide sans la moindre erreur.
 func TestVeridianHandleIssueMagicLink_GetAnswers405(t *testing.T) {
