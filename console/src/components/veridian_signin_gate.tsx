@@ -4,7 +4,7 @@
 //  - En mode géré, le bouton « Continuer avec mon compte Veridian » est la seule entrée affichée. Le code par mail reste
 //    derrière un lien, pour les comptes sans Veridian (service, test, clients d'avant le Hub non encore rattachés) ; le serveur
 //    refuse ce code à un compte relié (403 connexion_par_le_hub, internal/veridian/hubsignin).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { veridianApi, type VeridianModeResponse } from '../services/api/veridian'
 import { consumeAutoBounceMark, hasCookie, AUTO_BOUNCE_COOKIE, signinPageTarget } from '../lib/veridian_auto_bounce'
@@ -61,22 +61,25 @@ export function useSilentSignin(next: string | undefined): boolean {
     staleTime: 10 * 60 * 1000,
     retry: false
   })
-  const target =
-    !isLoading && data
-      ? signinPageTarget({
-          mode: data.mode,
-          hasToken: hasStoredToken(),
-          isTopWindow: window.top === window,
-          cookie: document.cookie,
-          next
-        })
+  // Décision figée au premier rendu où le mode est connu : un re-rendu (clic, saisie, refetch) ne relit pas les cookies,
+  // sinon le repère consommé ci-dessous relancerait prompt=none en pleine saisie (boucle à chaque interaction).
+  const decision = useRef<{ target: string | null; marker: boolean } | null>(null)
+  if (decision.current === null && !isLoading) {
+    const cookie = document.cookie
+    const target = data
+      ? signinPageTarget({ mode: data.mode, hasToken: hasStoredToken(), isTopWindow: window.top === window, cookie, next })
       : null
+    decision.current = {
+      target,
+      marker: target === null && data?.mode === 'veridian-managed' && hasCookie(AUTO_BOUNCE_COOKIE, cookie)
+    }
+  }
+  const target = decision.current?.target ?? null
+  const markerShown = decision.current?.marker === true
   useEffect(() => {
     if (target) window.location.replace(target)
   }, [target])
-  // Repère de retour consommé une fois affiché : une visite suivante retente la connexion silencieuse (pas de boucle).
-  const decided = !isLoading && !!data && data.mode === 'veridian-managed'
-  const markerShown = decided && !target && hasCookie(AUTO_BOUNCE_COOKIE, document.cookie)
+  // Repère de retour consommé une fois affiché : la visite SUIVANTE retente la connexion silencieuse, une fois.
   useEffect(() => {
     if (markerShown) consumeAutoBounceMark()
   }, [markerShown])

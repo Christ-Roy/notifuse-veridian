@@ -3,7 +3,8 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 
-import { useVeridianSignin, HUB_SIGNIN_ERROR } from './veridian_signin_gate'
+import { useVeridianSignin, useSilentSignin, HUB_SIGNIN_ERROR } from './veridian_signin_gate'
+import { AUTO_BOUNCE_COOKIE } from '../lib/veridian_auto_bounce'
 import { veridianApi } from '../services/api/veridian'
 
 // §6bis.8.0.1 (29/11/2026) : en mode géré, le code par mail n'est plus l'entrée affichée ; il reste derrière un lien pour les
@@ -52,5 +53,23 @@ describe('useVeridianSignin', () => {
 
   it('le code d\'erreur est celui du serveur (internal/veridian/hubsignin)', () => {
     expect(HUB_SIGNIN_ERROR).toBe('connexion_par_le_hub')
+  })
+})
+
+describe('useSilentSignin', () => {
+  beforeEach(() => {
+    vi.mocked(veridianApi.getMode).mockReset()
+    window.history.replaceState({}, '', '/console/signin')
+  })
+
+  it('retour login_required : bouton affiché, repère consommé, et un re-rendu ne relance PAS prompt=none', async () => {
+    vi.mocked(veridianApi.getMode).mockResolvedValue({ mode: 'veridian-managed' } as never)
+    document.cookie = `${AUTO_BOUNCE_COOKIE}=1; path=/`
+    const { result, rerender } = renderHook(() => useSilentSignin(undefined), { wrapper })
+    await waitFor(() => expect(result.current).toBe(false))
+    await waitFor(() => expect(document.cookie).not.toContain(`${AUTO_BOUNCE_COOKIE}=`))
+    rerender()
+    rerender()
+    expect(result.current).toBe(false)
   })
 })
