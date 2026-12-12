@@ -117,18 +117,27 @@ func verifyVeridianHubSignature(r *http.Request, hubSecret string, consume bool)
 	if len(body) > MaxBodySize {
 		return http.StatusRequestEntityTooLarge, "Request body too large"
 	}
-	var expected []byte
-	if v2 {
-		expected = veridianHubMACv2(hubSecret, timestampStr, r.Method, r.URL.EscapedPath(), r.URL.RawQuery, body)
-	} else {
-		mac := hmac.New(sha256.New, []byte(hubSecret))
-		mac.Write([]byte(timestampStr))
-		mac.Write([]byte("."))
-		mac.Write(body)
-		expected = mac.Sum(nil)
-	}
 	provided, err := hex.DecodeString(signature)
-	if err != nil || !hmac.Equal(provided, expected) {
+	if err != nil {
+		return http.StatusUnauthorized, "Invalid signature"
+	}
+	valid := false
+	for _, secret := range veridianAcceptedHubSecrets(hubSecret) {
+		var expected []byte
+		if v2 {
+			expected = veridianHubMACv2(secret, timestampStr, r.Method, r.URL.EscapedPath(), r.URL.RawQuery, body)
+		} else {
+			mac := hmac.New(sha256.New, []byte(secret))
+			mac.Write([]byte(timestampStr))
+			mac.Write([]byte("."))
+			mac.Write(body)
+			expected = mac.Sum(nil)
+		}
+		if hmac.Equal(provided, expected) {
+			valid = true
+		}
+	}
+	if !valid {
 		return http.StatusUnauthorized, "Invalid signature"
 	}
 	if v2 && consume && !veridianSeenSignatures.firstUse(hex.EncodeToString(provided), time.Now()) {
@@ -158,6 +167,17 @@ func veridianNoteV1(r *http.Request) {
 		ua = ua[:120]
 	}
 	_, _ = io.WriteString(veridianV1Log, "veridian_hmac_v1_accepted method="+r.Method+" path="+strconv.Quote(r.URL.Path)+" ua=\""+ua+"\"\n")
+}
+
+// veridianAcceptedHubSecrets : secrets dont une signature du Hub est acceptée. Rotation sans coupure (12/12/2026, VER-283,
+// avec le Hub) : a. HUB_API_SECRET_NEXT posé ici, accepté EN PLUS du courant ; b. le Hub signe au neuf ; c. HUB_API_SECRET
+// prend le neuf, NEXT retiré ; d. l'ancien, retiré partout, est refusé. Absent ou égal au courant : un seul secret.
+func veridianAcceptedHubSecrets(current string) []string {
+	out := []string{current}
+	if next := os.Getenv("HUB_API_SECRET_NEXT"); next != "" && next != current {
+		out = append(out, next)
+	}
+	return out
 }
 
 // VeridianSigVersionHeader porte la version de la signature Hub ("2").

@@ -391,6 +391,9 @@ NOTIFUSE_WEBHOOK_TRUSTED_HOSTS=bridge.staging.veridian.site
 VERIDIAN_OIDC_ISSUER=https://app.veridian.site/oidc
 {{ if nomadVarExists "nomad/jobs/notifuse/stack/notifuse" }}{{ with nomadVar "nomad/jobs/notifuse/stack/notifuse" }}VERIDIAN_OIDC_CLIENT_ID={{ .VERIDIAN_OIDC_CLIENT_ID }}
 VERIDIAN_OIDC_CLIENT_SECRET={{ .VERIDIAN_OIDC_CLIENT_SECRET }}{{ end }}{{ end }}
+# Rotation du secret Hub ↔ Mail (VER-283) : le neuf, posé dans nomad/jobs/notifuse/stack/notifuse, est accepté EN PLUS
+# du courant (middleware veridianAcceptedHubSecrets). Clé absente = un seul secret, rien ne change.
+{{ if nomadVarExists "nomad/jobs/notifuse/stack/notifuse" }}{{ with nomadVar "nomad/jobs/notifuse/stack/notifuse" }}{{ if .HUB_API_SECRET_NEXT }}HUB_API_SECRET_NEXT={{ .HUB_API_SECRET_NEXT }}{{ end }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse" }}
 DB_PASSWORD={{ .PG_SAAS_PASSWORD }}
 SECRET_KEY={{ .NOTIFUSE_SECRET_KEY }}

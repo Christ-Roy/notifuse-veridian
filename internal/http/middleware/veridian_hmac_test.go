@@ -345,3 +345,28 @@ func TestVeridianHMAC_V1AccepteeEstTracee(t *testing.T) {
 	assert.True(t, veridianHubSignatureValid(newSignedRequest(t, testHubSecret, body), testHubSecret))
 	assert.Empty(t, buf.String(), "vérification sans consommation : pas de double compte")
 }
+
+// Rotation sans coupure (VER-283) : HUB_API_SECRET_NEXT est accepté EN PLUS du courant, jamais à sa place ; sans lui,
+// une signature au neuf est refusée ; un troisième secret ne passe jamais.
+func TestVeridianHMAC_RotationSecretNext(t *testing.T) {
+	const neuf = "secret-neuf-de-rotation-32-chars-min-ok"
+	body := []byte(`{"tenant_id":"ws-1"}`)
+	passe := func() int {
+		var called atomic.Bool
+		rec := httptest.NewRecorder()
+		VeridianHMACMiddleware(testHubSecret)(nextHandlerThatReadsBody(t, &called, body)).ServeHTTP(rec, newSignedRequest(t, neuf, body))
+		return rec.Code
+	}
+	t.Setenv("HUB_API_SECRET_NEXT", "")
+	assert.Equal(t, http.StatusUnauthorized, passe(), "sans NEXT, le neuf est refusé")
+
+	t.Setenv("HUB_API_SECRET_NEXT", neuf)
+	assert.Equal(t, http.StatusOK, passe(), "NEXT posé : le neuf passe")
+	var called atomic.Bool
+	rec := httptest.NewRecorder()
+	VeridianHMACMiddleware(testHubSecret)(nextHandlerThatReadsBody(t, &called, body)).ServeHTTP(rec, newSignedRequest(t, testHubSecret, body))
+	assert.Equal(t, http.StatusOK, rec.Code, "le courant reste accepté pendant la rotation")
+	rec = httptest.NewRecorder()
+	VeridianHMACMiddleware(testHubSecret)(nextHandlerThatReadsBody(t, &called, body)).ServeHTTP(rec, newSignedRequest(t, "un-troisieme-secret-inconnu-32-chars-xx", body))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "un secret inconnu ne passe jamais")
+}
