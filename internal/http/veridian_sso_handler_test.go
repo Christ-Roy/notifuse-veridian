@@ -394,4 +394,6 @@ func TestIssueMagicLink_EmpruntValide_LienEmis(t *testing.T) {
 	assert.Equal(t, futur, recu.Emprunt.Until.UTC().Format(time.RFC3339))
 	assert.Equal(t, "j1", recu.Emprunt.ID)
 	assert.Equal(t, "cle:ADMIN_SECRET", recu.Emprunt.Par)
+	// La ligne de journal est écrite : le Hub doit pouvoir noter app_journalise (§6bis.8.3).
+	assert.Contains(t, rec.Body.String(), `"emprunt_journalise":true`)
 }

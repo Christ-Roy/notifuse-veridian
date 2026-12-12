@@ -1308,3 +1308,15 @@ func TestIssueMagicLinkInput_EmpruntJamaisDecodeDuJSON(t *testing.T) {
 		t.Fatalf("emprunt décodé depuis le JSON : %+v", in.Emprunt)
 	}
 }
+
+// emprunt_journalise n'apparaît que s'il est posé : une réponse sans journal ne prétend rien au Hub.
+func TestIssueMagicLinkResponse_EmpruntJournaliseOmisSiFaux(t *testing.T) {
+	b, _ := json.Marshal(IssueMagicLinkResponse{MagicLinkURL: "u"})
+	if strings.Contains(string(b), "emprunt_journalise") {
+		t.Fatalf("champ présent sans journal : %s", b)
+	}
+	b, _ = json.Marshal(IssueMagicLinkResponse{MagicLinkURL: "u", EmpruntJournalise: true})
+	if !strings.Contains(string(b), `"emprunt_journalise":true`) {
+		t.Fatalf("champ absent : %s", b)
+	}
+}

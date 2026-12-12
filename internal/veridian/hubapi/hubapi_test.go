@@ -247,13 +247,14 @@ func TestCompteDeServicePlateformeSurRoutesAdmin(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", lit, true)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", ecrit, true)
+	assert.Equal(t, http.StatusOK, rec.Code, "l'écriture inclut la lecture : "+rec.Body.String())
 
 	refus := map[string]struct {
 		method, auth string
 		want         int
 	}{
 		"lecture sur une écriture": {http.MethodPost, lit, http.StatusForbidden},
-		"écriture sur une lecture": {http.MethodGet, ecrit, http.StatusForbidden},
 		"compte d'organisation":    {http.MethodPost, "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.VeridianOrg = "org-1" })), http.StatusForbidden},
 		"sans identifiant stable":  {http.MethodPost, "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.VeridianCompte = "" })), http.StatusUnauthorized},
 		"audience crm":             {http.MethodPost, "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.Audience = jwt.ClaimStrings{"crm"} })), http.StatusUnauthorized},

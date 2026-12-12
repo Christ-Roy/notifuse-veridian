@@ -1101,6 +1101,9 @@ func ConsoleNextPath(apiEndpoint, next string) string {
 // cote lui et rejette sinon avec invalid_response, cf. bounce-apps.ts).
 type IssueMagicLinkResponse struct {
 	MagicLinkURL string `json:"magic_link_url"`
+	// EmpruntJournalise : la ligne d'emprunt est écrite au journal de Mail (§6bis.8.3) ; le Hub le note app_journalise.
+	// Posé par le gestionnaire APRÈS l'écriture, jamais avant ; absent pour une entrée sans journal.
+	EmpruntJournalise bool `json:"emprunt_journalise,omitempty"`
 }
 
 // === Hub discovery types (2026-05-20) ===

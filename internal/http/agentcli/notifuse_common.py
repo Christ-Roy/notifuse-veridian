@@ -588,6 +588,10 @@ def call_hmac(env, method, route, body=None):
     headers = {"Content-Type": "application/json"}
     if _SCOPED_MODE:
         headers["Authorization"] = f"Bearer {hub_app_jwt(env)}"
+    elif env == "prod" and os.environ.get("VERIDIAN_JETON"):
+        # Compte de service « opérateur bastion » (VER-283, contrat CLI §6.5) : jeton posé par
+        # `hub compte-service run --variable OPERATEUR_BASTION --audience notifuse -- notifuse-admin ...`.
+        headers["Authorization"] = f"Bearer {os.environ['VERIDIAN_JETON']}"
     else:
         headers.update(hmac_headers(hub_secret_for_env(env), raw, method, route))
     return _request(url, method, headers, raw if body is not None else None)

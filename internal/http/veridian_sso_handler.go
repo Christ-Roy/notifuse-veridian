@@ -149,6 +149,7 @@ func (h *VeridianHandler) handleIssueMagicLink(w http.ResponseWriter, r *http.Re
 			"hub_user_id": hubUserID,
 			"expire_le":   finEmprunt.UTC().Format(time.RFC3339),
 		}).Info("emprunt : session ouverte chez le client")
+		resp.EmpruntJournalise = true
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

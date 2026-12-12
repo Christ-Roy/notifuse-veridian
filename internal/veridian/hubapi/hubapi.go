@@ -123,7 +123,8 @@ func (g *Gate) check(ctx context.Context, tok, method string) (*mcp.Claims, int,
 	}
 	need := scopeFor(method)
 	for _, s := range strings.Fields(claims.Scope) {
-		if s == need {
+		// L'écriture inclut la lecture (un compte qui écrit lit ce qu'il écrit) ; la lecture n'ouvre jamais une écriture.
+		if s == need || s == "apps:ecriture:"+appKey {
 			return claims, 0, ""
 		}
 	}
