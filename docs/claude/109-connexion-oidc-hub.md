@@ -14,7 +14,7 @@ Ordre de Robert (11/12) : tout accès humain à Mail passe par l'OIDC du Hub, pl
 
 ## Inactif tant que
 `VERIDIAN_OIDC_CLIENT_ID` et `VERIDIAN_OIDC_CLIENT_SECRET` sont absents. Variables lues depuis le chemin Nomad
-`nomad/jobs/notifuse/oidc` (`deploy/notifuse.nomad.hcl`). Le staging n'a pas d'émetteur : inactif.
+`nomad/jobs/notifuse/stack/notifuse` (`deploy/notifuse.nomad.hcl`). Le staging n'a pas d'émetteur : inactif.
 
 ## Console
 Bouton unique (`veridian_oauth_buttons.tsx`). Rebond silencieux (`silentSigninUrl`) : `prompt=none`. Un `login_required`

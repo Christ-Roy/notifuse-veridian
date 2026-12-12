@@ -386,10 +386,10 @@ NOTIFUSE_WEBHOOK_TRUSTED_HOSTS=bridge.staging.veridian.site
 # Classifieur d'intérêt (fiche 104) : clés posées dans nomad/jobs/notifuse ; clé absente = ligne absente = fonction éteinte.
 {{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_TOKEN }}CLASSIFIEUR_TOKEN={{ .CLASSIFIEUR_TOKEN }}{{ end }}{{ end }}
-# Connexion par le Hub, OIDC (VER-275, fiche 109) : client inscrit au Hub, identifiant et secret dans nomad/jobs/notifuse/oidc
+# Connexion par le Hub, OIDC (VER-275, fiche 109) : client inscrit au Hub, identifiant et secret dans nomad/jobs/notifuse/stack/notifuse
 # (posés par la session Hub). Chemin absent = module inactif (aucune route OIDC, rien d'autre ne change).
 VERIDIAN_OIDC_ISSUER=https://app.veridian.site/oidc
-{{ if nomadVarExists "nomad/jobs/notifuse/oidc" }}{{ with nomadVar "nomad/jobs/notifuse/oidc" }}VERIDIAN_OIDC_CLIENT_ID={{ .VERIDIAN_OIDC_CLIENT_ID }}
+{{ if nomadVarExists "nomad/jobs/notifuse/stack/notifuse" }}{{ with nomadVar "nomad/jobs/notifuse/stack/notifuse" }}VERIDIAN_OIDC_CLIENT_ID={{ .VERIDIAN_OIDC_CLIENT_ID }}
 VERIDIAN_OIDC_CLIENT_SECRET={{ .VERIDIAN_OIDC_CLIENT_SECRET }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse" }}
 DB_PASSWORD={{ .PG_SAAS_PASSWORD }}
