@@ -89,6 +89,18 @@ Depuis la coupure, `notifuse-admin owner` et les scripts `scripts/e2e/*.py` (con
 membres-au-hub, retrait-boite, personne-du-hub), qui se fabriquaient un JWT par `issue-magic-link`, reçoivent 410 : c'est voulu.
 Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis le 12/12) ou un vrai navigateur par l'OIDC.
 
+## Compte de service et rotation du secret (12/12, VER-283)
+
+- **Compte de service « opérateur bastion »** (`hub compte-service run --variable OPERATEUR_BASTION --audience notifuse`) :
+  routes d'administration seulement (AdminOrHMAC, `/api/hub/*`, `/api/veridian/membres`), jamais les données d'un espace (403) ;
+  l'écriture inclut la lecture ; journal `hubapi: compte de service compte=… jti=… route=…`. `notifuse-admin` en prod se relance seul
+  sous ce compte. `issue-magic-link` n'accepte plus que la signature du Hub (un JWT y forgeait un emprunt).
+- **Rotation du secret Hub ↔ Mail** : a (neuf généré en mémoire, écrit dans les deux Variables, empreintes égales), b (Hub signe au
+  neuf), c (Mail : `HUB_API_SECRET_COURANT` au chemin de la tâche, préféré par `config.veridianHubAPISecret`), ancien vu en 401 le
+  12/12 à 11:22. d (retrait de `_SECOND`, super-clé hors de `~/credentials`) : au Hub.
+- **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
+  par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
+
 ## Ordre de fermeture
 
 1. Mesure maison remplacée par une commande de la CLI (aucune dépendance).
