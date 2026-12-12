@@ -285,6 +285,11 @@ VERIDIAN_HUB_JWKS_URL=https://hub.staging.veridian.site/.well-known/jwks.json
 VERIDIAN_HUB_ISSUER=https://hub.staging.veridian.site
 VERIDIAN_MCP_AUDIENCE=https://notifuse.staging.veridian.site/api/mcp
 VERIDIAN_ACTIONS_AUDIENCE=https://notifuse.staging.veridian.site/api/veridian/actions
+# Connexion par le Hub de STAGING, OIDC (fiche 109) : client notifuse-FHA5pNCESxw4 inscrit au Hub de staging (jamais une copie
+# de la prod), identifiant et secret au chemin de la tâche. Chemin absent = module inactif. Clés propres au staging.
+VERIDIAN_OIDC_ISSUER=https://hub.staging.veridian.site/oidc
+{{ if nomadVarExists "nomad/jobs/notifuse-staging/stack/notifuse-staging" }}{{ with nomadVar "nomad/jobs/notifuse-staging/stack/notifuse-staging" }}VERIDIAN_OIDC_CLIENT_ID={{ .VERIDIAN_OIDC_CLIENT_ID }}
+VERIDIAN_OIDC_CLIENT_SECRET={{ .VERIDIAN_OIDC_CLIENT_SECRET }}{{ end }}{{ end }}
 {{ if nomadVarExists "nomad/jobs/notifuse-staging/stack" }}{{ with nomadVar "nomad/jobs/notifuse-staging/stack" }}HUB_INVITATION_SECRET_NOTIFUSE={{ .HUB_INVITATION_SECRET_NOTIFUSE }}{{ end }}{{ end }}
 # Classifieur d'intérêt (fiche 104) : clés lues si elles existent dans nomad/jobs/notifuse-staging ; absentes = rien, sans erreur.
 {{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ end }}
