@@ -45,6 +45,7 @@ import { VeridianBrandHeaderLink } from '../components/veridian_brand_header_lin
 import { VeridianMonIA } from '../components/veridian_mon_ia'
 import { VeridianBrandFooter } from '../components/veridian_brand_footer'
 import { VeridianSoftDeleteBanner } from '../components/veridian_soft_delete_banner'
+import { VeridianSendingSetup } from '../components/sending_profiles/veridian_sending_setup'
 import { VeridianLogo } from '../components/veridian_logo'
 import { useVeridianDocumentTitle, useVeridianAccessibleNames } from '../components/veridian_a11y'
 import {
@@ -811,6 +812,15 @@ export function WorkspaceLayout() {
                   Affiché uniquement si middleware backend signale via
                   header X-Tenant-Soft-Deleted. */}
               <VeridianSoftDeleteBanner workspaceId={workspaceId} />
+              {/* === Veridian patch === « Reliez la boîte qui enverra vos mails » : accueil au premier arrivé,
+                  bannière tant qu'aucune boîte d'envoi n'est reliée (veridian_sending_setup.tsx). */}
+              <VeridianSendingSetup
+                key={workspaceId}
+                workspaceId={workspaceId}
+                integrations={workspaces.find((w) => w.id === workspaceId)?.integrations}
+                onChanged={refreshWorkspaces}
+                ownerEmail={user?.email ?? ''}
+              />
               <FileManagerProvider
                 key={`fm-${workspaceId}-${!userPermissions?.templates?.write}`}
                 settings={workspaces.find((w) => w.id === workspaceId)?.settings.file_manager}

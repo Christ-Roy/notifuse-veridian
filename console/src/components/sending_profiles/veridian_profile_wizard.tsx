@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Alert,
   Button,
@@ -50,7 +50,7 @@ const askUsageConfirmation = (message: string) =>
 export const GMAIL_APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords'
 export const GMAIL_TWO_STEP_URL = 'https://myaccount.google.com/signinoptions/two-step-verification'
 
-type Choice = 'smtp_imap' | 'gmail_app_password'
+export type Choice = 'smtp_imap' | 'gmail_app_password'
 type Stage = 'choose' | 'form' | 'testing' | 'result'
 
 interface FormValues {
@@ -84,11 +84,13 @@ interface Props {
   onClose: () => void
   // Appelé quand le profil existe (créé, avec ou sans test réussi) : la page se rafraîchit.
   onChanged: () => void
+  // Ouvre directement sur ce choix, sans passer par la liste (accueil « Reliez la boîte », fiche 53).
+  initialChoice?: Choice
 }
 
 const WIZARD_FORM_ID = 'veridian-profile-wizard-form'
 
-export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, onChanged }: Props) {
+export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, onChanged, initialChoice }: Props) {
   const { t } = useLingui()
   const friendlyError = useFriendlyServerError()
   const [form] = Form.useForm<FormValues>()
@@ -132,7 +134,7 @@ export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, 
     onClose()
   }
 
-  const pick = (next: Choice) => {
+  const pick = useCallback((next: Choice) => {
     setChoice(next)
     setError(null)
     form.resetFields()
@@ -149,7 +151,12 @@ export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, 
       })
     }
     setStage('form')
-  }
+  }, [form])
+
+  // Ouverture directe sur un choix : une seule fois par ouverture (stage « choose » et rien de choisi).
+  useEffect(() => {
+    if (open && initialChoice && stage === 'choose' && choice === null) pick(initialChoice)
+  }, [open, initialChoice, stage, choice, pick])
 
   const buildRequest = (values: FormValues): CreateEmailProfileRequest => {
     const senderEmail = values.sender_email.trim()

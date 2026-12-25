@@ -1387,6 +1387,10 @@ msgstr "AND | OR"
 msgid "Another app"
 msgstr "Another app"
 
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Another provider"
+msgstr "Another provider"
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Anti-detection (jitter & content dedup)"
 msgstr "Anti-detection (jitter & content dedup)"
@@ -2992,6 +2996,10 @@ msgstr "Confirm"
 msgid "Confirmed"
 msgstr "Confirmed"
 
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Connect a mailbox"
+msgstr "Connect a mailbox"
+
 #: src/components/veridian_mon_ia.tsx
 msgid "Connect Claude"
 msgstr "Connect Claude"
@@ -3001,6 +3009,7 @@ msgid "Connect each output to the next node using the handles on the block."
 msgstr "Connect each output to the next node using the handles on the block."
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
 msgid "Connect Gmail"
 msgstr "Connect Gmail"
 
@@ -3228,6 +3237,11 @@ msgstr "Content of the mail “{0}”"
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Content Structure Tree"
 msgstr "Content Structure Tree"
+
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Continue"
+msgstr "Continue"
 
 #: src/components/veridian_oauth_buttons.tsx
 #~ msgid "Continue with Google"
@@ -6493,6 +6507,7 @@ msgstr "Gmail on Android"
 #~ msgstr "Gmail sending profile"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
 msgid "Gmail with an app password"
 msgstr "Gmail with an app password"
 
@@ -7668,6 +7683,7 @@ msgstr "Last used"
 #~ msgstr "Last verified {0}"
 
 #: src/components/mail/veridian_interest_badge.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
 msgid "Later"
 msgstr "Later"
 
@@ -7832,6 +7848,10 @@ msgstr "Link a return inbox (IMAP) to read replies and bounces"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx
 msgid "Link Settings"
 msgstr "Link Settings"
+
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Link the mailbox that will send your emails"
+msgstr "Link the mailbox that will send your emails"
 
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
 msgid "Link Type"
@@ -9051,6 +9071,10 @@ msgstr "No sending domain yet."
 msgid "No sending integration configured yet. Add an email provider in Settings → Integrations first."
 msgstr "No sending integration configured yet. Add an email provider in Settings → Integrations first."
 
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "No sending mailbox connected: your emails will not be sent."
+msgstr "No sending mailbox connected: your emails will not be sent."
+
 #: src/pages/SendingProfilesPage.tsx
 msgid "No sending profile yet"
 msgstr "No sending profile yet"
@@ -9717,6 +9741,10 @@ msgstr "Outgoing Webhooks"
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Outlook"
 msgstr "Outlook"
+
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Outlook, OVH, Infomaniak or another provider: you enter its sending server, then we send you a test email."
+msgstr "Outlook, OVH, Infomaniak or another provider: you enter its sending server, then we send you a test email."
 
 #: src/components/ai-assistant/AIAssistantChat.tsx
 msgid "Output"
@@ -10902,6 +10930,10 @@ msgstr "Recommended Winner"
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Recommended. Start with p=none, then move to p=quarantine once the reports are clean. If one already exists, keep it."
 msgstr "Recommended. Start with p=none, then move to p=quarantine once the reports are clean. If one already exists, keep it."
+
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Recommended. You authorise Google directly: no password to type."
+msgstr "Recommended. You authorise Google directly: no password to type."
 
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
@@ -16123,6 +16155,10 @@ msgstr "Your account is not yet linked to the Veridian Hub. Sign in once via the
 msgid "Your agent can now send emails, manage contacts and read stats on this workspace — without you ever seeing or handling the secret key."
 msgstr "Your agent can now send emails, manage contacts and read stats on this workspace — without you ever seeing or handling the secret key."
 
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Your emails leave from a mailbox you link here. Choose yours, in this order. The first option is the simplest."
+msgstr "Your emails leave from a mailbox you link here. Choose yours, in this order. The first option is the simplest."
+
 #: src/components/file_manager/buttonSettings.tsx
 msgid "Your files can be uploaded to any S3 compatible storage."
 msgstr "Your files can be uploaded to any S3 compatible storage."
@@ -16130,6 +16166,10 @@ msgstr "Your files can be uploaded to any S3 compatible storage."
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Your Gmail address and a 16-character app password. SMTP and IMAP are set up together."
 msgstr "Your Gmail address and a 16-character app password. SMTP and IMAP are set up together."
+
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Your Gmail address and a 16-character code created in your Google account."
+msgstr "Your Gmail address and a 16-character code created in your Google account."
 
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_compose.tsx
