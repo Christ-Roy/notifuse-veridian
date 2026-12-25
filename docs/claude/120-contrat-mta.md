@@ -64,3 +64,40 @@ n'y entreront pas. Un essai le tiendra.
   - l'équité entre clients, déjà donnée par un lot par espace (worker.go) et le vivier par séquence (fiche 119).
 - Preuves : un essai qui lit les en-têtes reçus par le puits `smtp-sink`, et un essai DKIM qui reste valide après le
   retrait des en-têtes.
+
+## Version 2 du contrat (25/12/2026 au soir, essai fermé réussi, KumoMTA retenu)
+
+Elle remplace les sections 1 à 3 ci-dessus là où elles divergent.
+- **Robert** : sur un refus, le moteur ralentit, réessaie de façon standard, puis abandonne en le signalant. Jamais de
+  changement d'adresse : le mode « changer » et l'issue « rendu » disparaissent.
+- **Notifuse donne** :
+  - un compte SMTP par client et par usage (service, newsletter, prospection) ;
+  - un seul en-tête, `X-Veridian-Id` (= `MessageID`), non signé en DKIM.
+  Le moteur trouve le fournisseur par le DNS.
+- **Dépôt** : 250 = le moteur répond du mail ; 4xx ou coupure = redéposer sur le secours, même identifiant ; 5xx = ne pas
+  réessayer. Le moteur coupe à 10 000 mails par connexion : rouvrir sans erreur.
+- **Retour** : `POST /api/veridian/mta.events`, HMAC, dédoublonnage sur `evenement_id`. Issues : remis, reporte, refuse,
+  abandonne, plainte.
+- **Suppression : la règle (infra, 25/12)** — sinon une mauvaise passe avec un fournisseur viderait les listes. Notifuse
+  décide sur la CLASSE du code complet envoyé par le moteur :
+  - adresse inexistante ou fermée (5.1.1, 5.1.10, 5.2.1 et équivalents) ou plainte → liste de suppression ;
+  - refus à cause de NOUS (réputation, liste noire, politique, authentification, 5.7.x) → échec du message, contact
+    GARDÉ, compteur et alerte par IP et fournisseur ;
+  - `abandonne` après des reports → échec du message, contact gardé, jamais de suppression ;
+  - cas inconnu → contact gardé.
+  Essai : un exemple réel de chaque famille.
+- **À faire chez nous (§ 6 du contrat)** :
+  - retirer la bascule d'adresse sur refus (`veridian_reputation_gate.go`, `veridian_pool_failover.go`, relances
+    comprises) : le pool ne choisit plus que l'adresse d'un NOUVEAU contact ;
+  - garder l'adresse pour tout le fil (aujourd'hui elle peut changer après 7 jours de silence) ;
+  - le tour de rôle par fournisseur reste chez nous.
+  Ce point change la conduite d'envoi en prod : ordre de l'infra ou de la parente attendu (dimanche), après les doublons.
+- **Service** : il a toujours sa propre IP. Mesuré : un envoi de 50 000 sur la même IP retarde un mail de connexion de 65 s
+  en médiane, contre 0,1 s sur une autre IP.
+- **Classe du refus (infra, 25/12 au soir, contrat § 7)** : l'issue `refuse` porte `classe` (adresse_morte,
+  refus_expediteur, autre), `code` (code SMTP complet, « 550 5.1.1 ») et `texte` (réponse entière). Seule `adresse_morte`
+  supprime un contact. La classe vient de KumoMTA telle quelle : Notifuse ne la recalcule pas. Écarts assumés, mesurés sur
+  282 refus réels, valables pour les seuls mails passés par le moteur :
+  - un « Relay access denied » en 5.7.1 → refus_expediteur, contact gardé (notre analyseur le supprime aujourd'hui) ;
+  - un 550 5.4.1 Microsoft, ou un « No Such User Here » sans code étendu → autre, contact gardé.
+  Les boîtes reliées et les relais d'aujourd'hui gardent l'analyseur actuel (fiche 17).
