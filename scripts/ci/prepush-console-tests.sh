@@ -24,7 +24,16 @@ TESTS="$(cd console && {
   done; } | sort -u | tr '\n' ' ')"
 [ -n "${TESTS// /}" ] || { echo "prepush-console-tests : aucun test lié à $(echo $FICHIERS)"; exit 0; }
 echo "prepush-console-tests : vitest run $TESTS"
-"$ROOT/scripts/ci/lourd-ou-local.sh" "set -o pipefail; cd console && npm ci --no-audit --no-fund >/dev/null 2>&1 && npx vitest run $TESTS 2>&1 | tail -25"
+# Un premier passage rouge rejoue UNE fois les seuls fichiers rouges, un par un (27/12/2026) : sur un nœud saturé (76 de charge pour
+# 16 cœurs), des tests de 0,7 s dépassaient leurs 5 s, jamais les mêmes d'un essai à l'autre. Un test vraiment cassé rougit aussi
+# seul. Le délai des tests ne bouge pas, et la CI rejoue la suite entière sans second passage.
+"$ROOT/scripts/ci/lourd-ou-local.sh" "cd console && npm ci --no-audit --no-fund >/dev/null 2>&1 || exit 1
+npx vitest run $TESTS --reporter=default --reporter=json --outputFile.json=/tmp/vitest.json > /tmp/vitest.log 2>&1; rc=\$?; tail -25 /tmp/vitest.log
+[ \$rc = 0 ] && exit 0
+ROUGES=\$(node -e 'const r=require(\"/tmp/vitest.json\");console.log(r.testResults.filter(f=>f.status!==\"passed\").map(f=>f.name).join(\" \"))') || exit 1
+[ -n \"\$ROUGES\" ] || exit \$rc
+echo \"prepush-console-tests : second passage, un fichier à la fois : \$ROUGES\"
+npx vitest run \$ROUGES --maxWorkers=1 --no-file-parallelism > /tmp/vitest2.log 2>&1; rc=\$?; tail -25 /tmp/vitest2.log; exit \$rc"
 rc=$?
 [ "$rc" = 0 ] || { echo "prepush-console-tests : ROUGE (code $rc)" >&2; exit 1; }
 echo "prepush-console-tests : vert"
