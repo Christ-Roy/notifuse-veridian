@@ -410,6 +410,7 @@ WORKSPACE_COMMANDS = frozenset({
     # L3 (29/10/2026) : politique d'envoi par classe et priorité des campagnes (clé scopée, permissions vérifiées côté serveur).
     "policy:show", "policy:set", "policy:reset", "policy:priority",
     "mx:pause-list", "mx:pause-set", "mx:pause-delete",
+    "automation:daily-cap", "automation:set-daily-cap",
     "stock:overview", "stock:config",
     "policy:suggest-enrollment",
     # Fiche 85 (24/11/2026) : import en masse dédoublonné, réservoirs, activation par lots.
@@ -3457,6 +3458,19 @@ def cmd_mx_pause_delete(a):
     out(*call_jwt(a.env, "POST", "/api/veridian/mxPause.delete", jwt, body={"workspace_id": a.workspace, "suffix": a.suffix}))
 
 
+# automation:daily-cap     = GET  /api/veridian/automations.dailyCap     (automations:read)
+# automation:set-daily-cap = POST /api/veridian/automations.setDailyCap  (automations:write), parcours gratuit du Hub (fiche 122)
+def cmd_automation_daily_cap(a):
+    jwt = apikey_for(a.env, a.workspace)
+    out(*call_jwt(a.env, "GET", "/api/veridian/automations.dailyCap", jwt, params={"workspace_id": a.workspace, "automation_id": a.id}))
+
+
+def cmd_automation_set_daily_cap(a):
+    jwt = apikey_for(a.env, a.workspace)
+    body = {"workspace_id": a.workspace, "automation_id": a.id, "daily_cap": a.cap or None}
+    out(*call_jwt(a.env, "POST", "/api/veridian/automations.setDailyCap", jwt, body=body))
+
+
 def format_priorities(data):
     """Pure : liste des priorités d'envoi. * = posée par policy:priority (sinon le défaut)."""
     lines = ["%-10s %-38s %-10s %9s %8s  %s" % ("type", "identifiant", "statut", "priorité", "en file", "nom")]
@@ -6222,6 +6236,17 @@ def build_parser(extra=None):
     sp.add_argument("workspace", nargs="?", default=None)
     sp.add_argument("--suffix", required=True)
     sp.set_defaults(func=cmd_mx_pause_delete, _routes=["/api/veridian/mxPause.delete"])
+
+    sp = sub.add_parser("automation:daily-cap", help="plafond d'envois par jour d'une séquence, et s'il s'applique (plan gratuit seulement)")
+    sp.add_argument("workspace")
+    sp.add_argument("id", help="id de la séquence")
+    sp.set_defaults(func=cmd_automation_daily_cap, _routes=["/api/veridian/automations.dailyCap"])
+
+    sp = sub.add_parser("automation:set-daily-cap", help="pose le plafond d'envois par jour d'une séquence (1 à 200, 0 le retire) ; sans effet hors du plan gratuit")
+    sp.add_argument("workspace")
+    sp.add_argument("id", help="id de la séquence")
+    sp.add_argument("--cap", type=int, required=True)
+    sp.set_defaults(func=cmd_automation_set_daily_cap, _routes=["/api/veridian/automations.setDailyCap"])
 
     sp = sub.add_parser("policy:priority",
                         help="priorité d'envoi d'une campagne ou automation (2 à 9, défaut 5, 1 réservé au transactionnel). Sans option : liste. --set N / --clear sur --broadcast ID ou --automation ID")

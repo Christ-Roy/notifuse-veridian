@@ -149,6 +149,11 @@ var clientTools = []tool{
 		Method: http.MethodPost, Path: "/api/veridian/mxPause.set", Props: map[string]any{"suffix": str("suffix"), "reason": str("reason")}},
 	{Name: "mx_pause_delete", Description: "Lève la pause d'un hébergeur : les mails en attente repartent seuls.", Resource: domain.PermissionResourceWorkspace, Write: true, Destructive: true,
 		Method: http.MethodPost, Path: "/api/veridian/mxPause.delete", Props: map[string]any{"suffix": str("suffix")}},
+	{Name: "automations_daily_cap", Description: "Plafond d'envois par jour d'une séquence, et s'il s'applique (plan gratuit seulement).", Resource: domain.PermissionResourceAutomations,
+		Method: http.MethodGet, Path: "/api/veridian/automations.dailyCap", Props: map[string]any{"automation_id": str("id de la séquence")}, Required: []string{"automation_id"}},
+	{Name: "automations_set_daily_cap", Description: "Pose le plafond d'envois par jour d'une séquence, relances comprises : le surplus part les jours suivants. Sans effet hors du plan gratuit.", Resource: domain.PermissionResourceAutomations, Write: true,
+		Method: http.MethodPost, Path: "/api/veridian/automations.setDailyCap", Props: map[string]any{"automation_id": str("id de la séquence"),
+			"daily_cap": map[string]any{"type": []string{"integer", "null"}, "minimum": 0, "maximum": 200, "description": "1 à 200 mails par jour ; null ou 0 le retire"}}, Required: []string{"automation_id", "daily_cap"}},
 }
 
 func init() { catalog = append(catalog, clientTools...) }

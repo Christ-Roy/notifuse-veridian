@@ -135,6 +135,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `119` **base partagée** (RLS) : conception, étapes, risques ; dépilage borné
 - `120` **contrat KumoMTA** : champs, retour, ce qui gêne
 - `121` **achat des domaines d'envoi** : trois règles de Robert, `scripts/domaines-envoi/`
+- `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel

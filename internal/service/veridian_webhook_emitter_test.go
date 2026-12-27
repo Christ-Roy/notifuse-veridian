@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -249,4 +250,39 @@ func TestVeridianWebhookEmitter_SuccessFirstTry_NoRetry(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	assert.Equal(t, int32(1), atomic.LoadInt32(&calls),
 		"un succès 200 au 1er essai ne doit déclencher AUCUN retry")
+}
+
+// EmitNow : un seul essai, signé comme les autres événements, et le statut revient à l'appelant qui décide de recommencer.
+func TestVeridianWebhookEmitter_EmitNowReturnsStatusOnce(t *testing.T) {
+	statut, appels := http.StatusServiceUnavailable, 0
+	var signe bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		appels++
+		body, _ := io.ReadAll(r.Body)
+		mac := hmac.New(sha256.New, []byte("secret"))
+		mac.Write([]byte(r.Header.Get(veridianWebhookTimestampHdr) + "."))
+		mac.Write(body)
+		signe = r.Header.Get(veridianWebhookSignatureHdr) == hex.EncodeToString(mac.Sum(nil))
+		w.WriteHeader(statut)
+	}))
+	defer srv.Close()
+	e, ok := NewVeridianWebhookEmitter(srv.URL, "secret", nil).(interface {
+		EmitNow(context.Context, domain.VeridianEventPayload) (int, error)
+	})
+	if !ok {
+		t.Fatal("l'émetteur configuré doit savoir répondre")
+	}
+	p := domain.VeridianEventPayload{EventID: "e", EventType: domain.EventReplyInterested, TenantID: "ws"}
+	if got, err := e.EmitNow(context.Background(), p); got != 503 || err == nil || appels != 1 || !signe {
+		t.Fatalf("statut %d, erreur %v, appels %d, signé %v", got, err, appels, signe)
+	}
+	statut = http.StatusOK
+	if got, err := e.EmitNow(context.Background(), p); got != 200 || err != nil || appels != 2 {
+		t.Fatalf("statut %d, erreur %v, appels %d", got, err, appels)
+	}
+	if _, ok := NewVeridianWebhookEmitter("", "", nil).(interface {
+		EmitNow(context.Context, domain.VeridianEventPayload) (int, error)
+	}); ok {
+		t.Fatal("canal éteint : personne ne doit croire qu'un événement est parti")
+	}
 }

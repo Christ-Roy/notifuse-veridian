@@ -8,6 +8,9 @@ illimité partout y compris Free** (emails, contacts, OAuth BYO, automation,
 seats, custom domains, A/B testing, historique). L'app ne doit **jamais** être
 défigurée par des limites visibles ou murs béton.
 
+**Exception (Robert, 25/12/2026, `veridian-hub/docs/ONBOARDING-IA.md`)** : la séquence créée par le parcours gratuit du Hub part à 30 mails par
+jour, et l'offre payante est proposée à la 3e réponse intéressée. Portée et mécanique : fiche `122`. Aucun volume affiché.
+
 **Seules différenciations** :
 - Free → durée 15j visibles (révélée à J+2 après 5 mails envoyés) puis paywall
 - Business 99€ vs Pro 29€ → white-label custom (footer client custom)

@@ -113,6 +113,16 @@ func (e *veridianWebhookEmitter) Emit(ctx context.Context, eventType domain.Veri
 	go e.sendWithRetry(payload.EventID, eventType, tenantID, body)
 }
 
+// EmitNow envoie l'événement une seule fois et rend le statut du Hub : pour un appelant qui garde lui-même ce qui n'est pas parti
+// (fiche 122, reponse.interessee), là où Emit abandonne après trois essais et ne survit pas à un redémarrage.
+func (e *veridianWebhookEmitter) EmitNow(_ context.Context, payload domain.VeridianEventPayload) (int, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return 0, fmt.Errorf("marshal payload: %w", err)
+	}
+	return e.sendOnce(body)
+}
+
 // sendWithRetry POST le body avec backoff exponentiel sur erreurs reseau / 5xx.
 // Abandonne sur 4xx (le Hub a refuse, retry inutile).
 func (e *veridianWebhookEmitter) sendWithRetry(eventID string, eventType domain.VeridianEvent, tenantID string, body []byte) {

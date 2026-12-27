@@ -86,6 +86,11 @@ func (p *veridianSendPipeline) Pre(sc *SendContext) bool {
 	if !w.veridianFirstMailGate(workspace, entry) {
 		return false
 	}
+	// Veridian fork (28/12/2026, fiche 122) : la séquence d'un compte gratuit a atteint son plafond du jour. Avant toute porte
+	// coûteuse : une entrée qui ne partira pas ne prend ni jeton ni créneau. Cf. veridian_sequence_cap_gate.go.
+	if !w.veridianSequenceCapGate(workspace, entry) {
+		return false
+	}
 	// Veridian fork (24/12/2026, fiche 117) : un premier contact commercial ne part que si ODH admet l'adresse
 	// (verdict « existe », confirmé, frais). Sinon l'entrée reste en file avec sa raison. Cf. veridian_verification_gate.go.
 	if !w.veridianVerificationGate(workspace, entry) {
@@ -311,11 +316,21 @@ func (p *veridianSendPipeline) preSend(sc *SendContext) bool {
 		return false
 	}
 
+	// Fiche 122 : la place du jour de la séquence, prise d'abord et rendue si un autre plafond refuse.
+	seqLease, ok := w.veridianReserveSequenceCap(workspace, entry, &sc.selection)
+	if !ok {
+		return false
+	}
+
 	// Atomic daily quota authorization is the LAST database gate before SMTP.
 	// Exclusions, prefilter, window and final automation checks never consume it.
 	quotaLeases, delay, capped := w.veridianReserveDailyQuota(workspace, &integration.EmailProvider, entry)
+	if seqLease != nil {
+		quotaLeases = append(quotaLeases, seqLease)
+	}
 	sc.quotaLeases = quotaLeases
 	if capped {
+		w.veridianReleaseDailyQuotas(workspace.ID, quotaLeases) // les autres places sont déjà rendues : reste celle de la séquence
 		w.veridianDeferEntry(workspace, entry, veridianDeferral{
 			Reason:        domain.VeridianReasonQuotaDenied,
 			Profile:       entry.IntegrationID,

@@ -9,6 +9,9 @@ const (
 	VeridianDailyQuotaKindProviderClass = "provider_class"
 	VeridianDailyQuotaKindWarmup        = "warmup"
 	VeridianDailyQuotaKindProfile       = "profile"
+	// VeridianDailyQuotaKindSequence : plafond du jour d'une séquence (fiche 122), clé = id de la séquence. Réservé par
+	// internal/veridian/seqcap, rendu par ReleaseDailyQuota comme les autres.
+	VeridianDailyQuotaKindSequence = "sequence"
 )
 
 // VeridianDailyQuotaKey identifies one durable daily counter. WorkspaceID is

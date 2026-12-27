@@ -1,0 +1,39 @@
+# 122. Parcours gratuit du Hub : 30 envois par jour, `reponse.interessee` (28/12/2026)
+
+**But.** Décisions de Robert du 25/12, écrites dans `veridian-hub/docs/ONBOARDING-IA.md` (elle fait foi) : 30 envois par jour en gratuit,
+offre payante proposée après 3 réponses classées « intéressées ». Le Hub compte et arrête la séquence (`automations_pause`) ; Mail tient
+le débit et annonce les réponses.
+
+**Portée.** Une séquence qui porte le réglage, dans un espace au plan `free`. Une séquence sans réglage, une campagne, un compte payant ou
+provisionné ne sont jamais freinés. C'est la seule limite d'envoi liée au gratuit : aucun volume n'est affiché (fiche 47).
+
+## Plafond du jour
+
+- Réglage : `POST /api/veridian/automations.setDailyCap` (`daily_cap` 1 à 200, `null` ou 0 le retire ; champ oublié = 400), lecture
+  `GET /api/veridian/automations.dailyCap`. Outils MCP `automations_set_daily_cap`, `automations_daily_cap` ; CLI `automation:set-daily-cap`,
+  `automation:daily-cap`. Table `veridian_automation_daily_cap` (V102, base de l'espace).
+- Compte tous les mails de la séquence dans le jour civil de l'espace, relances comprises. Le surplus reste en file.
+- Deux points d'appel (`internal/service/queue/veridian_sequence_cap_gate.go`), un module (`internal/veridian/seqcap`) :
+  1. début du dépilage : séquence pleine, report d'une heure avant tout rendu ou jeton (`capacity`) ;
+  2. juste avant l'envoi : place prise dans `veridian_daily_quota_counters` / `_reservations`, sorte `sequence`, clé = id de la séquence.
+     La ligne du compteur est verrouillée : deux envois simultanés ne prennent pas la même place. Rendue comme les autres si un autre
+     plafond refuse ou si le relais n'a rien accepté.
+- Réglage ou plan illisible : l'envoi continue (fusible). Compteur illisible pour une séquence que l'on sait plafonnée : elle attend 5 min.
+- Passage au payant : plus aucun frein au prochain essai (une heure au plus), sans appel du Hub.
+- Retour au gratuit : le plafond revient seul, les envois du jour faits en payant comptent. Le total des personnes intéressées, muet en payant,
+  repart au Hub en entier (accord du Hub sur le contrat, 28/12).
+- **Limite connue** : le client peut retirer le réglage ou créer une autre séquence, il a les droits sur ses séquences.
+
+## `reponse.interessee`
+
+- Vers `HUB_WEBHOOK_URL`, HMAC des événements `tenant.*` (fiche 46). `data` = `automation_id`, `compte`. Jamais d'adresse, d'objet ni de texte.
+- `compte` = total de PERSONNES dont une réponse est classée achat, rdv ou devis (vue « Chauds ») : le Hub garde le plus grand, un doublon ou un
+  retard ne fausse rien. Même total = même `event_id`.
+- Rien n'est mis en file : le dû se recalcule toutes les 30 s (exemplaire leader) et `hub_compte` n'avance que sur un 2xx. Une panne, un
+  redémarrage ou un Hub muet ne perdent rien. C'est pourquoi `EmitNow` et non `Emit`, qui abandonne après trois essais.
+- **Piège** : la route du Hub répond 200 à un événement qu'elle ne connaît pas. Son traitement doit être en ligne AVANT le premier réglage posé.
+
+## Épreuves
+
+`internal/veridian/seqcap/store_pg_test.go` (PostgreSQL réel) : 40 envois simultanés, 4 déjà partis, 26 places et pas une de plus ; même message, une
+place ; hors gratuit, rien. `worker_test.go` : renvoi jusqu'au 2xx, leader seul, contrat sans donnée personnelle.

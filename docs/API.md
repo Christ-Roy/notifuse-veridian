@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 294 routes `/api/*`, 311 commandes (198 client, 113 admin), 11 exemptions motivées, 150 outils MCP.
+Chiffres : 296 routes `/api/*`, 313 commandes (200 client, 113 admin), 11 exemptions motivées, 152 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -143,6 +143,8 @@ Chiffres : 294 routes `/api/*`, 311 commandes (198 client, 113 admin), 11 exempt
 |---|---|---|
 | `analytics:query` | exécute une requête analytics (--query @file) | `/api/analytics.query` |
 | `analytics:schemas` | schémas analytics disponibles | `/api/analytics.schemas` |
+| `automation:daily-cap` | plafond d'envois par jour d'une séquence, et s'il s'applique (plan gratuit seulement) | `/api/veridian/automations.dailyCap` |
+| `automation:set-daily-cap` | pose le plafond d'envois par jour d'une séquence (1 à 200, 0 le retire) ; sans effet hors du plan gratuit | `/api/veridian/automations.setDailyCap` |
 | `automations:activate` | activate une automation | `/api/automations.activate` |
 | `automations:create` | crée une automation (--data @file) | `/api/automations.create` |
 | `automations:delete` | delete une automation | `/api/automations.delete` |
@@ -515,6 +517,8 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET | `/api/veridian/admin/tenants` | `internal/http/veridian_handler.go` | `notifuse-admin admin:tenants` | — |
 | GET | `/api/veridian/admin/test-tenants-stats` | `internal/http/veridian_handler.go` | `notifuse-admin admin:stats` | — |
 | POST | `/api/veridian/admin/wipe-test-tenants` | `internal/http/veridian_handler.go` | `notifuse-admin wipe` | — |
+| GET | `/api/veridian/automations.dailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:daily-cap` | `automations_daily_cap` |
+| POST | `/api/veridian/automations.setDailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:set-daily-cap` | `automations_set_daily_cap` |
 | POST | `/api/veridian/contacts.intake` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:intake` | `contacts_import` |
 | GET POST | `/api/veridian/contacts.providerBreakdown` | `internal/http/veridian_contact_breakdown_handler.go` | `notifuse breakdown` | `contacts_by_provider` |
 | POST | `/api/veridian/contacts.state` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:state` | `contacts_state` |
@@ -642,7 +646,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-189 routes sont ouvertes au client par `notifuse` (clé API) ; 149 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
+191 routes sont ouvertes au client par `notifuse` (clé API) ; 151 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
 `/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
@@ -657,12 +661,14 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `automation_contact_steps` | non | `GET /api/automations.nodeExecutions` | Le parcours d'un contact dans une sequence, etape par etape. |
 | `automations_activate` | oui | `POST /api/automations.activate` | Active ou reprend une sequence : elle ENVOIE des mails reels. |
 | `automations_create` | oui | `POST /api/automations.create` | Prepare une sequence en BROUILLON : personne n'y entre, rien ne part. |
+| `automations_daily_cap` | non | `GET /api/veridian/automations.dailyCap` | Plafond d'envois par jour d'une séquence, et s'il s'applique (plan gratuit seulement). |
 | `automations_delete` | oui | `POST /api/automations.delete` | Supprime une sequence en brouillon ou en pause. |
 | `automations_enrollments` | non | `GET /api/automations.enrollments` | Contacts passes par une sequence : statut, etape, raison de sortie. |
 | `automations_exit_contact` | oui | `POST /api/automations.exitContact` | Sort un contact d'une sequence : il ne recevra plus la suite. |
 | `automations_get` | non | `GET /api/automations.get` | Lit une sequence en entier (noeuds compris). |
 | `automations_list` | non | `GET /api/automations.list` | Liste les sequences (automatisations) : statut, declencheur, compteurs. |
 | `automations_pause` | oui | `POST /api/automations.pause` | Met une sequence en pause : plus rien ne part, les mails en file attendent. |
+| `automations_set_daily_cap` | oui | `POST /api/veridian/automations.setDailyCap` | Pose le plafond d'envois par jour d'une séquence, relances comprises : le surplus part les jours suivants. Sans effet hors du plan gratuit. |
 | `automations_update` | oui | `POST /api/automations.update` | Modifie une sequence encore en brouillon. |
 | `blog_categories_create` | oui | `POST /api/blogCategories.create` | Crée les catégories du blog. |
 | `blog_categories_delete` | oui | `POST /api/blogCategories.delete` | Supprime les catégories du blog. |

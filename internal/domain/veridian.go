@@ -1281,6 +1281,8 @@ const (
 	EventEmailOpened  VeridianEvent = "email.opened"
 	EventEmailClicked VeridianEvent = "email.clicked"
 	EventEmailReplied VeridianEvent = "email.replied"
+	// EventReplyInterested : une personne de plus a répondu avec intérêt à une séquence du parcours gratuit (fiche 122).
+	EventReplyInterested VeridianEvent = "reponse.interessee"
 )
 
 // ActivityThresholdEmails est le nombre de mails envoyés cumulés qui déclenche
