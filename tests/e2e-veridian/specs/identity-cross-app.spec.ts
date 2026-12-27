@@ -231,15 +231,21 @@ test.describe('@regression identity-cross-app — A. hub-discovery client', () =
 // Section B — users.language (V42)
 // ===================================================================
 test.describe('@regression identity-cross-app — B. users.language (V42)', () => {
-  test('B7. default language=en sur user fraichement provisionne', async () => {
+  test('B7. une personne créée par le Hub est en français, le compte technique de la clé reste en anglais', async () => {
     const tid = newTid();
     provisioned.push(tid);
     const ownerEmail = `${tid}@lang-default.test`;
     const provision = await provisionTenant(tid, ownerEmail, 'free');
     const apiKey = provision.api_key as string;
 
-    // /api/user.me retourne {user: {...}, workspaces: [...]} ; user.language
-    // doit etre "en" par defaut (V42 ADD COLUMN ... DEFAULT 'en').
+    // La personne : langue par défaut du contrat Hub (§5.12, fiche 80). Avant le 27/12/2026 cet essai ne lisait que le compte
+    // technique de la clé, et personne ne voyait que les clients ouvraient une console en anglais.
+    const personne = await bearerFetch('/api/user.me', 'GET', await exchangeMagicLinkForUserJWT(apiKey, ownerEmail));
+    const personneRaw = await personne.text();
+    expect(personne.status, personneRaw).toBe(200);
+    expect(JSON.parse(personneRaw).user).toMatchObject({ email: ownerEmail, language: 'fr' });
+
+    // Le compte technique de la clé API garde le défaut de la colonne (V42 ADD COLUMN ... DEFAULT 'en').
     // Lire body UNE fois (.text() puis JSON.parse) — sinon "already read".
     const meResp = await bearerFetch('/api/user.me', 'GET', apiKey);
     const meRaw = await meResp.text();
@@ -261,8 +267,8 @@ test.describe('@regression identity-cross-app — B. users.language (V42)', () =
 
     const userJWT = await exchangeMagicLinkForUserJWT(apiKey, ownerEmail);
 
-    // Update vers "fr"
-    const updResp = await bearerFetch('/api/user.updateLanguage', 'POST', userJWT, { language: 'fr' });
+    // Update vers "en" : surtout pas "fr", le défaut, qui passerait même si rien n'était enregistré.
+    const updResp = await bearerFetch('/api/user.updateLanguage', 'POST', userJWT, { language: 'en' });
     const updRaw = await updResp.text();
     expect(updResp.status, updRaw).toBe(200);
 
@@ -273,7 +279,7 @@ test.describe('@regression identity-cross-app — B. users.language (V42)', () =
     expect(meResp.status, meRaw).toBe(200);
     const me = JSON.parse(meRaw);
     expect(me.user.email).toBe(ownerEmail);
-    expect(me.user.language).toBe('fr');
+    expect(me.user.language).toBe('en');
   });
 
   test('B9. POST /api/user.updateLanguage avec locale invalide → 400', async () => {
@@ -292,7 +298,7 @@ test.describe('@regression identity-cross-app — B. users.language (V42)', () =
     const meRaw = await meResp.text();
     expect(meResp.status, meRaw).toBe(200);
     const me = JSON.parse(meRaw);
-    expect(me.user.language).toBe('en'); // toujours le default
+    expect(me.user.language).toBe('fr'); // toujours le default
   });
 
   test('B10. POST /api/user.updateLanguage sans Authorization → 401', async () => {
@@ -308,7 +314,7 @@ test.describe('@regression identity-cross-app — B. users.language (V42)', () =
   test('B11. update persiste cross-request (relecture independante)', async () => {
     // Garantit que la valeur est bien stockee en DB (pas juste en cache
     // request-local). Update -> nouvelle session JWT (logout + relogin
-    // via auto-login) -> /api/user.me retourne toujours "fr".
+    // via auto-login) -> /api/user.me retourne toujours "en" (pas le défaut "fr", qui ne prouverait rien).
     const tid = newTid();
     provisioned.push(tid);
     const ownerEmail = `${tid}@lang-persist.test`;
@@ -316,7 +322,7 @@ test.describe('@regression identity-cross-app — B. users.language (V42)', () =
     const apiKey = provision.api_key as string;
 
     const jwt1 = await exchangeMagicLinkForUserJWT(apiKey, ownerEmail);
-    const updResp = await bearerFetch('/api/user.updateLanguage', 'POST', jwt1, { language: 'fr' });
+    const updResp = await bearerFetch('/api/user.updateLanguage', 'POST', jwt1, { language: 'en' });
     expect(updResp.status).toBe(200);
 
     // Nouvelle session JWT (independante de la 1ere).
@@ -326,7 +332,7 @@ test.describe('@regression identity-cross-app — B. users.language (V42)', () =
     const meRaw = await meResp.text();
     expect(meResp.status, meRaw).toBe(200);
     const me = JSON.parse(meRaw);
-    expect(me.user.language).toBe('fr');
+    expect(me.user.language).toBe('en');
   });
 });
 
