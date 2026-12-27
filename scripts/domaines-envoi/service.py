@@ -157,9 +157,9 @@ def page(domaine: str) -> bool:
                         "--", "deploy"], cwd=dossier, capture_output=True, text=True)
     if r.returncode != 0:
         return etape("page", False, r.stdout[-300:] + r.stderr[-300:])
-    sh(["git", "-C", str(DEPOT), "add", "--", str(dossier / "public"), str(dossier / "wrangler.toml")])
-    sh(["git", "-C", str(DEPOT), "commit", "-q", "-m", f"[risk:low] domaines d'envoi : page d'accueil de {domaine}",
-        "--", str(dossier / "public"), str(dossier / "wrangler.toml")])
+    fichiers = [str(dossier / "public"), str(dossier / "wrangler.toml"), str(dossier / "style.json")]
+    sh(["git", "-C", str(DEPOT), "add", "--", *fichiers])
+    sh(["git", "-C", str(DEPOT), "commit", "-q", "-m", f"[risk:low] domaines d'envoi : page d'accueil de {domaine}", "--", *fichiers])
     import time
     for _ in range(40):  # le certificat du domaine personnalisé met plusieurs minutes (harnwick, 27/12 : plus de 3 min)
         try:

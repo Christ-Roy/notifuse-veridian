@@ -4,6 +4,7 @@ accroche, disposition et icône sont tirées du nom. Servie par un Worker à fic
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 SITES = Path(__file__).resolve().parent / "sites"
@@ -68,15 +69,33 @@ def choix(dom: str, n: int, sel: str) -> int:
     return int(hashlib.sha256(f"{sel}:{dom}".encode()).hexdigest(), 16) % n
 
 
+def styles_pris(sauf: str) -> list[dict]:
+    """Styles des autres sites (sites/<nom>/style.json) : un domaine neuf ne reprend ni leur palette ni leur police."""
+    return [json.loads(f.read_text()) for f in SITES.glob("*/style.json") if f.parent.name != sauf]
+
+
+def tirer(dom: str, n: int, sel: str, pris: set[int]) -> int:
+    """Premier indice libre dans un ordre propre au nom ; si tout est pris (parc plus grand que la liste), le moins utilisé."""
+    depart = choix(dom, n, sel)
+    ordre = [(depart + i) % n for i in range(n)]
+    libres = [i for i in ordre if i not in pris]
+    return libres[0] if libres else depart
+
+
 def generer(dom: str, date: str) -> Path:
-    """Écrit sites/<nom>/ (public/ et wrangler.toml). Rend le dossier."""
+    """Écrit sites/<nom>/ (public/, wrangler.toml, style.json). Rend le dossier."""
     nom = dom.split(".")[0]
     marque = nom.capitalize()
-    bandeau, fond, accent, texte, lien = PALETTES[choix(dom, len(PALETTES), "palette")]
-    police = POLICES[choix(dom, len(POLICES), "police")]
-    accroche = ACCROCHES[choix(dom, len(ACCROCHES), "accroche")]
-    icone = ICONES[choix(dom, len(ICONES), "icone")].format(a=accent.replace("#", "%23"), b=bandeau.replace("#", "%23"))
-    clair = choix(dom, 2, "disposition") == 1  # bandeau clair ou sombre
+    autres = styles_pris(nom)
+    ip = tirer(dom, len(PALETTES), "palette", {a["palette"] for a in autres})
+    ipo = tirer(dom, len(POLICES), "police", {a["police"] for a in autres})
+    iac = tirer(dom, len(ACCROCHES), "accroche", {a["accroche"] for a in autres[-3:]})
+    iic = tirer(dom, len(ICONES), "icone", {a["icone"] for a in autres[-3:]})
+    bandeau, fond, accent, texte, lien = PALETTES[ip]
+    police = POLICES[ipo]
+    accroche = ACCROCHES[iac]
+    icone = ICONES[iic].format(a=accent.replace("#", "%23"), b=bandeau.replace("#", "%23"))
+    clair = (choix(dom, 2, "disposition") == 1) if not autres else not autres[-1].get("clair", False)
     hb, ht = (fond, texte) if clair else (bandeau, fond)
     style = f"""  body {{ margin:0; font-family:{police}; color:{texte}; background:{fond}; line-height:1.6; }}
   header {{ background:{hb}; color:{ht}; padding:4rem 1.5rem 3rem; {'border-bottom:6px solid ' + accent + ';' if clair else ''} }}
@@ -149,6 +168,7 @@ def generer(dom: str, date: str) -> Path:
 """
     dossier = SITES / nom
     (dossier / "public").mkdir(parents=True, exist_ok=True)
+    (dossier / "style.json").write_text(json.dumps({"palette": ip, "police": ipo, "accroche": iac, "icone": iic, "clair": clair}) + "\n")
     (dossier / "public/index.html").write_text(index)
     (dossier / "public/mentions-legales.html").write_text(mentions)
     (dossier / "public/_headers").write_text(HEADERS)

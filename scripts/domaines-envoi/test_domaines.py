@@ -1,5 +1,6 @@
 """Tests des trois règles d'achat (python3 -m unittest scripts/domaines-envoi/test_domaines.py).
 Chaque règle est vue rouge : un cas qui doit être refusé l'est, un cas propre passe."""
+import json
 import random
 import sys
 import unittest
@@ -149,6 +150,25 @@ class Manuel(unittest.TestCase):
         self.assertEqual(d.creneau_manuel(datetime(2026, 12, 27, 21, 40, tzinfo=P), JOURNAL), [])   # autre date, autre heure
         self.assertTrue(d.creneau_manuel(datetime(2026, 12, 26, 9, 0, tzinfo=P), JOURNAL))         # même date
         self.assertTrue(d.creneau_manuel(datetime(2027, 1, 9, 17, 5, tzinfo=P), JOURNAL))          # même heure (17 h)
+
+
+class Pages(unittest.TestCase):
+    def test_deux_domaines_ne_partagent_ni_palette_ni_police(self):
+        import tempfile
+        import sites
+        anc = sites.SITES
+        with tempfile.TemporaryDirectory() as tmp:
+            sites.SITES = Path(tmp)
+            try:
+                vus = []
+                for dom in ["obrilune.com", "harnwick.com", "casterfen.com", "brumquist.com", "fendrago.com"]:
+                    dossier = sites.generer(dom, "27/12/2026")
+                    vus.append(json.loads((dossier / "style.json").read_text()))
+                    self.assertIn("Veridian", (dossier / "public/index.html").read_text())
+            finally:
+                sites.SITES = anc
+        self.assertEqual(len({v["palette"] for v in vus}), len(vus))
+        self.assertEqual(len({v["police"] for v in vus}), len(vus))
 
 
 if __name__ == "__main__":
