@@ -1,0 +1,3 @@
+# Cible du parc par relais : nombre de domaines d'envoi voulus. Fixée par Robert ; la tâche n'achète que sous la cible.
+relais	cible
+ovh-dev	1

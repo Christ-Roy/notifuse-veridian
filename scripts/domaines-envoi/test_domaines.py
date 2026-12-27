@@ -90,5 +90,44 @@ class Prix(unittest.TestCase):
                 self.assertTrue(any(motif in x for x in m), m)
 
 
+VALEURS = """      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon
+    env:
+      DOMAINES_SURVEILLES: obrilune.com:vd1
+"""
+
+
+class MiseEnService(unittest.TestCase):
+    def test_enregistrements(self):
+        n = {"records": [{"kind": "dkim", "name": "s1._domainkey.x.com", "value": "v=DKIM1; k=rsa; p=AB"}]}
+        r = {e["name"] + e["type"]: e["content"] for e in d.enregistrements("x.com", n)}
+        self.assertEqual(r["x.comTXT"], "v=spf1 include:_spf-envoi.veridian.site -all")
+        self.assertIn("rua=mailto:dmarc@x.com", r["_dmarc.x.comTXT"])      # aucun point commun entre domaines
+        self.assertEqual(r["x.comMX"], "mx.veridian.site")
+        self.assertEqual(r["s1._domainkey.x.comTXT"], "v=DKIM1; k=rsa; p=AB")
+
+    def test_valeurs_ajoute_puis_idempotent(self):
+        t = d.ajouter_valeurs(VALEURS, "harnwick.com", "robertbrunon", "vd2")
+        self.assertIn("messagerie-nord-776.fr=robertbrunon,harnwick.com=robertbrunon", t)
+        self.assertIn("obrilune.com:vd1,harnwick.com:vd2", t)
+        self.assertEqual(d.ajouter_valeurs(t, "harnwick.com", "robertbrunon", "vd2"), t)
+
+    def test_valeurs_refuse_a_l_aveugle(self):
+        with self.assertRaises(ValueError):
+            d.ajouter_valeurs("rien: ici\n", "harnwick.com", "robertbrunon", "vd2")
+
+
+class Tour(unittest.TestCase):
+    def test_parc_plein_silence_et_aucun_achat(self):
+        import service
+        appels = []
+        anc = d.acheter
+        d.acheter = lambda *a, **k: appels.append(a) or 0
+        try:
+            self.assertEqual(service.tour(datetime(2027, 1, 4, 11, 0, tzinfo=P)), 0)   # parc.tsv : ovh-dev 1, obrilune y est
+        finally:
+            d.acheter = anc
+        self.assertEqual(appels, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,3 @@
 # Journal des domaines d'envoi achetés (source des règles de calendrier et de ressemblance). Heures en UTC.
-domaine	achete_le	prix_usd	renouvellement_usd	expire_le	usage	note
-obrilune.com	2026-12-26T16:28:56Z	11.17	11.17	2027-12-26T16:28:56Z	prospection-veridian	test manuel demandé par Robert ; passé dans une suite sans sonner (trou fermé côté coffre le 27/12, version dc3bfd6b)
+domaine	achete_le	prix_usd	renouvellement_usd	expire_le	usage	relais	note
+obrilune.com	2026-12-26T16:28:56Z	11.17	11.17	2027-12-26T16:28:56Z	prospection-veridian	ovh-dev	test manuel demandé par Robert ; passé dans une suite sans sonner (trou fermé côté coffre le 27/12, version dc3bfd6b)

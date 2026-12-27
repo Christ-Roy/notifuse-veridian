@@ -15,7 +15,10 @@ Commandes :
   domaines verifier-nom <nom.com>…    règle 2 (code 0 bon, 1 refusé)
   domaines creneau [--a ISO]          règle 1 pour maintenant (ou l'instant donné)
   domaines proposer                    prochain créneau autorisé, tiré au hasard
-  domaines acheter <nom.com>          règles 1 et 2, lecture du prix (règle 3), achat, vérification, journal
+  domaines acheter <nom.com> [relais] règles 1 et 2, lecture du prix (règle 3), achat, vérification, journal
+  domaines mettre-en-service <nom.com> [relais]   Notifuse, DNS, compte relais, profil en pause, MX (service.py)
+  domaines tour                        tâche planifiée : achète sous la cible de parc.tsv, au créneau tiré
+  domaines dns-poser <nom.com> <json>  pose idempotente de la zone (sous ops lease)
 Codes : 0 vrai, 1 faux ou refusé, 2 non abouti.
 """
 from __future__ import annotations
@@ -211,7 +214,7 @@ def corps(etape: dict) -> dict:
     return json.loads(c) if isinstance(c, str) else (c or {})
 
 
-def acheter(nom: str) -> int:
+def acheter(nom: str, relais: str = "ovh-dev") -> int:
     nom = nom.lower().strip()
     liste = achats()
     refus = verifier_nom(nom, domaines_connus()) + verifier_creneau(datetime.now(PARIS), liste)
@@ -248,10 +251,83 @@ def acheter(nom: str) -> int:
         print(f"NON ABOUTI : état {etat.get('status')} (relire GET registrations/{nom})")
         return 2
     with JOURNAL.open("a") as j:
-        j.write("\t".join([nom, etat["created_at"], prix, prix, etat.get("expires_at", ""), "prospection-veridian",
+        j.write("\t".join([nom, etat["created_at"], prix, prix, etat.get("expires_at", ""), "prospection-veridian", relais,
                            "acheté par domaines.py"]) + "\n")
+    commit = subprocess.run(["git", "-C", str(ICI), "commit", "-q", "-m", f"[risk:low] domaines d'envoi : achat de {nom} ({prix} $)",
+                             "--", str(JOURNAL)], capture_output=True, text=True)
+    if commit.returncode == 0:
+        subprocess.run(["git", "-C", str(ICI), "push", "-q", "origin", "veridian"], capture_output=True)
     print(f"ACHETÉ {nom} {prix} $, expire le {etat.get('expires_at')} ; journal à commiter : {JOURNAL}")
     return 0
+
+
+MX_NOTIFUSE = "mx.veridian.site"
+
+
+def ajouter_valeurs(texte: str, domaine: str, espace: str, selecteur: str) -> str:
+    """valeurs-prod.yaml : le domaine reçu par le MX (VERIDIAN_MX_DOMAINS) et surveillé par la tâche (DOMAINES_SURVEILLES).
+    Pure, idempotente ; lève une erreur si une des deux lignes manque (jamais d'édition à l'aveugle)."""
+    def ajoute(cle: str, element: str, t: str) -> str:
+        m = re.search(rf"^(\s*{cle}: )(\S*)(.*)$", t, re.M)
+        if not m:
+            raise ValueError(f"{cle} absent de valeurs-prod.yaml")
+        valeurs = [v for v in m.group(2).strip('"').split(",") if v]
+        if element in valeurs:
+            return t
+        return t[: m.start()] + m.group(1) + ",".join(valeurs + [element]) + m.group(3) + t[m.end():]
+    texte = ajoute("VERIDIAN_MX_DOMAINS", f"{domaine}={espace}", texte)
+    return ajoute("DOMAINES_SURVEILLES", f"{domaine}:{selecteur}", texte)
+
+
+def enregistrements(domaine: str, notifuse: dict) -> list[dict]:
+    """Ce que la zone d'un domaine d'envoi doit porter, à partir de la réponse de `domains:add` / `domains` (Notifuse).
+    SPF en -all (le domaine n'envoie que par nos relais), DMARC p=none le temps de la chauffe, rapports sur le domaine lui-même
+    (aucune adresse commune entre domaines), MX vers Notifuse (réponses, rebonds, attrape-tout)."""
+    dkim = next(r for r in notifuse["records"] if r["kind"] == "dkim")
+    return [
+        {"type": "TXT", "name": dkim["name"], "content": dkim["value"], "prefixe": "v=DKIM1"},
+        {"type": "TXT", "name": domaine, "content": "v=spf1 include:_spf-envoi.veridian.site -all", "prefixe": "v=spf1"},
+        {"type": "TXT", "name": f"_dmarc.{domaine}", "content": f"v=DMARC1; p=none; adkim=r; aspf=r; rua=mailto:dmarc@{domaine}",
+         "prefixe": "v=DMARC1"},
+        {"type": "MX", "name": domaine, "content": MX_NOTIFUSE, "priority": 10, "prefixe": ""},
+    ]
+
+
+def dns_poser(domaine: str, voulus: list[dict]) -> int:
+    """Pose ou met à jour les enregistrements (idempotent). Jeton dans CLOUDFLARE_API_TOKEN : `ops lease cloudflare -p "DNS Write" -z <domaine>`."""
+    jeton = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    if not jeton:
+        print("NON ABOUTI : CLOUDFLARE_API_TOKEN absent (lancer sous ops lease)")
+        return 2
+    base = os.environ.get("CLOUDFLARE_API_BASE_URL", "https://api.cloudflare.com/client/v4")
+
+    def api(methode: str, chemin: str, corps: dict | None = None) -> dict:
+        req = urllib.request.Request(base + chemin, method=methode, data=json.dumps(corps).encode() if corps else None,
+                                     headers={"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read() or b"{}") | {"success": False, "http": e.code}
+
+    zones = api("GET", f"/zones?name={domaine}").get("result") or []
+    if not zones:
+        print(f"NON ABOUTI : zone {domaine} introuvable")
+        return 2
+    z = zones[0]["id"]
+    code = 0
+    for v in voulus:
+        presents = api("GET", f"/zones/{z}/dns_records?type={v['type']}&name={v['name']}").get("result") or []
+        cible = [p for p in presents if p["content"].strip('"').startswith(v["prefixe"])] if v["prefixe"] else presents
+        corps = {k: v[k] for k in ("type", "name", "content", "priority") if k in v} | {"ttl": 3600, "proxied": False}
+        if cible and cible[0]["content"].strip('"') == v["content"] and cible[0].get("priority") == v.get("priority"):
+            print(f"= {v['type']} {v['name']}")
+            continue
+        r = api("PUT", f"/zones/{z}/dns_records/{cible[0]['id']}", corps) if cible else api("POST", f"/zones/{z}/dns_records", corps)
+        ok = r.get("success")
+        print(f"{'~' if cible else '+'} {v['type']} {v['name']} {'ok' if ok else 'ÉCHEC ' + json.dumps(r.get('errors'))}")
+        code |= 0 if ok else 1
+    return code
 
 
 def main(argv: list[str]) -> int:
@@ -275,8 +351,19 @@ def main(argv: list[str]) -> int:
     if cmd == "proposer":
         print(f"{proposer(achats(), datetime.now(PARIS)):%A %d/%m/%Y à %H:%M} (Paris)")
         return 0
-    if cmd == "acheter" and len(args) == 1:
-        return acheter(args[0])
+    if cmd == "dns-poser" and len(args) == 2:
+        # args : <domaine> <fichier JSON de domains:add ou de l'entrée du domaine dans `domains --json`>
+        notifuse = json.loads(Path(args[1]).read_text())
+        notifuse = notifuse["domain"] if isinstance(notifuse.get("domain"), dict) else notifuse
+        return dns_poser(args[0], enregistrements(args[0], notifuse))
+    if cmd == "acheter" and len(args) in (1, 2):
+        return acheter(*args)
+    if cmd == "mettre-en-service" and len(args) in (1, 2):
+        import service
+        return service.mettre_en_service(*args)
+    if cmd == "tour" and not args:
+        import service
+        return service.tour()
     print(__doc__)
     return 2
 

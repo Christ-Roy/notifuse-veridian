@@ -64,7 +64,8 @@ composants:
       VERIDIAN_ACCOUNT_GATE_SINCE: "2026-11-25T00:00:00Z"
       VERIDIAN_CSP_MODE: enforce
       VERIDIAN_MX_HOST: mx.veridian.site
-      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon
+      # Domaines d'envoi achetés (fiche 121) : chacun déclaré à son espace, sinon l'attrape-tout ne les range pas.
+      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon,obrilune.com=robertbrunon
       # Réponses des profils Gmail (fiche 112).
       VERIDIAN_REPLY_DOMAIN: reponses.veridian.site
       # Boîtes louées : TLS terminé par Traefik (443 par nom), PROXY v2 exigé (la vraie IP du client).
@@ -139,8 +140,111 @@ composants:
     dureeMax: 300
     essais: 0
 
+  # Fiche 121 (27/12/2026) : veille des domaines d'envoi achetés. Chaque matin, pour chaque domaine de DOMAINES_SURVEILLES
+  # (ajouté par `scripts/domaines-envoi/domaines.py mettre-en-service`) : enregistré et loin de l'expiration, MX vers Notifuse,
+  # SPF par nos relais, DMARC, DKIM publié, page servie. Un écart fait échouer le Job (règle vrd-k8s-tache-echoue, avertissement).
+  # L'achat n'est PAS ici : il demande l'empreinte de Robert (coffre, bastion), tâche all-cron domaines-envoi/tour.
+  # Rejouer à la main : yq '.fichiersPublics["domaines-veille.py"]' deploy/k8s/valeurs-prod.yaml > v.py ; DOMAINES_SURVEILLES=obrilune.com:vd20261269be8f python3 v.py
+  domaines-envoi:
+    type: cron
+    role: "Chaque matin, vérifie que nos domaines d'envoi achetés restent enregistrés, joignables et authentifiés (MX, SPF, DKIM, DMARC, page)."
+    planification: "17 8 * * *"
+    image: { depot: python, tag: "3.12-alpine" }
+    utilisateur: 65534
+    commande: [python3, /veille/domaines-veille.py]
+    fichiers: { /veille/domaines-veille.py: domaines-veille.py }
+    env:
+      DOMAINES_SURVEILLES: obrilune.com:vd20261269be8f
+    ressources: { cpu: 10m, memoire: 32Mi, memoireMax: 64Mi }
+    dureeMax: 300
+    essais: 0
+
 # Scripts montés en ConfigMap (aucun secret).
 fichiersPublics:
+  domaines-veille.py: |
+    #!/usr/bin/env python3
+    """Veille des domaines d'envoi (fiche 121 de notifuse-veridian). Codes : 0 tout va bien, 1 écart, 2 mesure non aboutie."""
+    import json
+    import os
+    import sys
+    import urllib.error
+    import urllib.request
+    from datetime import datetime, timezone
+
+    MX = "mx.veridian.site"
+
+
+    def get(url, accept="application/dns-json"):
+        req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "veille-domaines"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, r.read()
+
+
+    def dns(nom, typ):
+        _, b = get(f"https://cloudflare-dns.com/dns-query?name={nom}&type={typ}")
+        return [a["data"].strip('"').replace('" "', "") for a in json.loads(b).get("Answer", []) if a.get("type") in (15, 16)]
+
+
+    def rdap(dom):
+        try:
+            _, b = get(f"https://rdap.verisign.com/com/v1/domain/{dom}", "application/rdap+json")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise OSError(f"registre : HTTP {e.code}")
+        ev = {e["eventAction"]: e["eventDate"] for e in json.loads(b).get("events", [])}
+        return ev.get("expiration", "")
+
+
+    def controler(dom, sel):
+        ecarts = []
+        exp = rdap(dom)
+        if exp is None:
+            ecarts.append("plus enregistré au registre")
+        elif exp:
+            jours = (datetime.fromisoformat(exp.replace("Z", "+00:00")) - datetime.now(timezone.utc)).days
+            if jours < 45:
+                ecarts.append(f"expire dans {jours} j (auto-renew à vérifier)")
+        if not any(MX in m for m in dns(dom, "MX")):
+            ecarts.append(f"MX ne pointe pas vers {MX}")
+        spf = [t for t in dns(dom, "TXT") if t.startswith("v=spf1")]
+        if len(spf) != 1 or "include:_spf-envoi.veridian.site" not in spf[0]:
+            ecarts.append(f"SPF absent, double ou sans nos relais : {spf}")
+        if not any(t.startswith("v=DMARC1") for t in dns(f"_dmarc.{dom}", "TXT")):
+            ecarts.append("DMARC absent")
+        if not any("v=DKIM1" in t for t in dns(f"{sel}._domainkey.{dom}", "TXT")):
+            ecarts.append(f"DKIM {sel} absent")
+        try:
+            if get(f"https://{dom}/", "text/html")[0] != 200:
+                ecarts.append("page d'accueil hors service")
+        except (urllib.error.URLError, OSError):
+            ecarts.append("page d'accueil injoignable")
+        return ecarts
+
+
+    def main():
+        liste = [x.strip().split(":") for x in os.environ.get("DOMAINES_SURVEILLES", "").split(",") if ":" in x]
+        if not liste:
+            print(json.dumps({"service": "domaines-envoi", "verdict": "non_abouti", "motif": "DOMAINES_SURVEILLES vide"}))
+            return 2
+        try:
+            # Autotest : un sélecteur inventé doit être vu ABSENT, et le DNS doit répondre ; sinon la mesure ne mesure rien.
+            if any("v=DKIM1" in t for t in dns(f"autotest-inexistant._domainkey.{liste[0][0]}", "TXT")):
+                raise OSError("autotest : un DKIM inexistant est vu présent")
+            if not dns("veridian.site", "MX"):
+                raise OSError("autotest : le MX de veridian.site est vu absent")
+            resultats = {dom: controler(dom, sel) for dom, sel in liste}
+        except (OSError, ValueError) as e:
+            print(json.dumps({"service": "domaines-envoi", "verdict": "non_abouti", "motif": str(e)}, ensure_ascii=False))
+            return 2
+        ko = {k: v for k, v in resultats.items() if v}
+        print(json.dumps({"service": "domaines-envoi", "verdict": "ecart" if ko else "ok", "domaines": len(liste), "ecarts": ko},
+                         ensure_ascii=False))
+        return 1 if ko else 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
   garde-pause-mx.sh: |
     #!/bin/sh
     # garde-pause-mx.sh (fiche 116, 24/12/2026) : dit chaque jour si la pause par MX d'ilumphotos peut être LEVÉE.
