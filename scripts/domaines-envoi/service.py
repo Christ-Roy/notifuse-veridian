@@ -161,7 +161,7 @@ def page(domaine: str) -> bool:
     sh(["git", "-C", str(DEPOT), "commit", "-q", "-m", f"[risk:low] domaines d'envoi : page d'accueil de {domaine}",
         "--", str(dossier / "public"), str(dossier / "wrangler.toml")])
     import time
-    for _ in range(12):  # le certificat du domaine personnalisé met parfois une minute
+    for _ in range(40):  # le certificat du domaine personnalisé met plusieurs minutes (harnwick, 27/12 : plus de 3 min)
         try:
             with urllib.request.urlopen(f"https://{domaine}/", timeout=15) as rep:
                 if rep.status == 200:
@@ -203,8 +203,20 @@ def mettre_en_service(domaine: str, relais: str = "ovh-dev") -> int:
         ok = etape("compte relais", False, str(e))
     ok &= page(domaine)
     ok &= declarer_valeurs(domaine, n["selector"])
-    v = sh(["notifuse-admin", "domains:verify", ESPACE, "--id", n["id"]])
-    etape("vérification Notifuse", v.returncode == 0, "relancer `notifuse-admin domains:verify` si le DNS n'est pas encore servi")
+    import time
+    statut = None
+    for _ in range(10):  # le DNS neuf met quelques minutes à être servi partout
+        v = sh(["notifuse-admin", "domains:verify", ESPACE, "--id", n["id"], "--json"])
+        try:
+            dom = json.loads(v.stdout)
+            dom = dom.get("domain", dom) if isinstance(dom.get("domain"), dict) else dom
+            statut = (dom.get("status"), dom.get("complete"))
+        except (json.JSONDecodeError, AttributeError):
+            statut = None
+        if statut == ("verified", True):
+            break
+        time.sleep(30)
+    ok &= etape("vérification Notifuse", statut == ("verified", True), f"statut {statut} (DKIM, SPF, DMARC)")
     return 0 if ok else 1
 
 
