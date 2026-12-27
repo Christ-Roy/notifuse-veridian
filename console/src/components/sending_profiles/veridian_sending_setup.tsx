@@ -6,17 +6,22 @@
 // par ses réglages SMTP (avec un essai d'envoi). Les formulaires sont ceux qui existent : rien de serveur ici.
 //
 // Le composant reste monté même quand une boîte est reliée : l'assistant peut encore afficher son essai d'envoi.
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Alert, Button, Card, Modal, Space, Typography } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { VeridianConnectGmailButton, statutRetour } from './veridian_connect_gmail'
-import { VeridianProfileWizard, type Choice } from './veridian_profile_wizard'
+import type { Choice } from './veridian_profile_wizard'
 import {
   accueilFerme,
   boiteReliee,
   marquerAccueilFerme,
   type IntegrationBoite
 } from './veridian_sending_setup_rules'
+
+// À la demande, comme les pages (router.tsx) : ce composant vit dans le gabarit, l'assistant alourdirait chaque écran.
+const VeridianProfileWizard = lazy(async () => ({
+  default: (await import('./veridian_profile_wizard')).VeridianProfileWizard
+}))
 
 const { Text } = Typography
 
@@ -38,6 +43,8 @@ export function VeridianSendingSetup({ workspaceId, integrations, onChanged, own
   // true/false = décidé par l'utilisateur (la bannière l'ouvre, « Plus tard » ou un choix le ferment).
   const [accueilChoisi, setAccueilChoisi] = useState<boolean | undefined>(undefined)
   const [choix, setChoix] = useState<Choice | null>(null)
+  // Chargé au premier choix, puis gardé monté : sa fermeture reste animée et son essai d'envoi va au bout.
+  const [assistantCharge, setAssistantCharge] = useState(false)
   // Retour du Hub (?mail_status=…) lu une fois au montage : l'accueil s'ouvre même s'il a été fermé avant,
   // c'est là que la connexion se conclut.
   const [retourHub] = useState(() => statutRetour(window.location.search) !== null)
@@ -50,6 +57,7 @@ export function VeridianSendingSetup({ workspaceId, integrations, onChanged, own
 
   const choisir = (next: Choice) => {
     setAccueilChoisi(false)
+    setAssistantCharge(true)
     setChoix(next)
   }
 
@@ -105,14 +113,18 @@ export function VeridianSendingSetup({ workspaceId, integrations, onChanged, own
         </Space>
       </Modal>
 
-      <VeridianProfileWizard
-        open={choix !== null}
-        initialChoice={choix ?? undefined}
-        workspaceId={workspaceId}
-        ownerEmail={ownerEmail}
-        onClose={() => setChoix(null)}
-        onChanged={onChanged}
-      />
+      {assistantCharge && (
+        <Suspense fallback={null}>
+          <VeridianProfileWizard
+            open={choix !== null}
+            initialChoice={choix ?? undefined}
+            workspaceId={workspaceId}
+            ownerEmail={ownerEmail}
+            onClose={() => setChoix(null)}
+            onChanged={onChanged}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

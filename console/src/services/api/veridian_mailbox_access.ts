@@ -1,5 +1,5 @@
 import { ApiError, api } from './client'
-import { router } from '../../router'
+import { versConnexion } from './veridian_signin_redirect'
 
 // Accès de boîte (IMAP et SMTP d'un client mail) : miroir du contrat serveur `mail.access.*` et `mail.export`
 // (fiches 84 et 91). Ce fichier ne calcule aucun verdict : l'état « fermé », les contrôles du test de connexion
@@ -239,7 +239,7 @@ export const mailboxAccessService = {
       const data = await response.json().catch(() => null)
       if (response.status === 401) {
         localStorage.removeItem('auth_token')
-        void router.navigate({ to: '/console/signin' })
+        void versConnexion()
       }
       const message =
         (typeof data?.error === 'string' && data.error) ||

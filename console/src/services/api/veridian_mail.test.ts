@@ -207,7 +207,7 @@ describe('téléchargements authentifiés', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 })))
     await expect(mailService.attachment('ws', 'm1', 0)).rejects.toMatchObject({ status: 401 })
     expect(localStorage.getItem('auth_token')).toBeNull()
-    expect(navigate).toHaveBeenCalledWith({ to: '/console/signin' })
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/console/signin' }))
   })
 })
 
@@ -329,7 +329,7 @@ describe('runMailEventStream', () => {
     await runMailEventStream({ workspaceId: 'ws', signal: ctl.signal, backoffMs: fast, onEvent: vi.fn(), onState: (s, i) => states.push([s, i?.status]) })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(states).toEqual([['stopped', 401]])
-    expect(navigate).toHaveBeenCalledWith({ to: '/console/signin' })
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/console/signin' }))
   })
 
   it('403, 404 et 501 arrêtent aussi le flux ; 500 réessaie avec un délai croissant', async () => {

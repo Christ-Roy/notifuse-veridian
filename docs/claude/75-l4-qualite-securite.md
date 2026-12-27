@@ -148,3 +148,15 @@ Après (bastion à charge 12 à 13, plus sévère que le runner) : fichiers de 1
 antd). Piste non élucidée : la première requête `getByLabelText` ou `getByRole(..., { name })` d'un test
 coûte 8 à 10 s alors que la suivante coûte 40 ms ; un remplacement de `element.labels` n'y change rien
 (essayé, retiré). Ne pas réunifier les fichiers sans refaire la mesure.
+
+## Un remplacement de service qui ne prend pas : chercher le cycle d'imports (27/12/2026)
+
+Symptôme : sept tests de `veridian_profile_wizard.test.tsx` rouges, `create` jamais appelé, et « fetch failed » à l'écran : l'assistant
+parlait au VRAI service malgré `vi.mock`. Ni la lenteur (rouge aussi avec 15 s d'attente), ni Node, ni la machine.
+Cause : `services/api/client.ts` importait le routeur, donc toute l'application. Le bandeau d'accueil posé dans `WorkspaceLayout`
+importait l'assistant : service → client → routeur → gabarit → bandeau → assistant → service. vitest construit le remplacement en
+chargeant le vrai module (`importActual`) ; l'assistant, chargé pendant ce temps-là, reçoit le vrai.
+Correctif : `versConnexion()` (`veridian_signin_redirect.ts`) charge le routeur à la demande ; un test refuse tout import statique du
+routeur dans `services/api`. Un composant posé dans le gabarit se charge en `lazy`, comme les pages.
+Piège de méthode : le premier contrôle (« déjà rouge sans le changement ») n'avait remis d'origine que l'assistant, pas
+`WorkspaceLayout`. Un contrôle « sans le changement » se joue sur le commit d'origine ENTIER.

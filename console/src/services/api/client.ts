@@ -1,4 +1,4 @@
-import { router } from '../../router'
+import { versConnexion } from './veridian_signin_redirect'
 
 export class ApiError extends Error {
   constructor(
@@ -33,7 +33,7 @@ async function handleResponse<T>(response: Response, endpoint: string): Promise<
     ) {
       localStorage.removeItem('auth_token')
 
-      router.navigate({ to: '/console/signin' })
+      void versConnexion()
     }
 
     // Extract a HUMAN-READABLE message. Most endpoints return {error: "<msg>"},

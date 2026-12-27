@@ -1,5 +1,5 @@
 import { ApiError, api } from './client'
-import { router } from '../../router'
+import { versConnexion } from './veridian_signin_redirect'
 
 // Boîte unifiée (lot L1, jalon 3). Miroir du contrat :
 //   internal/veridian/mailbox/model.go (formes JSON)
@@ -383,7 +383,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   const data = await response.json().catch(() => null)
   if (response.status === 401) {
     localStorage.removeItem('auth_token')
-    void router.navigate({ to: '/console/signin' })
+    void versConnexion()
   }
   const message =
     (typeof data?.error === 'string' && data.error) ||
