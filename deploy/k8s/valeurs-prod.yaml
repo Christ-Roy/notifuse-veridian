@@ -9,9 +9,7 @@ image:
 
 composants:
   notifuse:
-    # 25/12/2026 : vide tant qu'une seule copie tourne (le chart refuse recharger à une copie : chaque Secret changé serait
-    # une coupure). Pendant ce temps, un Secret changé demande un redémarrage à la main. Remettre avec replicas: 2.
-    # recharger: [notifuse-app, notifuse-pg]   # A REMETTRE avec replicas: 2. Reloader, pods renouveles un par un si un de ces Secrets change (jamais pg-saas-ca)
+    recharger: [notifuse-app, notifuse-pg]   # Reloader, pods renouveles un par un si un de ces Secrets change (jamais pg-saas-ca). Exige deux copies.
     ports: { boxsmtp: 5465 }   # prod seulement (boîtes louées, fiche 84)
     # Ports de nœud (NodePort, externalTrafficPolicy Local, tailnet seul) : les entrées Nomad (notifuse-mx-entree,
     # notifuse-smtp-entree, routes TCP IMAP et boxsmtp) y visent les pods par des lignes `server` fixes (COURRIER.md).
@@ -19,10 +17,9 @@ composants:
     sondes:
       # Nomad : selfheal /health, 6 échecs de 15 s = 90 s (verrou des bases d'espace, fiche 50). Prod seulement.
       vie: { http: /health, toutesLes: 15, delaiMax: 5, echecs: 6 }
-    # 25/12/2026 18 h UTC, accord infra, pour quelques heures : UNE copie. L'ordonnanceur des automatisations tournait
-    # sur les deux copies et mettait des mails en file deux fois (271 doublons en attente, 231 partis deux fois depuis le
-    # 27/11). Retour à 2 avec le correctif (ordonnanceur sous l'élection du chef, règle en base).
-    replicas: 1            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget au-delà de 1.
+    # Deux copies, un seul chef (fiche 101). Une seule du 25 au 27/12, le temps de mettre sous le chef l'ordonnanceur des
+    # automatisations (mails partis deux fois) puis la minuterie des tâches. Contrôle : all-cron notifuse/doublons-mesure.
+    replicas: 2            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget au-delà de 1.
     priorite: veridian-prod  # Nomad priority 80. La PriorityClass doit exister dans le cluster.
     placement: { role: app } # Nomad : constraint meta.role = app (nœuds `app`, label veridian.site/role-app)
     # 24/12 : réserve tenue par le VPA natif (veridian-lib 1.6), en place ; les limites ne bougent pas. 25/12 (infra) :
