@@ -54,6 +54,35 @@ class Ed25519(unittest.TestCase):
             self.assertEqual(jah.signer_pur(g, m), jah.signer(g, m))
 
 
+class Coffre(unittest.TestCase):
+    """Le repli du bastion : un faux `ops` qui rend ce qu'il a reçu, puis un coffre qui refuse."""
+
+    def faux_ops(self, corps):
+        d = tempfile.mkdtemp()
+        chemin = os.path.join(d, "ops")
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n" + corps)
+        os.chmod(chemin, 0o755)
+        return chemin
+
+    def test_signe_la_methode_et_le_chemin(self):
+        trace = tempfile.mktemp()
+        s = jah.SigneurCoffre(self.faux_ops(f'echo "$@" > {trace}; cat >> {trace}; echo a.b.c\n'), sub="essai")
+        self.assertEqual(s("delete", "https://hub.staging.veridian.site/api/admin/delete-tenant?x=1"), {jah.EN_TETE: "a.b.c"})
+        args, charge = open(trace, encoding="utf-8").read().split("\n", 1)
+        self.assertEqual(args, "signer hub-admin courant --staging")
+        self.assertEqual(json.loads(charge), {"sub": "essai", "htm": "DELETE", "htu": "/api/admin/delete-tenant"})
+
+    def test_refus_du_coffre_et_prod_interdite(self):
+        with self.assertRaises(RuntimeError):
+            jah.SigneurCoffre(self.faux_ops("exit 1\n"))("POST", "https://hub.staging.veridian.site/x")
+        with self.assertRaises(RuntimeError):
+            jah.SigneurCoffre(self.faux_ops("echo a.b.c\n"))("POST", "https://app.veridian.site/x")
+
+    def test_absent_donne_none(self):
+        self.assertIsNone(jah.SigneurCoffre.si_present("ops-qui-n-existe-pas"))
+
+
 class Jeton(unittest.TestCase):
     def setUp(self):
         self.graine = os.urandom(32)

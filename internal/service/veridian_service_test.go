@@ -2101,6 +2101,7 @@ func TestAttachMember_GeneratesUUIDNotHubUserID(t *testing.T) {
 	m.userRepo.EXPECT().CreateUser(ctx, gomock.Any()).
 		DoAndReturn(func(_ context.Context, u *domain.User) error {
 			createdUserID = u.ID
+			assert.Equal(t, "fr", u.Language, "un client créé par le Hub ouvre la console en français")
 			return nil
 		})
 

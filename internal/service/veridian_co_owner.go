@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/google/uuid"
 )
 
 // === Veridian patch — co-owner par défaut (2026-10-30) ===
@@ -70,13 +69,7 @@ func (s *veridianService) ensureDefaultCoOwner(ctx context.Context, workspaceID 
 		user = nil
 	}
 	if user == nil {
-		user = &domain.User{
-			ID:        uuid.New().String(),
-			Email:     s.defaultCoOwnerEmail,
-			Type:      domain.UserTypeUser,
-			CreatedAt: time.Now().UTC(),
-			UpdatedAt: time.Now().UTC(),
-		}
+		user = veridianNewPerson(s.defaultCoOwnerEmail, nil)
 		if err := s.userRepo.CreateUser(ctx, user); err != nil {
 			warn("create_user", err)
 			return

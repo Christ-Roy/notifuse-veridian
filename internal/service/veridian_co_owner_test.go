@@ -95,6 +95,7 @@ func TestVeridianService_Provision_DefaultCoOwner_CreatesUserIfMissing(t *testin
 		DoAndReturn(func(_ context.Context, u *domain.User) error {
 			assert.Equal(t, testCoOwnerEmail, u.Email)
 			assert.Equal(t, domain.UserTypeUser, u.Type)
+			assert.Equal(t, "fr", u.Language)
 			createdID = u.ID
 			return nil
 		}).Times(1)

@@ -6,7 +6,7 @@ scripts/jeton-admin.py) : JWT EdDSA, en-tête {alg, typ, kid}, charge {sub, aud 
 d'épreuve (`e2e-sso-…@veridian.site`), ce que sont les comptes de hub_session.
 
 Clés : ADMIN_JETON_CLE_PRIVEE_STAGING (PEM PKCS8 Ed25519, `\\n` littéraux admis) et ADMIN_JETON_KID_STAGING, lues dans
-l'environnement puis dans ~/credentials/.all-creds.env. Jamais affichées.
+l'environnement puis dans ~/credentials/.all-creds.env. Jamais affichées. Sur le bastion, aucune clé : le coffre signe (SigneurCoffre).
 
 Signature : `cryptography` si la bibliothèque est là, sinon Ed25519 de RFC 8032 en Python pur (le runner CI n'a pas
 `cryptography`). Les deux rendent les mêmes octets (Ed25519 est déterministe), ce que test_jeton_admin_hub.py vérifie,
@@ -17,7 +17,9 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 import socket
+import subprocess
 import time
 from urllib.parse import urlsplit
 
@@ -202,6 +204,33 @@ class Signeur:
                   "jti": secrets.token_urlsafe(18), "htm": methode.upper(), "htu": u.path}
         signant = f"{_json_b64u({'alg': 'EdDSA', 'typ': 'JWT', 'kid': self.kid})}.{_json_b64u(charge)}"
         return f"{signant}.{_b64u(signer(self._graine, signant.encode()))}"
+
+    def __call__(self, methode, url):
+        return {EN_TETE: self.jeton(methode, url)}
+
+
+class SigneurCoffre:
+    """Même contrat que Signeur, sans clé sur la machine : `ops signer hub-admin courant --staging` signe chaque requête (60 s, jti fixés
+    par le coffre). Le niveau courant suffit : les épreuves ne visent que des comptes `e2e-sso-…`. RuntimeError si le coffre refuse."""
+
+    def __init__(self, commande="ops", sub=None):
+        self.commande = commande
+        self.sub = sub or os.environ.get("JETON_SUB") or f"e2e-mail@{socket.gethostname()}"[:128]
+
+    @classmethod
+    def si_present(cls, commande="ops"):
+        return cls(commande) if shutil.which(commande) else None
+
+    def jeton(self, methode, url):
+        u = urlsplit(url)
+        if "staging" not in u.netloc:
+            raise RuntimeError(f"le coffre ne signe ici que pour le staging, pas {u.netloc}")
+        r = subprocess.run([self.commande, "signer", "hub-admin", "courant", "--staging"], capture_output=True, text=True, timeout=90,
+                           input=json.dumps({"sub": self.sub, "htm": methode.upper(), "htu": u.path}))
+        jeton = r.stdout.strip()
+        if r.returncode != 0 or jeton.count(".") != 2:
+            raise RuntimeError(f"signature au coffre non rendue (code {r.returncode})")
+        return jeton
 
     def __call__(self, methode, url):
         return {EN_TETE: self.jeton(methode, url)}

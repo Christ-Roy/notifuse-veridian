@@ -3,6 +3,7 @@
     nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py   (ou python3 scripts/e2e/test_hub_session.py)
 Mutant : E2E_SABOTER=1 omet l'étape csrf, le parcours nominal doit alors échouer."""
 import json, os, sys, threading, unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -396,10 +397,17 @@ class CasJetonAdmin(Cas):
 
     def test_cle_absente_donne_2_nomme(self):
         retirer_cle()
-        with self.assertRaises(SystemExit) as r:
+        with mock.patch.object(jah.SigneurCoffre, "si_present", return_value=None), self.assertRaises(SystemExit) as r:
             hs.CompteTest.creer("proprio", hub=self.hub)
         self.assertEqual(r.exception.code, 2)
         self.assertIn("jeton admin", r.exception.etape)
+
+    def test_coffre_qui_refuse_donne_2_nomme(self):
+        retirer_cle()
+        with mock.patch.object(jah.SigneurCoffre, "si_present", return_value=jah.SigneurCoffre("false")), self.assertRaises(SystemExit) as r:
+            hs.CompteTest.creer("proprio", hub=self.hub.replace("127.0.0.1", "localhost"))
+        self.assertEqual(r.exception.code, 2)
+        self.assertIn("non signé", r.exception.etape)
 
     def test_cle_lue_dans_l_environnement(self):
         poser_cle()

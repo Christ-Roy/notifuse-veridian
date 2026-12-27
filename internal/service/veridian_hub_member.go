@@ -6,9 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
@@ -69,7 +66,7 @@ func (s *veridianService) hubMemberOrCreate(ctx context.Context, hubUserID, emai
 		return holder, nil
 	}
 	id := hubUserID
-	user = &domain.User{ID: uuid.New().String(), Email: email, Type: domain.UserTypeUser, HubUserID: &id, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+	user = veridianNewPerson(email, &id)
 	if err := s.userRepo.CreateUser(ctx, user); err != nil {
 		return nil, fmt.Errorf("create member user: %w", err)
 	}

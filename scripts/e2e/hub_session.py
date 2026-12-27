@@ -25,7 +25,7 @@ et ADMIN_JETON_KID_STAGING lues dans l'environnement, sinon ~/credentials/.all-c
 x-admin-secret n'ouvre plus rien au Hub.
 Sortie : 0 prouvé, 1 défaut, 2 non abouti. Toute étape HTTP inattendue sort en 2 et nomme l'étape avec son code.
 Essai de bout en bout (comptes réels) : python3 hub_session.py [--hub URL] [--mail URL] [--chemin /console] ; E2E_SABOTER=1 omet l'étape csrf."""
-import argparse, atexit, http.cookiejar, json, os, re, secrets, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, atexit, http.cookiejar, json, os, re, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jeton_admin_hub  # noqa: E402
@@ -73,12 +73,18 @@ class _Journal(urllib.request.HTTPRedirectHandler):
 def _signeur_admin():
     """Signeur du jeton de service admin du Hub ; sortie 2 nommée si la clé ou le kid manque, ou si la clé est illisible."""
     try:
-        s = jeton_admin_hub.Signeur.depuis_env()
+        s = jeton_admin_hub.Signeur.depuis_env() or jeton_admin_hub.SigneurCoffre.si_present()
     except ValueError as e:
         raise NonAbouti("jeton admin du Hub", str(e))
     if s is None:
-        raise NonAbouti("jeton admin du Hub absent", f"{jeton_admin_hub.NOM_CLE} ou {jeton_admin_hub.NOM_KID}")
-    return s
+        raise NonAbouti("jeton admin du Hub absent", f"{jeton_admin_hub.NOM_CLE} ou {jeton_admin_hub.NOM_KID}, et pas de coffre (ops)")
+
+    def signe(methode, url):
+        try:
+            return s(methode, url)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+            raise NonAbouti("jeton admin du Hub non signé", str(e)[:160])
+    return signe
 
 
 def _http(opener, etape, methode, url, corps=None, form=None, entetes=None, ok=(200, 201), timeout=60):

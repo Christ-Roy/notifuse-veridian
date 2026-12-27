@@ -476,13 +476,7 @@ func (s *veridianService) Provision(ctx context.Context, input domain.ProvisionI
 	ownerCreated := false
 	if owner == nil {
 		ownerCreated = true
-		owner = &domain.User{
-			ID:        uuid.New().String(),
-			Email:     input.OwnerEmail,
-			Type:      domain.UserTypeUser,
-			CreatedAt: time.Now().UTC(),
-			UpdatedAt: time.Now().UTC(),
-		}
+		owner = veridianNewPerson(input.OwnerEmail, nil)
 		if err := s.userRepo.CreateUser(ctx, owner); err != nil {
 			return nil, fmt.Errorf("create owner user: %w", err)
 		}
@@ -1761,13 +1755,7 @@ func (s *veridianService) AttachOwner(ctx context.Context, input domain.AttachOw
 	if owner != nil {
 		input.OwnerEmail = owner.Email
 	} else {
-		owner = &domain.User{
-			ID:        uuid.New().String(),
-			Email:     input.OwnerEmail,
-			Type:      domain.UserTypeUser,
-			CreatedAt: time.Now().UTC(),
-			UpdatedAt: time.Now().UTC(),
-		}
+		owner = veridianNewPerson(input.OwnerEmail, nil)
 		if input.HubUserID != "" {
 			owner.HubUserID = &input.HubUserID
 		}

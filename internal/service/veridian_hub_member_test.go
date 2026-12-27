@@ -67,6 +67,7 @@ func newHubWorld(t *testing.T) (*veridianService, *veridianServiceMocks, *hubWor
 	m.user.EXPECT().GetUserByEmail(gomock.Any(), gomock.Any()).DoAndReturn(byMail).AnyTimes()
 	m.userRepo.EXPECT().GetUserByEmail(gomock.Any(), gomock.Any()).DoAndReturn(byMail).AnyTimes()
 	m.userRepo.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, u *domain.User) error {
+		assert.Equal(t, "fr", u.Language)
 		w.users[u.ID] = u
 		return nil
 	}).AnyTimes()
