@@ -117,16 +117,38 @@ class MiseEnService(unittest.TestCase):
 
 
 class Tour(unittest.TestCase):
-    def test_parc_plein_silence_et_aucun_achat(self):
+    def tour(self, cible):
+        """Le tour sur un parc et un état jetables : jamais le vrai parc.tsv ni l'état de la tâche planifiée."""
+        import tempfile
         import service
         appels = []
-        anc = d.acheter
-        d.acheter = lambda *a, **k: appels.append(a) or 0
-        try:
-            self.assertEqual(service.tour(datetime(2027, 1, 4, 11, 0, tzinfo=P)), 0)   # parc.tsv : ovh-dev 1, obrilune y est
-        finally:
-            d.acheter = anc
-        self.assertEqual(appels, [])
+        with tempfile.TemporaryDirectory() as tmp:
+            parc, etat = Path(tmp) / "parc.tsv", Path(tmp) / "etat.json"
+            parc.write_text(f"relais\tcible\novh-dev\t{cible}\n")
+            anc = (service.PARC, service.ETAT, d.acheter, d.achats)
+            service.PARC, service.ETAT = parc, etat
+            d.acheter = lambda *a, **k: appels.append(a) or 0
+            d.achats = lambda: [dict(JOURNAL[0], relais="ovh-dev")]
+            try:
+                code = service.tour(datetime(2026, 12, 28, 11, 0, tzinfo=P))
+                ecrit = etat.exists()
+            finally:
+                service.PARC, service.ETAT, d.acheter, d.achats = anc
+        return code, appels, ecrit
+
+    def test_parc_plein_silence_et_aucun_achat(self):
+        self.assertEqual(self.tour(1), (0, [], False))
+
+    def test_sous_la_cible_tire_un_creneau_sans_acheter_avant(self):
+        code, appels, ecrit = self.tour(4)        # le 28/12 : trop tôt après le 26/12, un créneau est tiré, rien n'est acheté
+        self.assertEqual((code, appels, ecrit), (0, [], True))
+
+
+class Manuel(unittest.TestCase):
+    def test_regle_de_robert_seule(self):
+        self.assertEqual(d.creneau_manuel(datetime(2026, 12, 27, 21, 40, tzinfo=P), JOURNAL), [])   # autre date, autre heure
+        self.assertTrue(d.creneau_manuel(datetime(2026, 12, 26, 9, 0, tzinfo=P), JOURNAL))         # même date
+        self.assertTrue(d.creneau_manuel(datetime(2027, 1, 9, 17, 5, tzinfo=P), JOURNAL))          # même heure (17 h)
 
 
 if __name__ == "__main__":

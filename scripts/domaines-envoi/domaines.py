@@ -15,7 +15,8 @@ Commandes :
   domaines verifier-nom <nom.com>…    règle 2 (code 0 bon, 1 refusé)
   domaines creneau [--a ISO]          règle 1 pour maintenant (ou l'instant donné)
   domaines proposer                    prochain créneau autorisé, tiré au hasard
-  domaines acheter <nom.com> [relais] règles 1 et 2, lecture du prix (règle 3), achat, vérification, journal
+  domaines acheter <nom.com> [relais] [--manuel]   (--manuel : règle de Robert seule, jamais même date ni même heure)
+                                       règles 1 et 2, lecture du prix (règle 3), achat, vérification, journal
   domaines mettre-en-service <nom.com> [relais]   Notifuse, DNS, compte relais, profil en pause, MX (service.py)
   domaines tour                        tâche planifiée : achète sous la cible de parc.tsv, au créneau tiré
   domaines dns-poser <nom.com> <json>  pose idempotente de la zone (sous ops lease)
@@ -214,10 +215,22 @@ def corps(etape: dict) -> dict:
     return json.loads(c) if isinstance(c, str) else (c or {})
 
 
-def acheter(nom: str, relais: str = "ovh-dev") -> int:
+def creneau_manuel(t: datetime, liste: list[dict]) -> list[str]:
+    """Achat lancé à la main sur demande de Robert : sa règle à la lettre (jamais même date ni même heure qu'un achat passé),
+    sans les écarts que le tour planifié ajoute (4 jours, 9 h à 19 h, jour de semaine)."""
+    t = t.astimezone(PARIS)
+    passe = instants(liste)
+    motifs = [f"{t:%d/%m} : déjà un achat ce jour-là" for p in passe if p.date() == t.date()][:1]
+    motifs += [f"{t:%H} h : heure déjà prise par l'achat du {p:%d/%m}" for p in passe if p.hour == t.hour][:1]
+    return motifs
+
+
+def acheter(nom: str, relais: str = "ovh-dev", manuel: bool = False) -> int:
     nom = nom.lower().strip()
     liste = achats()
-    refus = verifier_nom(nom, domaines_connus()) + verifier_creneau(datetime.now(PARIS), liste)
+    maintenant = datetime.now(PARIS)
+    calendrier = creneau_manuel(maintenant, liste) if manuel else verifier_creneau(maintenant, liste)
+    refus = verifier_nom(nom, domaines_connus()) + calendrier
     if refus:
         print("REFUSÉ\n  " + "\n  ".join(refus))
         return 1
@@ -356,8 +369,10 @@ def main(argv: list[str]) -> int:
         notifuse = json.loads(Path(args[1]).read_text())
         notifuse = notifuse["domain"] if isinstance(notifuse.get("domain"), dict) else notifuse
         return dns_poser(args[0], enregistrements(args[0], notifuse))
-    if cmd == "acheter" and len(args) in (1, 2):
-        return acheter(*args)
+    if cmd == "acheter" and args:
+        manuel = "--manuel" in args
+        pos = [x for x in args if x != "--manuel"]
+        return acheter(pos[0], pos[1] if len(pos) > 1 else "ovh-dev", manuel)
     if cmd == "mettre-en-service" and len(args) in (1, 2):
         import service
         return service.mettre_en_service(*args)

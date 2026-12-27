@@ -130,6 +130,30 @@ def profil(domaine: str, relais: str, user: str, mdp: str | None) -> bool:
     return etape("profil", pause.returncode == 0, f"{nom} créé hors rotation et en pause ({ident})")
 
 
+def page(domaine: str) -> bool:
+    """Génère sites/<nom>/, le déploie (ops wrangler, projet du nom) et vérifie qu'il répond sur le domaine."""
+    import urllib.request
+    import sites
+    dossier = sites.generer(domaine, datetime.now(d.PARIS).strftime("%d/%m/%Y"))
+    r = subprocess.run(["ops", "wrangler", d.etiquette(domaine), "-r", f"page d'accueil du domaine d'envoi {domaine} (fiche 121)",
+                        "--", "deploy"], cwd=dossier, capture_output=True, text=True)
+    if r.returncode != 0:
+        return etape("page", False, r.stdout[-300:] + r.stderr[-300:])
+    sh(["git", "-C", str(DEPOT), "add", "--", str(dossier / "public"), str(dossier / "wrangler.toml")])
+    sh(["git", "-C", str(DEPOT), "commit", "-q", "-m", f"[risk:low] domaines d'envoi : page d'accueil de {domaine}",
+        "--", str(dossier / "public"), str(dossier / "wrangler.toml")])
+    import time
+    for _ in range(12):  # le certificat du domaine personnalisé met parfois une minute
+        try:
+            with urllib.request.urlopen(f"https://{domaine}/", timeout=15) as rep:
+                if rep.status == 200:
+                    return etape("page", True, f"https://{domaine}/ répond 200")
+        except OSError:
+            pass
+        time.sleep(15)
+    return etape("page", False, f"https://{domaine}/ ne répond pas encore (certificat ?) : relancer la veille plus tard")
+
+
 def declarer_valeurs(domaine: str, selecteur: str) -> bool:
     """Ajoute le domaine au MX Notifuse et à la veille, dans valeurs-prod.yaml (une seule édition, puis commit du fichier seul)."""
     texte = VALEURS.read_text()
@@ -158,6 +182,7 @@ def mettre_en_service(domaine: str, relais: str = "ovh-dev") -> int:
         ok &= profil(domaine, relais, user, mdp)
     except RuntimeError as e:
         ok = etape("compte relais", False, str(e))
+    ok &= page(domaine)
     ok &= declarer_valeurs(domaine, n["selector"])
     v = sh(["notifuse-admin", "domains:verify", ESPACE, "--id", n["id"]])
     etape("vérification Notifuse", v.returncode == 0, "relancer `notifuse-admin domains:verify` si le DNS n'est pas encore servi")
