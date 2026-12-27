@@ -241,7 +241,7 @@ for f in $CHANGED; do
     if [ -n "$covering" ]; then
       while IFS= read -r cov; do
         [ -z "$cov" ] && continue
-        if [ -f "$cov" ] && echo "$CHANGED" | grep -Fxq "$cov"; then
+        if [ -f "$cov" ] && grep -Fxq "$cov" <<< "$CHANGED"; then
           test_file="$cov"
           break
         fi
@@ -263,7 +263,7 @@ for f in $CHANGED; do
   fi
 
   # Test modifié dans la même PR
-  if ! echo "$CHANGED" | grep -Fxq "$test_file"; then
+  if ! grep -Fxq "$test_file" <<< "$CHANGED"; then
     echo "${RED}✗ $f modifié, mais $test_file non touché${NC}"
     FAILED=$((FAILED + 1))
     continue
@@ -294,7 +294,7 @@ if [ -n "$MIGRATION_CHANGES" ]; then
   # a) Test colocalisé : chaque vXX.go doit avoir un vXX_test.go modifié.
   for mf in $MIGRATION_CHANGES; do
     expected="${mf%.go}_test.go"
-    if ! echo "$CHANGED" | grep -Fxq "$expected"; then
+    if ! grep -Fxq "$expected" <<< "$CHANGED"; then
       echo "${RED}✗ $mf modifié sans $expected${NC}"
       FAILED=$((FAILED + 1))
     fi
