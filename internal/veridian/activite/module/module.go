@@ -112,6 +112,7 @@ func start(ctx context.Context, h platform.Host) error {
 	if worker == nil {
 		return nil
 	}
+	worker.Leads = h.IsLeader
 	if metrics != nil {
 		ln, err := net.Listen("tcp", metrics.Addr)
 		if err != nil {

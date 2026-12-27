@@ -42,6 +42,8 @@ type Worker struct {
 	AlertAfter time.Duration // retard au-delà duquel on alerte (15 min)
 	StuckAfter time.Duration // un Hub qui ne prend rien depuis plus longtemps (1 h) : journal error
 	Now        func() time.Time
+	// Leads : cette copie mène-t-elle ? (platform.Host.IsLeader). Nil : oui. À deux copies, chacune postait les mêmes lots au Hub.
+	Leads func() bool
 
 	mu     sync.Mutex
 	settle time.Duration
@@ -108,13 +110,23 @@ func (w *Worker) Run(ctx context.Context) {
 	t := time.NewTicker(w.Tick)
 	defer t.Stop()
 	for {
-		w.Pass(ctx)
+		w.tour(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
 	}
+}
+
+// tour : un passage si cette copie mène ; sinon sa file affichée est vide (une ancienne élue ne garde pas un retard figé).
+func (w *Worker) tour(ctx context.Context) {
+	if w.Leads != nil && !w.Leads() {
+		w.Metrics.SetPass(0, 0, 0, 0, w.Now())
+		w.Metrics.SetAlert(false)
+		return
+	}
+	w.Pass(ctx)
 }
 
 // Pass : un passage sur tous les espaces.

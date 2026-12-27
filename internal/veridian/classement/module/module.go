@@ -45,10 +45,11 @@ func wire(h platform.Host) error {
 	return nil
 }
 
-func start(ctx context.Context, _ platform.Host) error {
+func start(ctx context.Context, h platform.Host) error {
 	if worker == nil {
 		return nil
 	}
+	worker.Leads = h.IsLeader
 	worker.Run(ctx)
 	return nil
 }

@@ -28,6 +28,25 @@ Coupe-circuit : `VERIDIAN_LEADER=off` (chaque exemplaire mène), à n'employer q
 Les entrées publiques (MX, IMAP, SMTP) tournent sur ovh-prod : l'exemplaire d'app-01 les reçoit du tailnet depuis
 100.88.202.29, déjà dans `VERIDIAN_*_TRUSTED_PROXIES`. Une entrée déplacée ailleurs doit y ajouter son adresse.
 
+## Audit de toutes les boucles (27/12/2026)
+Le 25/12, l'ordonnanceur des automatisations tournait sur les deux copies : 229 mails partis deux fois depuis le 27/11. Avant de
+revenir à deux copies, chaque minuterie du code a été relue (`time.NewTicker`, `time.After`, `Start` des modules) :
+
+| Boucle | Copies | Pourquoi |
+|---|---|---|
+| Envoi, relève IMAP, webhooks, certificat du relais, automatisations | chef | voir plus haut ; automatisations : aussi l'index unique V101 |
+| **Minuterie des tâches** (campagnes, segments, imports) | **chef depuis le 27/12** | verrou de ligne, donc jamais deux à la fois, mais chaque tâche relancée une fois par copie |
+| **Activité vers le Hub** (98) | **chef depuis le 27/12** | mêmes lots postés deux fois ; le Hub dédoublonnait |
+| **Classement MX** (106) | **chef depuis le 27/12** | recherches en double, deux essais comptés par échec |
+| Intérêt des réponses, réconciliateur | chef | `platform.Host.IsLeader` |
+| Tarifs du Hub, sonde de base, caches, limiteurs HTTP | toutes | état en mémoire propre à chaque copie |
+| Purge des clés d'idempotence, clés API en fin de grâce | toutes | une suppression rejouée ne supprime rien de plus |
+| Nettoyage des espaces d'essai, télémétrie | aucune en prod | staging seulement ; `TELEMETRY: false` |
+
+**Une boucle neuve qui écrit, envoie ou appelle un tiers se branche sur `IsLeader`**, avec un essai à deux copies vu rouge.
+Contrôle : all-cron `notifuse/doublons-mesure`, chaque heure, lecture seule : compte les mails d'automatisation partis deux fois
+et alerte. Vu rouge sur la période du 27/11 au 25/12 (153 sur 19 141), vert avant (0 sur 22 207).
+
 ## Pas d'élasticité (infra, 25/12/2026)
 Deux copies fixes. Ajouter des copies sous charge ne soulage pas l'envoi : les copies en plus sont suiveuses, seul le
 leader envoie. Et chaque copie compte dans la règle 14 (`DB_MAX_CONNECTIONS` × (copies + 1) ≤ limite du rôle, 150) :

@@ -27,6 +27,7 @@ type Worker struct {
 	Log        logger.Logger
 	Tick       time.Duration // 30 s
 	Batch      int           // domaines par espace et par passage (20)
+	Leads      func() bool   // cette copie mène-t-elle ? Nil : oui. À deux copies, chaque domaine était cherché deux fois
 }
 
 // Run boucle jusqu'à l'arrêt du contexte.
@@ -44,7 +45,9 @@ func (w *Worker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			w.Pass(ctx)
+			if w.Leads == nil || w.Leads() {
+				w.Pass(ctx)
+			}
 		}
 	}
 }

@@ -27,3 +27,12 @@ func TestVeridianFollowLeader_BrancheLOrdonnanceurDesAutomatisations(t *testing.
 	t.Cleanup(func() { sched.VeridianFollowLeader(nil) })
 	assert.True(t, sched.VeridianFollowsLeader())
 }
+
+// 27/12/2026 : la minuterie des tâches (campagnes) suit aussi l'élection.
+func TestVeridianFollowLeader_BrancheLaMinuterieDesTaches(t *testing.T) {
+	log := logger.NewLoggerWithLevel("disabled")
+	sched := service.NewTaskScheduler(nil, log, time.Minute, 10)
+	a := &App{veridianState: veridianState{veridianMockDB: true}, logger: log, taskScheduler: sched}
+	a.veridianFollowLeader()
+	assert.True(t, sched.VeridianFollowsLeader())
+}
