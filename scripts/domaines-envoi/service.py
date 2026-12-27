@@ -73,6 +73,24 @@ def _objets(x):
             yield from _objets(v)
 
 
+def ouvrir_en_lot(domaine: str) -> None:
+    """UNE empreinte pour les accès oranges de la mise en service : la zone neuve (DNS) et le projet de la page (wrangler).
+    L'achat, rouge et payant, reste seul (le coffre ne met jamais un rouge dans un lot, 24/12). Refus ou échec : chaque
+    accès redemandera le sien, rien n'est perdu."""
+    elements = [
+        {"type": "lease", "fournisseur": "cloudflare", "portee": {"permissions": ["DNS Write"], "zones": [domaine]}},
+        {"type": "lease", "fournisseur": "cloudflare", "portee": {"projet": d.etiquette(domaine)}},
+    ]
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(elements, f)
+    try:
+        r = sh(["ops", "lot", "-r", f"mise en service du domaine d'envoi {domaine} : sa zone DNS et sa page (fiche 121)",
+                "--elements", f.name])
+    finally:
+        os.unlink(f.name)
+    etape("accès en lot (une empreinte)", r.returncode == 0, "" if r.returncode == 0 else "refusé ou échoué : un accès à la fois")
+
+
 def poser_dns(domaine: str, notifuse: dict) -> bool:
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump({k: v for k, v in notifuse.items() if k != "private_key"}, f)
@@ -175,6 +193,7 @@ def mettre_en_service(domaine: str, relais: str = "ovh-dev") -> int:
     n = domaine_notifuse(domaine)
     if not etape("Notifuse, domaine d'envoi", bool(n), n and f"sélecteur {n.get('selector')}"):
         return 2
+    ouvrir_en_lot(domaine)
     ok = etape("DNS", poser_dns(domaine, n))
     try:
         user, mdp = compte_relais(domaine, relais)
