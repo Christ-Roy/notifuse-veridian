@@ -65,7 +65,8 @@ const overview = overviewOf(
 const workspace = {
   ...mockWorkspace,
   settings: { ...mockWorkspace.settings, timezone: 'UTC', email_tracking_enabled: false, default_language: 'en', languages: ['en'] },
-  integrations: []
+  // Une boîte d'envoi reliée, comme les profils ci-dessous le supposent : sans elle, l'accueil « Reliez la boîte… » couvre l'écran.
+  integrations: [{ id: 'boite-1', name: 'Boîte', type: 'email', email_provider: { kind: 'smtp', senders: [] } }]
 }
 
 async function stubApi(page: Page, locale: 'en' | 'fr') {

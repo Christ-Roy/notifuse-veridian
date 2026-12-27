@@ -272,6 +272,18 @@ export async function loginViaAutoLogin(page: Page, autoLoginUrl: string): Promi
       `auto-login échoué : auth_token=${authToken?.slice(0, 20) ?? 'null'}... (length=${authToken?.length ?? 0})`
     )
   }
+  // Un compte né du Hub est en français (fiche 80) et la suite lit des libellés anglais : on règle la langue comme une personne le ferait.
+  const langue = await page.evaluate(async (jeton) => {
+    const r = await fetch('/api/user.updateLanguage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+      body: JSON.stringify({ language: 'en' })
+    })
+    return r.status
+  }, authToken)
+  if (langue !== 200) throw new Error(`langue de la console non réglée : HTTP ${langue}`)
+  // Un espace neuf n'a pas de boîte d'envoi : l'accueil « Reliez la boîte… » s'ouvre et couvre l'écran. On le ferme quand il gêne un geste.
+  await page.addLocatorHandler(page.getByRole('button', { name: /^(Later|Plus tard)$/ }), (bouton) => bouton.click())
   // Laisse le frontend hydrater + charger workspaces.
   await page.waitForTimeout(2000)
 }

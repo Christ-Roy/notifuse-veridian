@@ -172,10 +172,10 @@ test.describe('Veridian-managed mode — UI guards', () => {
       'User happens to be root (ROOT_EMAIL match) — UI gate intentionally lets root through',
     );
 
-    // Anti-régression UI : la chaîne "New workspace" ne doit pas apparaître
+    // Anti-régression UI : la chaîne "New workspace" (« Nouvel espace de travail » : un compte du Hub est en français) ne doit pas apparaître
     // visiblement dans le viewport (le bouton est gated par isRootUser).
     const bodyText = await page.locator('body').innerText();
-    expect(bodyText.toLowerCase()).not.toContain('new workspace');
+    expect(bodyText).not.toMatch(/new workspace|nouvel espace de travail/i);
   });
 
   test('navigation directe vers /console/workspace/create + tentative POST → 403 visible', async ({
