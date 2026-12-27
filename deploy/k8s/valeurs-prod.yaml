@@ -65,7 +65,7 @@ composants:
       VERIDIAN_CSP_MODE: enforce
       VERIDIAN_MX_HOST: mx.veridian.site
       # Domaines d'envoi achetés (fiche 121) : chacun déclaré à son espace, sinon l'attrape-tout ne les range pas.
-      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon,obrilune.com=robertbrunon
+      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon,obrilune.com=robertbrunon,harnwick.com=robertbrunon
       # Réponses des profils Gmail (fiche 112).
       VERIDIAN_REPLY_DOMAIN: reponses.veridian.site
       # Boîtes louées : TLS terminé par Traefik (443 par nom), PROXY v2 exigé (la vraie IP du client).
@@ -154,7 +154,7 @@ composants:
     commande: [python3, /veille/domaines-veille.py]
     fichiers: { /veille/domaines-veille.py: domaines-veille.py }
     env:
-      DOMAINES_SURVEILLES: obrilune.com:vd20261269be8f
+      DOMAINES_SURVEILLES: obrilune.com:vd20261269be8f,harnwick.com:vd202612f0827f
     ressources: { cpu: 10m, memoire: 32Mi, memoireMax: 64Mi }
     dureeMax: 300
     essais: 0
