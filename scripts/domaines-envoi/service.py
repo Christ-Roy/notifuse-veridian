@@ -167,6 +167,8 @@ def mettre_en_service(domaine: str, relais: str = "ovh-dev") -> int:
 def tour(maintenant: datetime | None = None) -> int:
     """Une passe de la tâche planifiée. Silencieuse quand il n'y a rien à faire."""
     t = (maintenant or datetime.now(d.PARIS)).astimezone(d.PARIS)
+    if maintenant is None:  # passage planifié : la cible (parc.tsv) et le journal se lisent à jour de la branche
+        sh(["git", "-C", str(DEPOT), "pull", "-q", "--ff-only", "origin", "veridian"])
     parc = {l[0]: int(l[1]) for l in d.lire_tsv(PARC)[1:] if l[0] in RELAIS}  # relais -> cible (Robert)
     achetes = d.achats()
     besoin = [(rel,) for rel, cible in parc.items() if sum(1 for a in achetes if a.get("relais") == rel) < cible]
