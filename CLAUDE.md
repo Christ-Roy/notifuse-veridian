@@ -134,6 +134,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
 - `119` **base partagée** (RLS) : conception, étapes, risques ; dépilage borné
 - `120` **contrat KumoMTA** : champs, retour, ce qui gêne
+- `121` **achat des domaines d'envoi** : trois règles de Robert, `scripts/domaines-envoi/`
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel
