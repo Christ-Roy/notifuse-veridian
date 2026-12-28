@@ -26,6 +26,10 @@ Hors portée : l'envoi Gmail par le Hub (fiche 112) et les fournisseurs HTTP (au
 
 🔴 **La pause d'un profil (`veridian_paused`, fiche 54) fait changer d'adresse les relances.** Ne pas la poser pour une boîte refusée.
 
+**Rattrapage des réponses** (`queue/veridian_imap_catchup.go`). La détection qui sort une personne de sa séquence ne cherchait que 7 jours
+en arrière : après une panne de six semaines, les réponses de la panne n'arrêtaient aucune relance. Elle remonte maintenant jusqu'au
+dernier message traité avant ces 7 jours, moins un jour, 120 jours au plus.
+
 **Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : boîte plus lue depuis 24 h, ou refusée à l'envoi, ou serveur muet. Critique à la
 première fois, rappel à 7 jours, silence sinon. La règle Grafana `vrd-mail-releve-imap-en-panne` existait, au rang d'avertissement que
 personne ne reçoit. Quoi faire : le client remet un mot de passe d'application ; on ne change rien à sa place (loi 8).

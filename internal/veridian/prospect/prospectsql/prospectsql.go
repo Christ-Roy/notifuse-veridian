@@ -106,6 +106,20 @@ var Rattrapage = append(append([]string{}, Functions...), `UPDATE veridian_mail_
 var Reclassement = append(append([]string{}, Functions...), `UPDATE veridian_mail_message m SET prospect = `+RuleSQL("m.contact_email", "m.subject", lienCommercial("m.link"), "(m.to_addrs || m.cc_addrs)", "ARRAY["+sqlList(IdentitesCommerciales)+"]::text[]")+`
 		WHERE m.direction = 'in'`)
 
+// adressePersonnelle : l'identité d'envoi `a` est le Gmail (ou équivalent) d'une personne. Tout son courrier y arrive : une publicité
+// adressée à elle n'est pas une réponse de prospect. Il faut alors une marque de réponse dans l'objet (28/12/2026 : 744 publicités
+// affichées comme réponses chez arnaudcapitaine07, 6 610 chez nkierikillian). Nos propres domaines figurent dans la liste des
+// messageries pour une autre raison (deux collègues n'y sont pas des collègues) : ils ne comptent pas ici.
+const adressePersonnelle = `(veridian_webmail_domain(split_part(lower(a), '@', 2)) AND NOT veridian_own_domain(split_part(lower(a), '@', 2)))`
+
+// Publicites (V103) : retire la marque « prospect » aux mails que seule cette branche avait marqués, et à eux seuls : aucun lien avec
+// un envoi, adressés uniquement à des adresses personnelles, sans marque de réponse.
+var Publicites = []string{`UPDATE veridian_mail_message m SET prospect = FALSE
+		WHERE m.direction = 'in' AND m.prospect AND m.kind = 'other' AND cardinality(m.to_addrs || m.cc_addrs) > 0
+		  AND NOT EXISTS (SELECT 1 FROM unnest(m.to_addrs || m.cc_addrs) a WHERE NOT ` + adressePersonnelle + `)
+		  AND lower(m.subject) !~ '` + reMarque + `'
+		  AND NOT ` + RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", "'{}'::text[]")}
+
 // RuleSQL rend l'expression booléenne de la règle. contact, subject, linked, to (destinataires et copie, text[]) et
 // identities (adresses d'envoi, text[]) sont des fragments SQL (paramètres $n ou colonnes) : l'ingestion et le rattrapage
 // évaluent exactement la même règle.
@@ -119,7 +133,7 @@ func RuleSQL(contact, subject, linked, to, identities string) string {
 		OR (lower(%[4]s) ~ '%[6]s' AND veridian_subject_key(%[4]s) <> ''
 			AND veridian_subject_key(%[4]s) IN (SELECT veridian_subject_key(o.subject) FROM veridian_mail_message o WHERE %[9]s))
 		OR (lower(%[4]s) ~ '%[6]s' AND EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE veridian_own_domain(split_part(lower(a), '@', 2))))
-		OR (EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE lower(a) = ANY (%[7]s))
+		OR (EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE lower(a) = ANY (%[7]s) AND (NOT `+adressePersonnelle+` OR lower(%[4]s) ~ '%[6]s'))
 			AND lower(split_part(%[1]s, '@', 1)) !~ '%[8]s'))`,
 		contact, dom, linked, subject, to, reMarque, identities, technicalSenders, envoi, historiqueCommercial)
 }

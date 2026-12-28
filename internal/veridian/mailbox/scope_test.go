@@ -121,11 +121,11 @@ func TestPurgeOutOfScope(t *testing.T) {
 	// un courrier déjà traité par un humain reste
 	db.Exec(`UPDATE veridian_mail_message SET handled_at = NOW(), handled_by = 'hugo' WHERE mailbox_uid = 3 AND mailbox_integration_id = 'imap1'`)
 
-	n, err := s.PurgeOutOfScope(ctx, "ws1", "imap1")
+	n, err := s.PurgeOutOfScope(ctx, "ws1", "imap1", false)
 	if err != nil || n != 1 {
 		t.Fatalf("attendu 1 message retiré (le courrier courant non traité), obtenu %d (%v)", n, err)
 	}
-	n2, err := s.PurgeOutOfScope(ctx, "ws1", "imap1")
+	n2, err := s.PurgeOutOfScope(ctx, "ws1", "imap1", false)
 	if err != nil || n2 != 0 {
 		t.Fatalf("la purge doit être idempotente: %d %v", n2, err)
 	}
@@ -191,9 +191,69 @@ func TestBoxFor_DefaultScopeFiltersWithoutPurging(t *testing.T) {
 		t.Fatal("la reponse a un de nos envois doit etre rangee")
 	}
 	s := NewSyncer(st, ing, nil, nil, logger.NewLogger())
-	s.purgeOutOfScope(ctx, "ws", "g", b.SetScope)
+	s.purgeOutOfScope(ctx, "ws", "g", b.SetScope, b.Personal)
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM veridian_mail_message WHERE id = 'deja'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("courrier deja range retire sans reglage : %d %v", n, err)
+	}
+}
+
+// La boîte d'une personne garde la réponse d'un contact écrite dans un mail neuf ; une boîte de service reste stricte.
+func TestInBoxScope_BoitePersonnelle(t *testing.T) {
+	sender := &Link{MatchType: "sender"}
+	perso := BoxInfo{Scope: domain.VeridianReturnIMAPScopeReplies, Personal: true}
+	service := BoxInfo{Scope: domain.VeridianReturnIMAPScopeReplies}
+	for _, k := range []Kind{KindReplyHuman, KindReplyAuto} {
+		if !InBoxScope(perso, k, sender) {
+			t.Errorf("%s d'un contact écartée d'une boîte personnelle", k)
+		}
+		if InBoxScope(service, k, sender) {
+			t.Errorf("%s reliée par l'expéditeur gardée dans une boîte de service", k)
+		}
+	}
+	if InBoxScope(perso, KindOther, nil) || InBoxScope(perso, KindReplyHuman, nil) || InBoxScope(perso, KindBounceHard, nil) {
+		t.Error("le courrier privé reste écarté")
+	}
+	ws := &domain.Workspace{Integrations: domain.Integrations{{ID: "g", Type: domain.IntegrationTypeIMAP, IMAPSettings: &domain.IMAPSettings{Host: "imap.gmail.com", Username: "c@gmail.com"}}}}
+	if !BoxFor(ws, &ws.Integrations[0]).Personal {
+		t.Error("un Gmail entier est la boîte d'une personne")
+	}
+}
+
+// Portée posée sur le Gmail d'un client : la purge retire la publicité, jamais une réponse, un rebond ou un mail d'un contact.
+func TestPurgeOutOfScope_BoitePersonnelle(t *testing.T) {
+	s, db := testStore(t)
+	ctx := context.Background()
+	if _, err := db.Exec(`INSERT INTO message_history (id, contact_email, automation_id) VALUES ('h1', 'jean@acme.fr', 'auto-1')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []struct{ id, kind, from, subject, link string }{
+		{"pub", "other", "promo@temuemail.com", "Votre colis", ""},
+		{"perso", "other", "maman@orange.fr", "Dimanche", ""},
+		{"rep-expediteur", "reply_human", "jean@acme.fr", "Bonjour", `{"match_type":"sender"}`},
+		{"auto-expediteur", "reply_auto", "jean@acme.fr", "Absence", `{"match_type":"sender"}`},
+		{"rep-reference", "reply_human", "jean@acme.fr", "Re: x", `{"match_type":"message_id"}`},
+		{"rebond-sans-lien", "bounce_hard", "mailer-daemon@acme.fr", "Undelivered", ""},
+		{"collegue", "other", "marie@acme.fr", "Votre message", ""},
+	} {
+		var link any
+		if l.link != "" {
+			link = l.link
+		}
+		if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, workspace_id, direction, kind, mailbox_integration_id, thread_id, contact_email, from_addr, subject, occurred_at, link)
+			VALUES ($1, 'ws1', 'in', $2, 'g', 't-'||$1, $3, $3, $4, NOW(), $5)`, l.id, l.kind, l.from, l.subject, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.PurgeOutOfScope(ctx, "ws1", "g", true)
+	if err != nil || n != 2 {
+		t.Fatalf("retirés %d (%v), attendu 2 : la publicité et le mail privé", n, err)
+	}
+	var restes string
+	if err := db.QueryRow(`SELECT string_agg(id, ' ' ORDER BY id) FROM veridian_mail_message WHERE direction = 'in'`).Scan(&restes); err != nil {
+		t.Fatal(err)
+	}
+	if want := "auto-expediteur collegue rebond-sans-lien rep-expediteur rep-reference"; restes != want {
+		t.Errorf("restent %q, attendu %q", restes, want)
 	}
 }

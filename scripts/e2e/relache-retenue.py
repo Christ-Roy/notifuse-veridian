@@ -40,10 +40,11 @@ def run():
     banc.refuser()
     if not ap.wait(lambda: len(banc.en_file()) >= N, 1200, 5):
         raise ap.NonAbouti(f"{len(banc.en_file())} relances en file sur {N}")
-    time.sleep(90)  # chacune a rencontré le refus
+    banc.patienter(90)  # chacune a rencontré le refus
     outil("tenir", a)
     ap.case("l'outil retient les six relances", file("paused") == N and file("pending") == 0, f"{file('paused')} retenues, {file('pending')} en attente")
-    time.sleep(150)
+    banc.patienter(150)
+    banc.refus_tenu()
     etapes = ap.sql("SELECT string_agg(DISTINCT status || ' ' || coalesce(current_node_id,''), ', ') FROM contact_automations WHERE automation_id = 'suivi'")
     ap.case("retenues : rien ne part, personne n'avance ni ne sort", banc.partis(gens, a) == N and etapes == "sending j1", f"{banc.partis(gens, a)} mails partis, {etapes}")
 

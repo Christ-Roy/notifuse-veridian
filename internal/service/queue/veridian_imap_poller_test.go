@@ -622,3 +622,55 @@ func TestVeridianIMAPPoller_PollWorkspaceNowRespectsMaxAge(t *testing.T) {
 	require.NoError(t, p.PollWorkspaceNow(context.Background(), "ws1", 30*time.Second))
 	assert.Equal(t, 1, dialer.dialCount, "boîte relevée à l'instant : sautée")
 }
+
+// boiteDatee ne rend que les messages reçus depuis la date demandée, comme un vrai serveur.
+type boiteDatee struct {
+	*fakeIMAPClient
+	recus map[uint32]time.Time
+}
+
+func (b *boiteDatee) SearchSince(_ context.Context, since time.Time) ([]uint32, error) {
+	var out []uint32
+	for u := uint32(1); int(u) <= len(b.recus); u++ {
+		if !b.recus[u].Before(since) {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+type composeur struct{ client veridianIMAPClient }
+
+func (c composeur) Dial(context.Context, *domain.IMAPSettings) (veridianIMAPClient, error) {
+	return c.client, nil
+}
+
+// La boîte d'un client, coupée 44 jours : tout ce qui est arrivé pendant la panne est traité, même en plusieurs lots.
+func TestVeridianIMAPPoller_RattrapeUneBoiteCoupeeSixSemaines(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	wsRepo.EXPECT().List(gomock.Any()).Return([]*domain.Workspace{imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())}, nil).AnyTimes()
+
+	coupure := time.Now().Add(-44 * 24 * time.Hour)
+	repo := &uidVus{vus: map[uint32]time.Time{1: coupure.Add(-48 * time.Hour), 2: coupure}}
+	boite := &boiteDatee{fakeIMAPClient: &fakeIMAPClient{uidValidity: 7}, recus: map[uint32]time.Time{}}
+	pendant := maxIMAPMessagesPerPoll*2 + 10
+	for u := uint32(1); int(u) <= pendant+2; u++ {
+		recu := coupure.Add(time.Duration(u) * time.Hour)
+		if u <= 2 {
+			recu = repo.vus[u]
+		}
+		boite.recus[u] = recu
+		boite.messages = append(boite.messages, &domain.VeridianIMAPMessage{UID: u})
+	}
+	recu := &recordingConsumer{name: "reponses"}
+	p := NewVeridianIMAPPollerService(wsRepo, repo, newTestLogger(ctrl), 0, 0)
+	p.dialer = composeur{boite}
+	p.RegisterConsumer(recu)
+	for i := 0; i < 4; i++ {
+		p.lastPolledAt = map[string]time.Time{}
+		p.runOnce(context.Background())
+	}
+	require.Equal(t, pendant, recu.count(), "chaque message de la panne est traité, une seule fois")
+}

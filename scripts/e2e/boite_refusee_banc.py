@@ -2,6 +2,7 @@
 puits de préproduction refuse sur commande (deploy/k8s/valeurs-staging.yaml : /tmp/refus/<identifiant> existe = 535)."""
 import subprocess
 import sys
+import time
 
 import autopause as ap  # espace, puits, séquences et base
 
@@ -17,6 +18,14 @@ def _puits(commande):
 
 def refuser():
     _puits(f"mkdir -p /tmp/refus && touch /tmp/refus/{LOGIN}")
+
+
+def refus_tenu():
+    """Le refus vit dans le pod : un redémarrage (livraison, préproduction endormie) l'efface, et l'épreuve ne jugerait plus rien."""
+    try:
+        _puits(f"test -e /tmp/refus/{LOGIN}")
+    except ap.NonAbouti:
+        raise ap.NonAbouti("la préproduction a redémarré pendant l'épreuve : le refus simulé a disparu, rien n'est jugé")
 
 
 def accepter():
@@ -102,6 +111,14 @@ def premiers_mails(gens, boite):
     ap.enroll("suivi", gens)
     if not ap.wait(lambda: partis(gens, boite) >= len(gens), 900, 5):
         raise ap.NonAbouti(f"les premiers mails ne sont pas partis de A : {partis(gens, boite)} sur {len(gens)} ; file {en_file()[:4]}")
+
+
+def patienter(secondes):
+    """Attend en tenant la préproduction éveillée (elle s'endort sans visite)."""
+    fin = time.time() + secondes
+    while time.time() < fin:
+        ap.cli("version", check=False)
+        time.sleep(min(30, max(0, fin - time.time())))
 
 
 def lancer(run):

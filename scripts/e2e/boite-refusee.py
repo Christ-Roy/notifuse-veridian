@@ -10,7 +10,6 @@ Avant le correctif : trois essais usés en quelques minutes, puis les personnes 
 Sortie : 0 tient, 1 une case est fausse, 2 non abouti.   Usage : boite-refusee.py [--keep]"""
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autopause as ap  # noqa: E402
@@ -28,7 +27,8 @@ def run():
     ap.log("premiers mails partis de A ; A est maintenant refusée, B est dans la rotation")
     if not ap.wait(lambda: len(banc.en_file()) >= 2 or banc.echecs() > 0, 900, 5):
         raise ap.NonAbouti("les relances ne sont pas passées en file")
-    time.sleep(TROIS_ESSAIS)
+    banc.patienter(TROIS_ESSAIS)
+    banc.refus_tenu()
     file = banc.en_file()
     ap.case("les relances attendent leur boîte, sans essai usé", file == [f"mailbox_auth_refused|{a}|0"] * 2, file)
     ap.case("aucune relance n'est partie de l'autre boîte", banc.partis(anciens, b) == 0, f"{banc.partis(anciens, b)} par B")
@@ -55,7 +55,7 @@ def run():
     ap.enroll("suivi", tardif)
     if not ap.wait(lambda: len(banc.en_file()) >= 1 or banc.echecs() > 0, 600, 5):
         raise ap.NonAbouti("le mail vers le serveur muet n'est pas passé en file")
-    time.sleep(TROIS_ESSAIS)
+    banc.patienter(TROIS_ESSAIS)
     file = banc.en_file()
     ap.case("serveur muet : le mail attend, sans essai usé", len(file) == 1 and file[0].endswith("|0"), file)
     ap.case("serveur muet : personne ne sort, aucun échec inscrit", banc.sorties() == "" and banc.echecs() == 0, banc.sorties() or f"{banc.echecs()} échec")

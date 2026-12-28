@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -130,4 +131,31 @@ func TestVeridianIMAPUIDSeenRepository_MarkSeen(t *testing.T) {
 		require.Error(t, err)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
+}
+
+func TestVeridianIMAPUIDSeenRepository_LastSeenBefore(t *testing.T) {
+	ctx := context.Background()
+	const q = `SELECT MAX\(seen_at\) FROM veridian_imap_uid_seen WHERE workspace_id = \$1 AND integration_id = \$2 AND seen_at < \$3`
+	type lastSeen interface {
+		LastSeenBefore(ctx context.Context, workspaceID, integrationID string, before time.Time) (time.Time, error)
+	}
+	avant := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	vu := time.Date(2026, 11, 14, 15, 53, 12, 0, time.UTC)
+
+	db, mock := newMockSystemDB(t)
+	repo, ok := NewVeridianIMAPUIDSeenRepository(db).(lastSeen)
+	require.True(t, ok, "sans cette capacité, le poller retombe en silence sur 7 jours")
+	mock.ExpectQuery(q).WithArgs("ws1", "int1", avant).WillReturnRows(sqlmock.NewRows([]string{"max"}).AddRow(vu))
+	mock.ExpectQuery(q).WithArgs("ws1", "neuve", avant).WillReturnRows(sqlmock.NewRows([]string{"max"}).AddRow(nil))
+	mock.ExpectQuery(q).WithArgs("ws1", "int1", avant).WillReturnError(errors.New("base muette"))
+
+	got, err := repo.LastSeenBefore(ctx, "ws1", "int1", avant)
+	require.NoError(t, err)
+	assert.Equal(t, vu, got)
+	got, err = repo.LastSeenBefore(ctx, "ws1", "neuve", avant)
+	require.NoError(t, err)
+	assert.True(t, got.IsZero(), "boîte neuve")
+	_, err = repo.LastSeenBefore(ctx, "ws1", "int1", avant)
+	assert.Error(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }

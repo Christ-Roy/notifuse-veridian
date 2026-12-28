@@ -13,6 +13,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -121,4 +122,17 @@ func (r *veridianIMAPUIDSeenRepository) MarkSeen(
 		return fmt.Errorf("insert seen uids: %w", err)
 	}
 	return nil
+}
+
+// LastSeenBefore rend la date du dernier message traité avant `before` pour cette boîte, tous dossiers ; zéro si aucun. Le
+// poller en déduit jusqu'où remonter après une panne (queue/veridian_imap_catchup.go).
+func (r *veridianIMAPUIDSeenRepository) LastSeenBefore(ctx context.Context, workspaceID, integrationID string, before time.Time) (time.Time, error) {
+	var last sql.NullTime
+	err := r.systemDB.QueryRowContext(ctx,
+		`SELECT MAX(seen_at) FROM veridian_imap_uid_seen WHERE workspace_id = $1 AND integration_id = $2 AND seen_at < $3`,
+		workspaceID, integrationID, before).Scan(&last)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("last seen uid: %w", err)
+	}
+	return last.Time, nil
 }

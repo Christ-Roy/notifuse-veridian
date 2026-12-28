@@ -29,6 +29,8 @@ type BoxInfo struct {
 	// SetScope : la portee reglee sur le profil. Seule une portee REGLEE retire le courrier deja range ; celle qu'une boite
 	// personnelle prend par defaut ne vaut que pour le courrier a venir.
 	SetScope string
+	// Personal : la boite entiere d'une personne (IsPersonalBox). Sa portee garde aussi la reponse d'un contact sans reference.
+	Personal bool
 	// Owners : adresses des profils du workspace, pour ranger par adresse de réception (owner.go).
 	Owners Owners
 }
@@ -145,7 +147,7 @@ func (g *Ingestor) IngestRaw(ctx context.Context, ws string, box BoxInfo, ref Ma
 	// Un rebond hors portée (boîte « replies », envoi d'origine qui n'est pas le nôtre : courrier
 	// d'un salarié) n'est ni rangé ni appliqué : ce n'est pas un rebond de nos envois.
 	bounce := bounceOf(verdict, link, profile)
-	if !InScope(box.Scope, verdict.Kind, link) {
+	if !InBoxScope(box, verdict.Kind, link) {
 		g.log.WithFields(map[string]interface{}{
 			"workspace_id": ws, "integration_id": ref.IntegrationID, "uid": ref.UID, "kind": string(verdict.Kind),
 		}).Debug("Mailbox: message outside the mailbox scope, skipped")

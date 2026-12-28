@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
 )
 
 // InScope dit si un mail entrant doit etre range dans la boite unifiee.
@@ -28,6 +29,16 @@ func InScope(scope string, kind Kind, link *Link) bool {
 		return false
 	}
 	return link != nil && link.MatchType == "message_id"
+}
+
+// InBoxScope : InScope, plus une indulgence pour la boîte d'une PERSONNE (28/12/2026, fiche 105). Là, un mail humain ou automatique
+// venu d'un contact de l'espace est gardé même sans référence à notre envoi : le prospect a répondu dans un mail neuf. Une boîte
+// de service (commerciale@, logistique@) reste stricte : ses contacts lui écrivent aussi pour tout autre chose.
+func InBoxScope(box BoxInfo, kind Kind, link *Link) bool {
+	if InScope(box.Scope, kind, link) {
+		return true
+	}
+	return box.Personal && (kind == KindReplyHuman || kind == KindReplyAuto) && link != nil && link.MatchType == "sender"
 }
 
 // personalHosts : messageries grand public ou de bureau, ou une boite est d'abord celle d'une PERSONNE.
@@ -72,13 +83,25 @@ WHERE m.direction = 'in' AND m.mailbox_integration_id = $1 AND m.handled_at IS N
   AND NOT (m.kind <> 'other' AND COALESCE(m.link->>'match_type', '') = 'message_id')
   AND NOT EXISTS (SELECT 1 FROM veridian_mail_message d WHERE d.duplicate_of = m.id)`
 
-// PurgeOutOfScope applique PurgeOutOfScopeSQL a la boite integrationID du workspace ws. Idempotent.
-func (s *Store) PurgeOutOfScope(ctx context.Context, ws, integrationID string) (int64, error) {
+// PurgePersonalSQL : la meme purge pour la boite d'une PERSONNE, qui ne perd aucune reponse possible (28/12/2026). Reste en plus :
+// toute reponse ou tout rebond, meme relie par le seul expediteur ; et tout mail dont l'expediteur, son domaine ou l'objet
+// « Re: » designent un de nos envois (prospectsql.RuleSQL, sans la branche des identites, qui prend une publicite pour une
+// reponse). Mesure chez arnaudcapitaine07 : 920 messages retires par l'autre, dont 19 vraies reponses.
+var PurgePersonalSQL = PurgeOutOfScopeSQL + `
+  AND m.kind = 'other'
+  AND NOT ` + prospectsql.RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", "'{}'::text[]")
+
+// PurgeOutOfScope applique la purge a la boite integrationID du workspace ws. Idempotent.
+func (s *Store) PurgeOutOfScope(ctx context.Context, ws, integrationID string, personal bool) (int64, error) {
 	db, err := s.db(ctx, ws)
 	if err != nil {
 		return 0, err
 	}
-	res, err := db.ExecContext(ctx, PurgeOutOfScopeSQL, integrationID)
+	q := PurgeOutOfScopeSQL
+	if personal {
+		q = PurgePersonalSQL
+	}
+	res, err := db.ExecContext(ctx, q, integrationID)
 	if err != nil {
 		return 0, err
 	}

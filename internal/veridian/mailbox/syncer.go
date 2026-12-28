@@ -88,6 +88,7 @@ func BoxFor(ws *domain.Workspace, integ *domain.Integration) BoxInfo {
 		break
 	}
 	b.Scope = EffectiveScope(b.SetScope, integ.IMAPSettings)
+	b.Personal = IsPersonalBox(integ.IMAPSettings)
 	return b
 }
 
@@ -113,7 +114,7 @@ func (s *Syncer) SyncBox(ctx context.Context, ws *domain.Workspace, integ *domai
 	box := BoxFor(ws, integ)
 	folder := integ.IMAPSettings.GetFolder()
 	log := s.log.WithFields(map[string]interface{}{"workspace_id": ws.ID, "integration_id": integ.ID})
-	s.purgeOutOfScope(ctx, ws.ID, integ.ID, box.SetScope)
+	s.purgeOutOfScope(ctx, ws.ID, integ.ID, box.SetScope, box.Personal)
 	s.reassignOwners(ctx, ws.ID, box.Owners)
 
 	state, err := s.store.GetSync(ctx, ws.ID, integ.ID, folder)
@@ -221,7 +222,7 @@ func (s *Syncer) SyncBox(ctx context.Context, ws *domain.Workspace, integ *domai
 
 // purgeOutOfScope retire de la boîte unifiée, une fois par démarrage, ce qu'une boîte à portée « replies » n'aurait pas rangé
 // (courrier courant rangé avant la pose de la portée). Sans portée : rien. Une erreur est consignée et réessayée au passage suivant.
-func (s *Syncer) purgeOutOfScope(ctx context.Context, ws, integrationID, scope string) {
+func (s *Syncer) purgeOutOfScope(ctx context.Context, ws, integrationID, scope string, personal bool) {
 	if scope != domain.VeridianReturnIMAPScopeReplies {
 		return
 	}
@@ -232,7 +233,7 @@ func (s *Syncer) purgeOutOfScope(ctx context.Context, ws, integrationID, scope s
 	if done {
 		return
 	}
-	n, err := s.store.PurgeOutOfScope(ctx, ws, integrationID)
+	n, err := s.store.PurgeOutOfScope(ctx, ws, integrationID, personal)
 	if err != nil {
 		s.log.WithFields(map[string]interface{}{"workspace_id": ws, "integration_id": integrationID, "error": err.Error()}).Warn("Mailbox: out-of-scope purge failed, will retry")
 		return

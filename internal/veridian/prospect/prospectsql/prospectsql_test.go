@@ -35,7 +35,8 @@ func TestRuleSQL_CinqBranches(t *testing.T) {
 		"lower(o.contact_email) = lower($1::text))":                                                          1, // branche 2 (envoi enregistré)
 		"NOT veridian_webmail_domain":                                                                        1, // branche 3
 		"veridian_subject_key($2::text) IN":                                                                  1, // branche 4
-		"veridian_own_domain":                                                                                1, // branche 5
+		"veridian_own_domain(split_part(lower(a), '@', 2))))":                                                1, // branche 5
+		"AND (NOT (veridian_webmail_domain(split_part(lower(a), '@', 2)) AND NOT veridian_own_domain":        1, // branche 7 : adresse personnelle
 		"o.kind = 'sent' AND (COALESCE(o.link->>'broadcast_id'":                                              2, // branches 2 et 4
 	}
 	for morceau, n := range attendu {

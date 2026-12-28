@@ -134,3 +134,16 @@ les boutons « Refus » et « Réponses automatiques » de Plus de filtres les r
 « Intérêt minimum » (Tous, 25+, 50+, 75+, URL `min`) envoie `interest_min` : un message pas encore noté (≈ 8 s après
 l'ingestion) est masqué tant qu'un seuil est actif. Tri par défaut : date, le plus récent en haut (`sort` absent).
 Règles : `vueListParams`, `interestListParams` (`console/src/components/mail/veridian_mail_rules.ts`).
+
+## Le Gmail personnel d'un client (28/12/2026)
+
+Robert, sur l'espace d'Arnaud : « pourquoi y'a des vieux mail […] faut que ce sois que la prospection ». Mesuré : 756 publicités (Temu,
+LinkedIn, Boulanger…) marquées « réponse de prospect » chez `arnaudcapitaine07`, 6 601 chez `nkierikillian`.
+- **Cause.** La branche « adressé à une identité commerciale » : quand cette identité est le Gmail d'une personne, tout son courrier y
+  arrive. Désormais, une adresse de messagerie grand public exige en plus une marque de réponse (« Re: ») dans l'objet. V103 retire la
+  marque aux lignes déjà rangées, à elles seules ; rien n'est supprimé.
+- **Portée « replies » d'une boîte personnelle** (`InBoxScope`) : la réponse d'un contact écrite dans un mail neuf, sans référence à notre
+  envoi, est gardée. Une boîte de service (`commerciale@`, `logistique@`) reste stricte.
+- **Purge d'une boîte personnelle** (`PurgePersonalSQL`), seulement quand la portée est ÉCRITE sur le profil : elle ne retire que des
+  `other` que rien ne relie à un envoi. Chez Arnaud : 893 retirés, les 132 réponses et rebonds restent (l'ancienne purge en perdait 19).
+  Les mails restent dans Gmail : seule la copie de Notifuse part.

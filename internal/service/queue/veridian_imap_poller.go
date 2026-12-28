@@ -25,7 +25,8 @@ package queue
 // Fenêtre SEARCH SINCE : on ne rapatrie que les messages reçus depuis
 // `lookbackWindow` (défaut 7j) pour borner le travail sur une grosse boîte au
 // premier branchement. L'idempotence durable (uid_seen) garantit qu'un message
-// déjà traité dans cette fenêtre n'est jamais re-dispatché.
+// déjà traité dans cette fenêtre n'est jamais re-dispatché. Une boîte restée injoignable plus longtemps
+// que la fenêtre la fait remonter jusqu'à sa dernière relève (veridian_imap_catchup.go).
 
 import (
 	"context"
@@ -333,7 +334,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 
 	uidValidity := client.UIDValidity()
 	folder := settings.GetFolder()
-	since := time.Now().UTC().Add(-s.lookbackWindow)
+	since := s.veridianSearchSince(ctx, workspaceID, integrationID, time.Now().UTC(), log)
 
 	// 1) UID seuls (aucun corps), 2) écart des UID déjà vus en base, 3) rapatriement
 	// des seuls neufs, les plus anciens d'abord. Avant le 23/12/2026, les corps

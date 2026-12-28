@@ -103,6 +103,9 @@ func TestProspect_Regle(t *testing.T) {
 		{"Fwd: d'un prospect a notre adresse", "takai@free.fr", "Fwd: Takai Karate : un graveur laser", false, true, []string{"robert.brunon@veridian.site"}},
 		{"reponse automatique a notre adresse", "mediateur@mediateur-mobilians.fr", "Réponse automatique : Speedy : un graveur laser", false, true, []string{"r.brunon@agence-veridian.fr"}},
 		{"newsletter a notre adresse sans prefixe de reponse", "news@newsletter-x.fr", "Offres du mois", false, false, []string{"robert.brunon@veridian.site"}},
+		{"publicite au Gmail personnel d'un client : pas une reponse (744 chez arnaudcapitaine07)", "promo@eu.temuemail.com", "Votre colis gratuit", false, false, []string{"client.perso@gmail.com"}},
+		{"reponse sans reference, au Gmail personnel : la marque de reponse suffit", "pdg@inconnu.fr", "Re: candidature", false, true, []string{"client.perso@gmail.com"}},
+		{"contact deja ecrit, mail neuf au Gmail personnel", "client@acme.fr", "Votre proposition", false, true, []string{"client.perso@gmail.com"}},
 	}
 	for _, c := range cas {
 		got, err := s.ProspectOf(ctx, "ws1", c.contact, c.subject, c.to, c.linked)
@@ -406,6 +409,40 @@ func TestProspect_Reclassement(t *testing.T) {
 		}
 		if got != w {
 			t.Errorf("%s : prospect=%v, attendu %v", id, got, w)
+		}
+	}
+}
+
+// V103 : les publicités déjà rangées comme réponses sortent, et elles seules.
+func TestProspect_PublicitesHorsProspection(t *testing.T) {
+	_, db := testStore(t)
+	seedHistorique(t, db)
+	perso, pro := "client.perso@gmail.com", "jean-claude.benard@messagerie-nord-776.fr"
+	for _, l := range []struct {
+		id, kind, from, subject, to string
+		want                        bool
+	}{
+		{"pub", "other", "promo@eu.temuemail.com", "Votre colis gratuit", perso, false},
+		{"re", "other", "pdg@inconnu.fr", "Re: candidature", perso, true},
+		{"contact", "other", "client@acme.fr", "Votre proposition", perso, true},
+		{"collegue", "other", "martin@acme.fr", "Devis", perso, true},
+		{"identite-pro", "other", "contact@domaineericgelly.fr", "Bonjour", pro, true},
+		{"reponse", "reply_human", "autre@inconnu.fr", "Merci", perso, true},
+	} {
+		if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, to_addrs, subject, occurred_at, prospect)
+			VALUES ($1, 'in', $2, 't-'||$1, $3, $3, ARRAY[$4]::text[], $5, NOW(), TRUE)`, l.id, l.kind, l.from, l.to, l.subject); err != nil {
+			t.Fatal(err)
+		}
+		defer func(id string, want bool) {
+			var got bool
+			if err := db.QueryRow(`SELECT prospect FROM veridian_mail_message WHERE id = $1`, id).Scan(&got); err != nil || got != want {
+				t.Errorf("%s : prospect=%v, attendu %v (%v)", id, got, want, err)
+			}
+		}(l.id, l.want)
+	}
+	for _, q := range prospectsql.Publicites {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("V103: %v", err)
 		}
 	}
 }
