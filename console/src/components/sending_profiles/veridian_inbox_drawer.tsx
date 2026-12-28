@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Drawer, Form, Input, InputNumber, Space, Switch } from 'antd'
+import { Alert, Button, Checkbox, Drawer, Form, Input, InputNumber, Space, Switch } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 
-import type { Integration } from '../../services/api/types'
+import type { Integration, Workspace } from '../../services/api/types'
 import { saveInbox } from './veridian_profile_ops'
+import { applySendingPassword, sendingTwins, SendingPasswordRefused } from './veridian_shared_password'
 
 interface Props {
   open: boolean
@@ -12,6 +13,9 @@ interface Props {
   inbox: Integration | null
   onClose: () => void
   onSaved: (inboxId: string) => void
+  // Pour proposer le même mot de passe à l'envoi quand l'adresse est la même.
+  workspace?: Workspace
+  ownerEmail?: string
 }
 
 interface Values {
@@ -26,15 +30,19 @@ interface Values {
 
 // Boîte IMAP de retour (réponses et rejets). Le mot de passe est en écriture seule :
 // à l'édition, le laisser vide conserve celui qui est stocké.
-export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved }: Props) {
+export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved, workspace, ownerEmail }: Props) {
   const { t } = useLingui()
   const [form] = Form.useForm<Values>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [both, setBoth] = useState(true)
+  const typed = Form.useWatch('password', form)
+  const twins = ownerEmail ? sendingTwins(workspace, inbox) : []
 
   useEffect(() => {
     if (!open) return
     setError(null)
+    setBoth(true)
     const settings = inbox?.imap_settings
     form.resetFields()
     form.setFieldsValue(
@@ -55,6 +63,10 @@ export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved
     setSaving(true)
     setError(null)
     try {
+      // L'envoi d'abord : s'il refuse ce mot de passe, la lecture garde l'ancien.
+      if (values.password && both && ownerEmail && twins.length > 0) {
+        await applySendingPassword(workspaceId, twins, values.password, ownerEmail)
+      }
       const id = await saveInbox(workspaceId, {
         id: inbox?.id,
         name: values.name,
@@ -71,7 +83,13 @@ export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved
       form.resetFields()
       onSaved(id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t`Could not save the inbox`)
+      setError(
+        err instanceof SendingPasswordRefused
+          ? t`This password is refused for sending. Emails from this address are waiting, nobody is lost: check the password, then save again.`
+          : err instanceof Error
+            ? err.message
+            : t`Could not save the inbox`
+      )
     } finally {
       setSaving(false)
     }
@@ -111,6 +129,13 @@ export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved
         >
           <Input.Password autoComplete="new-password" />
         </Form.Item>
+        {typed && twins.length > 0 && (
+          <Form.Item extra={t`A test email is sent to you right away.`}>
+            <Checkbox checked={both} onChange={(event) => setBoth(event.target.checked)}>
+              {t`Also use this password for sending (same address)`}
+            </Checkbox>
+          </Form.Item>
+        )}
         <Form.Item name="folder" label={t`Folder`}>
           <Input autoComplete="off" />
         </Form.Item>

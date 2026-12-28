@@ -72,3 +72,10 @@ Anthropic n'a pas de base_url. Tests : `veridian_outbound_base_url_test.go`, `ll
 Mesure invitation en prod (UI headless) : 503 de la route Hub puis 200 de `/api/workspaces.inviteMember` (repli).
 Suppression du workspace par l'UI : parcours de confirmation non joué (sélecteur) ; le jetable est effacé par
 `notifuse-admin wipe`.
+
+## Un seul geste pour les deux mots de passe (28/12/2026)
+
+Le profil qui envoie et la boîte qui lit ont chacun leur mot de passe. Un client avait changé celui de l'envoi seul : du 14/11 au 28/12,
+plus aucune réponse n'était lue, sans rien voir. Quand l'adresse et le fournisseur sont les mêmes (`veridian_shared_password.ts`), une
+case cochée par défaut met les deux à jour, depuis l'un ou l'autre écran. Depuis « Modifier cette boîte », l'envoi passe d'abord et un
+mail de test part vers la personne connectée ; s'il refuse, la lecture garde l'ancien mot de passe et l'écran le dit.

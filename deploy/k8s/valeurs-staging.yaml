@@ -151,7 +151,9 @@ fichiersPublics:
     # /tmp/refus/<identifiant> existe = refus. Tout autre identifiant est accepté. Sans identifiant, rien ne change.
     def identite(server, session, envelope, mechanism, donnees):
         nom = donnees.login.decode(errors="replace").replace("/", "_")
-        return AuthResult(success=not Path("/tmp/refus", nom).exists())
+        if Path("/tmp/refus", nom).exists():
+            return AuthResult(success=False, handled=False)  # handled=True (défaut) : le serveur se tait au lieu de dire 535
+        return AuthResult(success=True)
 
     class Sink:
         async def handle_DATA(self, server, session, envelope):

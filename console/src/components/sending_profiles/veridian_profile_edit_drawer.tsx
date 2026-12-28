@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Button,
+  Checkbox,
   Collapse,
   Drawer,
   Form,
@@ -26,6 +27,7 @@ import {
 import { VeridianInboxDrawer } from './veridian_inbox_drawer'
 import { VeridianProfileAdvanced } from './veridian_profile_advanced'
 import { updateProfile } from './veridian_profile_ops'
+import { applyReadingPassword, readingTwins } from './veridian_shared_password'
 import { setUsageWithConfirmation } from './veridian_usage_confirm'
 
 const { Text } = Typography
@@ -37,6 +39,8 @@ interface Props {
   onClose: () => void
   // Appelé après une écriture réussie : la page relit workspace et overview.
   onSaved: () => void
+  // La personne connectée : elle reçoit le mail de test quand le mot de passe de lecture sert aussi à l'envoi.
+  ownerEmail?: string
 }
 
 type Usage = 'commercial' | 'transactional'
@@ -56,7 +60,7 @@ const askUsageConfirmation = (message: string) =>
     })
   })
 
-export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, onSaved }: Props) {
+export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, onSaved, ownerEmail }: Props) {
   const { t } = useLingui()
   const integration: Integration | undefined = useMemo(
     () => (workspace.integrations || []).find((i) => i.id === profile?.integration_id),
@@ -68,6 +72,7 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
   const [inboxId, setInboxId] = useState<string>('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [both, setBoth] = useState(true)
   const [inboxDrawer, setInboxDrawer] = useState<{ open: boolean; inbox: Integration | null }>({
     open: false,
     inbox: null
@@ -82,6 +87,7 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
     setUsageState(profile?.usage === 'transactional' ? 'transactional' : 'commercial')
     setInboxId(provider.veridian_return_imap_integration_id ?? '')
     setError(null)
+    setBoth(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seule l'ouverture et l'identité du profil réinitialisent
   }, [open, profile?.integration_id])
 
@@ -105,6 +111,9 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
       draft.smtp?.use_tls !== original.smtp?.use_tls ||
       !!draft.smtp?.password)
 
+  // La boîte de lecture du même compte : même mot de passe, sinon les réponses cessent d'être lues sans bruit.
+  const readers = isSMTP ? readingTwins(workspace, draft.smtp) : []
+
   const setSmtp = (changes: Partial<NonNullable<EmailProvider['smtp']>>) =>
     setDraft({ ...draft, smtp: { ...(draft.smtp as NonNullable<EmailProvider['smtp']>), ...changes } })
 
@@ -124,6 +133,8 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
         name: name.trim() || integration.name,
         provider: () => provider
       })
+      const password = draft.smtp?.password
+      if (password && both && readers.length > 0) await applyReadingPassword(workspace.id, readers, password)
       const currentUsage: Usage = profile.usage === 'transactional' ? 'transactional' : 'commercial'
       if (usage !== currentUsage) {
         const applied = await setUsageWithConfirmation(workspace.id, profile.integration_id, usage, askUsageConfirmation)
@@ -187,6 +198,13 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
           aria-label="smtp-password"
         />
       </Form.Item>
+      {!!draft.smtp?.password && readers.length > 0 && (
+        <Form.Item>
+          <Checkbox checked={both} onChange={(event) => setBoth(event.target.checked)}>
+            {t`Also use this password to read replies (same address)`}
+          </Checkbox>
+        </Form.Item>
+      )}
       {transportChanged && (
         <Alert
           type="warning"
@@ -326,6 +344,8 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
         open={inboxDrawer.open}
         workspaceId={workspace.id}
         inbox={inboxDrawer.inbox}
+        workspace={workspace}
+        ownerEmail={ownerEmail}
         onClose={() => setInboxDrawer({ open: false, inbox: null })}
         onSaved={(id) => {
           setInboxDrawer({ open: false, inbox: null })

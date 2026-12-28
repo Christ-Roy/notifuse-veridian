@@ -356,12 +356,15 @@ export function SendingProfilesPage() {
           profile={editing}
           onClose={() => setEditing(null)}
           onSaved={() => void reload()}
+          ownerEmail={user?.email}
         />
       )}
       <VeridianInboxDrawer
         open={inboxDrawer.open}
         workspaceId={workspaceId}
         inbox={inboxDrawer.inbox}
+        workspace={workspace}
+        ownerEmail={user?.email}
         onClose={() => setInboxDrawer({ open: false, inbox: null })}
         onSaved={() => {
           setInboxDrawer({ open: false, inbox: null })

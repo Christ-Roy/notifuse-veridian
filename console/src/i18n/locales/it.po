@@ -760,6 +760,10 @@ msgstr ""
 msgid "A shared access stays open when people leave."
 msgstr "Un accesso condiviso resta aperto quando le persone se ne vanno."
 
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "A test email is sent to you right away."
+msgstr ""
+
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "A test message was sent to {ownerEmail}. Where should this profile be used?"
 msgstr ""
@@ -1332,6 +1336,14 @@ msgstr "già impostato"
 
 #: src/components/mail/veridian_mail_filters.tsx
 msgid "Also show"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "Also use this password for sending (same address)"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
+msgid "Also use this password to read replies (same address)"
 msgstr ""
 
 #: src/components/email_builder/blocks/MjImageBlock.tsx
@@ -14460,6 +14472,10 @@ msgstr "Questa notifica è gestita da un'integrazione e il template non può ess
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "This overwrites your current cold outreach values with the preset values. Nothing is saved until you click Save."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "This password is refused for sending. Emails from this address are waiting, nobody is lost: check the password, then save again."
 msgstr ""
 
 #: src/components/settings/veridian_mailbox_create.tsx

@@ -760,6 +760,10 @@ msgstr "Un segment avec l'ID « {id} » existe déjà"
 msgid "A shared access stays open when people leave."
 msgstr "Un accès partagé reste ouvert quand des personnes partent."
 
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "A test email is sent to you right away."
+msgstr "Un mail de test vous est envoyé aussitôt."
+
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "A test message was sent to {ownerEmail}. Where should this profile be used?"
 msgstr "Un message de test a été envoyé à {ownerEmail}. À quoi doit servir ce profil ?"
@@ -1333,6 +1337,14 @@ msgstr "déjà défini"
 #: src/components/mail/veridian_mail_filters.tsx
 msgid "Also show"
 msgstr "Afficher aussi"
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "Also use this password for sending (same address)"
+msgstr "Utiliser aussi ce mot de passe pour l'envoi (même adresse)"
+
+#: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
+msgid "Also use this password to read replies (same address)"
+msgstr "Utiliser aussi ce mot de passe pour lire les réponses (même adresse)"
 
 #: src/components/email_builder/blocks/MjImageBlock.tsx
 msgid "Alt text"
@@ -14461,6 +14473,10 @@ msgstr "Cette notification est gérée par une intégration et le modèle ne peu
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "This overwrites your current cold outreach values with the preset values. Nothing is saved until you click Save."
 msgstr "Cela écrase vos valeurs de prospection actuelles par celles du préréglage. Rien n'est enregistré tant que vous ne cliquez pas sur Enregistrer."
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "This password is refused for sending. Emails from this address are waiting, nobody is lost: check the password, then save again."
+msgstr "Ce mot de passe est refusé à l'envoi. Les mails de cette adresse attendent, personne n'est perdu : vérifiez le mot de passe, puis enregistrez à nouveau."
 
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "This password is shown only once."
