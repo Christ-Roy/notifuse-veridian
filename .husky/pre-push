@@ -33,14 +33,14 @@ fi
 if ! git diff --quiet "@{upstream}" -- scripts/e2e 2>/dev/null; then
   scripts/ci/lourd-ou-local.sh 'NOTIFUSE_E2E_CLIENT_ID=x NOTIFUSE_E2E_CLIENT_SECRET=y ADMIN_JETON_CLE_PRIVEE_STAGING=z ADMIN_JETON_KID_STAGING=k JETON_SUB=ci HUB_API_SECRET_STAGING=w python3 -m unittest -b scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py scripts/e2e/test_jeton_admin_hub.py' || { echo "pre-push : tests hors ligne scripts/e2e ROUGES, push refusé" >&2; exit 1; }
 fi
+# Mapping source↔test (Constitution CI §1) : la CI le refuse sinon, 20 à 30 min plus tard (deux fois le
+# 23/11). Choix de ce dépôt (gardes ne joue pas son palier rapide au push, décision du 03/10). ~1 s, donc AVANT les tests longs (28/12 : deux refus rendus après dix minutes de tests).
+BASE_REF="$(git rev-parse '@{upstream}' 2>/dev/null || echo origin/veridian)" scripts/ci/check-test-mapping.sh >/tmp/notifuse-mapping-prepush.log 2>&1 || {
+  cat /tmp/notifuse-mapping-prepush.log >&2; exit 1; }
 # Tests Go des paquets que le push modifie (vet + test), image Go de lourd. Aucun avant le 26/11 : vus en CI seulement.
 scripts/ci/prepush-go-tests.sh || { echo "pre-push : tests Go ROUGES, push refusé" >&2; exit 1; }
 # Tests vitest de la console liés aux fichiers console/src du push (27/11 : vus en CI seulement avant), par lourd.
 scripts/ci/prepush-console-tests.sh || { echo "pre-push : tests console ROUGES, push refusé" >&2; exit 1; }
-# Mapping source↔test (Constitution CI §1) : la CI le refuse sinon, 20 à 30 min plus tard (deux fois le
-# 23/11). Choix de ce dépôt (gardes ne joue pas son palier rapide au push, décision du 03/10). ~1 s.
-BASE_REF="$(git rev-parse '@{upstream}' 2>/dev/null || echo origin/veridian)" scripts/ci/check-test-mapping.sh >/tmp/notifuse-mapping-prepush.log 2>&1 || {
-  cat /tmp/notifuse-mapping-prepush.log >&2; exit 1; }
 G="$(command -v gardes 2>/dev/null || echo "$HOME/nomad-veridian/standards/controles-portables/gardes")"
 if [ ! -x "$G" ]; then
   echo "gardes — NON ABOUTI : introuvable sur cette machine ($G). Push accepté SANS garde." >&2
