@@ -53,8 +53,15 @@ def run():
         attend = int(ap.sql("SELECT count(*) FROM email_queue WHERE source_id = 'coupee'") or 0)
         return ap.sent_count("temoin"), ap.sent_count("coupee"), attend
 
-    ap.wait(lambda: (lambda e: e[0] >= CONTACTS and e[1] + e[2] >= CONTACTS and e[1] >= PLAFOND)(etat()), 1500)
-    t, c, attend = etat()
+    # Un mail en train de partir est un instant dans l'historique ET dans la file : l'état ne se juge que lu deux fois pareil.
+    def pose():
+        e = etat()
+        if e[0] < CONTACTS or e[1] + e[2] < CONTACTS or e[1] < PLAFOND:
+            return None
+        time.sleep(10)
+        return e if etat() == e else None
+
+    t, c, attend = ap.wait(pose, 1500) or etat()
     if t < CONTACTS or c + attend < CONTACTS:
         raise ap.NonAbouti(f"les contacts ne sont pas tous passés en file : témoin {t}, plafonnée {c} + {attend} en attente")
     ap.case("sans plafond, tout part", t == CONTACTS, f"{t} envois")

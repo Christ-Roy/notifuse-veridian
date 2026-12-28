@@ -44,3 +44,7 @@ place ; hors gratuit, rien. `worker_test.go` : renvoi jusqu'au 2xx, leader seul,
 
 En vrai, préproduction, puits local, aucun mail dehors : `python3 scripts/e2e/plafond-sequence.py` (plafond 5 sur 8 contacts, passage au payant,
 retour au gratuit, total accepté par le Hub).
+
+Essai commun avec le Hub : `python3 scripts/e2e/reponses-interessees.py <espace> <séquence>` range 3 réponses une par une et attend l'accord du Hub.
+Accord du Hub (28/12) : à la 3e, pause puis mail au client, chacun une seule fois ; il répond 500 tant que le mail n'est pas parti, nos renvois
+(30 s, même `event_id`, appel coupé à 5 s) servent de relance. Une séquence en pause ne les arrête pas : ne jamais filtrer `Due` sur le statut.
