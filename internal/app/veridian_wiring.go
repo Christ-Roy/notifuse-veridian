@@ -249,6 +249,9 @@ func (h *veridianHost) InboundWebhookEventService() *service.InboundWebhookEvent
 }
 func (h *veridianHost) AutomationRepository() domain.AutomationRepository { return h.a.automationRepo }
 
+// ReplyService : détection de réponse, aussi depuis les messages déjà rangés (internal/veridian/replystop).
+func (h *veridianHost) ReplyService() *service.VeridianReplyService { return h.a.veridianReplyService }
+
 // RateLimiter et RelayTLSConfig : le serveur IMAP des boîtes louées (fiche 84). Même certificat que le relais SMTP.
 func (h *veridianHost) RateLimiter() *ratelimiter.RateLimiter { return h.a.rateLimiter }
 func (h *veridianHost) BoxSender() *boxsend.Sender            { return h.a.veridianBoxSend }

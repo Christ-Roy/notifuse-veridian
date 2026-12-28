@@ -135,7 +135,7 @@ func TestVeridianIMAPUIDSeenRepository_MarkSeen(t *testing.T) {
 
 func TestVeridianIMAPUIDSeenRepository_LastSeenBefore(t *testing.T) {
 	ctx := context.Background()
-	const q = `SELECT MAX\(seen_at\) FROM veridian_imap_uid_seen WHERE workspace_id = \$1 AND integration_id = \$2 AND seen_at < \$3`
+	const q = `SELECT MAX(seen_at) FROM veridian_imap_uid_seen WHERE workspace_id = $1 AND integration_id = $2 AND seen_at < $3`
 	type lastSeen interface {
 		LastSeenBefore(ctx context.Context, workspaceID, integrationID string, before time.Time) (time.Time, error)
 	}

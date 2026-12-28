@@ -30,6 +30,12 @@ Hors portée : l'envoi Gmail par le Hub (fiche 112) et les fournisseurs HTTP (au
 en arrière : après une panne de six semaines, les réponses de la panne n'arrêtaient aucune relance. Elle remonte maintenant jusqu'au
 dernier message traité avant ces 7 jours, moins un jour, 120 jours au plus.
 
+**Arrêt sur réponse RANGÉE** (`internal/veridian/replystop`). Chaque minute, la copie meneuse cherche les réponses humaines de la boîte
+unifiée, arrivées après notre premier envoi de prospection, sans signal « a répondu », et pose ce signal par `RecordStoredReply` : la
+personne sort de ses séquences, et la garde finale de la file écarte un mail déjà en attente. Le jour de lecture ne compte plus. Un mail
+reçu sur le port 25 et relié par le seul expéditeur est ignoré (un From se forge). Trouvé à l'écriture : 2 personnes de greenbeamcraft,
+réponses de novembre rangées après coup, dont une encore dans sa séquence.
+
 **Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : boîte plus lue depuis 24 h, ou refusée à l'envoi, ou serveur muet. Critique à la
 première fois, rappel à 7 jours, silence sinon. La règle Grafana `vrd-mail-releve-imap-en-panne` existait, au rang d'avertissement que
 personne ne reçoit. Quoi faire : le client remet un mot de passe d'application ; on ne change rien à sa place (loi 8).
