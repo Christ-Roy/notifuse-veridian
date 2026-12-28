@@ -102,9 +102,9 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `10` redaction exhaustive des credentials workspace API
 - `76` export opérateur SMTP/IMAP
 - `77` couverture CLI embarquée (route `/api/*` = commande, MANIFEST), distribution
-- `111` **CLI, API et doc alignées** : garde (méthodes, fuite, MCP), `docs/API.md` généré, `appliquer`
+- `111` **CLI, API et doc alignées** : garde, `docs/API.md` généré, `appliquer`
 - `44` rate-limit global de l'API (OWASP API4:2023)
-- `113` **sceaux serveur** : planificateur signé (`tasks.execute`, `cron`), liens de suivi scellés, tolérance des anciens
+- `113` **sceaux serveur** : planificateur signé, liens de suivi scellés
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
 - `109` **connexion par le Hub, OIDC** (client `huboidc`, bouton unique, `prompt=none`, back-channel)
 - `99` **Mon IA, « Connecter Claude »** : seul point d'entrée IA, `data-mon-ia`
@@ -132,10 +132,11 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 
 **Base de données workspace**
 - `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
-- `119` **base partagée** (RLS) : conception, étapes, risques ; dépilage borné
-- `120` **contrat KumoMTA** : champs, retour, ce qui gêne
-- `121` **achat des domaines d'envoi** : trois règles de Robert, `scripts/domaines-envoi/`
+- `119` **base partagée** (RLS), dépilage borné
+- `120` **contrat KumoMTA**
+- `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
+- `123` **boîte refusée (535)** : retenue, essai rendu ; la pause, elle, change d'adresse
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel

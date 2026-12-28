@@ -6527,6 +6527,10 @@ msgstr ""
 msgid "Gmail, OAuth"
 msgstr ""
 
+#: src/components/veridian_space_denied.tsx
+msgid "Go to my workspaces"
+msgstr ""
+
 #: src/pages/AcceptInvitationPage.tsx
 #: src/pages/SetupWizard.tsx
 msgid "Go to Sign In"
@@ -7473,6 +7477,10 @@ msgstr "está en"
 msgid "is not in"
 msgstr "no está en"
 
+#: src/components/veridian_space_denied.tsx
+msgid "It may have been deleted, or your account is not one of its members."
+msgstr ""
+
 #: src/components/mail/veridian_mail_labels.ts
 msgid "It may have been removed. Go back to the list."
 msgstr ""
@@ -8129,6 +8137,11 @@ msgstr "Acceso a los buzones"
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Mailbox password"
+msgstr ""
+
+#: src/components/send_queue/veridian_queue_labels.ts
+#: src/components/send_queue/veridian_queue_labels.ts
+msgid "Mailbox sign-in refused: check its password"
 msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
@@ -15327,6 +15340,10 @@ msgstr ""
 msgid "Use an API key instead"
 msgstr ""
 
+#: src/components/veridian_space_denied.tsx
+msgid "Use another account"
+msgstr ""
+
 #: src/components/file_manager/context.tsx
 msgid "Use Anyway"
 msgstr "Usar de todos modos"
@@ -16046,6 +16063,10 @@ msgstr ""
 msgid "You are now signed in via Veridian."
 msgstr ""
 
+#: src/components/veridian_space_denied.tsx
+msgid "You are signed in as {account}."
+msgstr ""
+
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
 msgid "You can only upload CSV files!"
 msgstr "¡Solo puedes subir archivos CSV!"
@@ -16061,6 +16082,10 @@ msgstr "No tiene permiso para gestionar los accesos a los buzones. Pídaselo al 
 #: src/components/broadcasts/SendOrScheduleModal.tsx
 msgid "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
 msgstr "No tienes un proveedor de correo de marketing configurado. Por favor, configura un proveedor de correo en la configuración de tu espacio de trabajo para enviar envíos masivos."
+
+#: src/components/veridian_space_denied.tsx
+msgid "You don't have access to this workspace"
+msgstr ""
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/automations/AutomationCard.tsx

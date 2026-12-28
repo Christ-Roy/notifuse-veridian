@@ -48,6 +48,9 @@ const (
 	VeridianReasonVerificationStale       = "verification_stale"
 	VeridianReasonVerificationRefused     = "verification_refused"
 	VeridianReasonVerificationUnavailable = "verification_unavailable"
+	// 28/12/2026 (fiche 123) : le serveur de la boîte d'envoi refuse sa connexion (535). La boîte est retenue, aucun essai
+	// n'est usé ; le propriétaire doit remettre un mot de passe.
+	VeridianReasonMailboxAuthRefused = "mailbox_auth_refused"
 )
 
 // VeridianIsVerificationReason : le code appartient-il à la porte de vérification (fiche 117) ?
@@ -82,7 +85,7 @@ var VeridianQueueReasons = []string{
 	VeridianReasonDeferredLegacy, VeridianReasonInFlight,
 	VeridianReasonRelayBlocklisted, VeridianReasonRelayUnverified, VeridianReasonPacing, VeridianReasonMXPaused,
 	VeridianReasonVerificationMissing, VeridianReasonVerificationStale, VeridianReasonVerificationRefused,
-	VeridianReasonVerificationUnavailable,
+	VeridianReasonVerificationUnavailable, VeridianReasonMailboxAuthRefused,
 }
 
 // Issues d'une décision.
@@ -161,7 +164,7 @@ type VeridianCandidateTrace struct {
 	Profile     string               `json:"profile"`
 	ProfileName string               `json:"profile_name,omitempty"`
 	From        string               `json:"from,omitempty"`
-	Outcome     string               `json:"outcome"` // selected|blocked|excluded|paused|circuit_open|skipped
+	Outcome     string               `json:"outcome"` // selected|blocked|excluded|paused|circuit_open|mailbox_auth_refused|skipped
 	Gates       []VeridianGateRecord `json:"gates"`
 }
 

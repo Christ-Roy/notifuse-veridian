@@ -216,6 +216,7 @@ export function outcomeColor(outcome: string): OutcomeColor {
     case 'blocked':
     case 'failed':
     case 'circuit_open':
+    case 'mailbox_auth_refused':
       return 'red'
     case 'deferred':
     case 'paused':

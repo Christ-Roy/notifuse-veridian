@@ -83,7 +83,10 @@ func TestVeridianWorkspaceAuthz(t *testing.T) {
 		machine := &fakeAuthz{user: &domain.User{ID: "k", Type: domain.UserTypeAPIKey}, uw: &domain.UserWorkspace{Role: "admin"}}
 		n := 0
 		for route, level := range VeridianWorkspaceAuthzRoutes {
-			rec, reached := runAuthz(t, admin, "POST", route, `{"workspace_id":"ws"}`)
+			if level == veridianAuthzStrictOwner {
+				continue // un admin n'y passe pas : TestVeridianWorkspaceAuthz_EspaceLuiMeme
+			}
+			rec, reached := runAuthz(t, admin, "POST", route, `{"workspace_id":"ws","id":"ws"}`)
 			assert.Equal(t, 200, rec.Code, route)
 			assert.True(t, *reached, route)
 			if level == veridianAuthzOwner {
@@ -166,6 +169,8 @@ func TestVeridianWorkspaceAuthzRoutesAreMounted(t *testing.T) {
 	NewSegmentHandler(nil, secret, nil).RegisterRoutes(mux)
 	NewContactTimelineHandler(nil, nil, secret, nil).RegisterRoutes(mux)
 	NewTaskHandler(nil, secret, nil, "").RegisterRoutes(mux)
+	NewWorkspaceHandler(nil, nil, secret, nil, "").RegisterRoutes(mux)
+	NewMessageHistoryHandler(nil, nil, secret, nil).RegisterRoutes(mux)
 	for route := range VeridianWorkspaceAuthzRoutes {
 		_, pattern := mux.Handler(httptest.NewRequest("POST", route, nil))
 		assert.Equal(t, route, pattern)
@@ -201,5 +206,50 @@ func TestVeridianAuthzWorkspaceID_CorpsTropGrosRefuse(t *testing.T) {
 	big := `{"workspace_id":"own","pad":"` + strings.Repeat("a", veridianAuthzMaxBody) + `"}`
 	rec, reached := runAuthz(t, f, "POST", "/api/segments.rebuild", big)
 	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	assert.False(t, *reached)
+}
+
+// 28/12/2026 : workspaces.get rendait 500 à un non-membre (budget d'erreur en alerte critique) ; update, delete et
+// messages.broadcastStats aussi, messages.list rendait 401. Ces routes nomment l'espace « id », pas « workspace_id ».
+func TestVeridianWorkspaceAuthz_EspaceLuiMeme(t *testing.T) {
+	cas := [][3]string{
+		{"GET", "/api/workspaces.get?id=coldtunnel", ""},
+		{"POST", "/api/workspaces.update", `{"id":"coldtunnel","name":"x"}`},
+		{"POST", "/api/workspaces.delete", `{"id":"coldtunnel"}`},
+		{"GET", "/api/messages.broadcastStats?workspace_id=coldtunnel&broadcast_id=b", ""},
+		{"GET", "/api/messages.list?workspace_id=coldtunnel", ""},
+	}
+	propre := &domain.User{ID: "o", Type: domain.UserTypeUser}
+	for _, c := range cas {
+		// Espace disparu ou dont on n'est pas membre : le service rend la même erreur, la réponse est la même.
+		f := &fakeAuthz{err: &domain.ErrUnauthorized{Message: "not authorized for this workspace"}}
+		rec, reached := runAuthz(t, f, c[0], c[1], c[2])
+		assert.Equal(t, http.StatusForbidden, rec.Code, c[1])
+		assert.Contains(t, rec.Body.String(), "not authorized for this workspace", c[1])
+		assert.False(t, *reached, c[1])
+		assert.Equal(t, []string{"coldtunnel"}, f.seen, c[1])
+
+		// Une base en panne reste un 500 : jamais un faux « pas d'accès ».
+		rec, _ = runAuthz(t, &fakeAuthz{err: errors.New("connection refused")}, c[0], c[1], c[2])
+		assert.Equal(t, http.StatusInternalServerError, rec.Code, c[1])
+
+		rec, reached = runAuthz(t, &fakeAuthz{user: propre, uw: &domain.UserWorkspace{Role: "owner"}}, c[0], c[1], c[2])
+		assert.Equal(t, 200, rec.Code, c[1])
+		assert.True(t, *reached, c[1])
+	}
+
+	attendu := map[string]map[string]int{
+		"member": {"/api/workspaces.get": 200, "/api/workspaces.update": 403, "/api/workspaces.delete": 403},
+		"admin":  {"/api/workspaces.get": 200, "/api/workspaces.update": 200, "/api/workspaces.delete": 403},
+	}
+	for role, routes := range attendu {
+		for route, code := range routes {
+			rec, _ := runAuthz(t, &fakeAuthz{user: propre, uw: &domain.UserWorkspace{Role: role}}, "POST", route, `{"id":"ws"}`)
+			assert.Equal(t, code, rec.Code, role+" "+route)
+		}
+	}
+
+	rec, reached := runAuthz(t, &fakeAuthz{}, "GET", "/api/workspaces.get", "")
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.False(t, *reached)
 }

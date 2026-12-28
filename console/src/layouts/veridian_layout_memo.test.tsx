@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 
-const s = vi.hoisted(() => ({ ws: 'a-moi', user: { id: 'u1', email: 'a@x.test' } as { id: string; email: string } | null }))
+const s = vi.hoisted(() => ({ ws: 'a-moi', user: { id: 'u1', email: 'a@x.test' } as { id: string; email: string } | null, get: vi.fn() }))
 vi.mock('@tanstack/react-router', () => ({
   Outlet: () => null,
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
@@ -20,7 +20,7 @@ vi.mock('../contexts/AuthContext', () => ({
   })
 }))
 vi.mock('../services/api/auth', () => ({ isRootUser: () => true }))
-vi.mock('../services/api/workspace', () => ({ workspaceService: { getMembers: vi.fn() } }))
+vi.mock('../services/api/workspace', () => ({ workspaceService: { getMembers: vi.fn(), get: s.get } }))
 vi.mock('../components/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }))
 vi.mock('../components/contacts/ContactsCsvUploadProvider', () => ({ ContactsCsvUploadProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</> }))
 vi.mock('../components/file_manager/context', () => ({ FileManagerProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</> }))
@@ -35,6 +35,7 @@ vi.mock('../components/veridian_logo', () => ({ VeridianLogo: () => null }))
 vi.mock('../components/veridian_a11y', () => ({ useVeridianDocumentTitle: () => {}, useVeridianAccessibleNames: () => {} }))
 
 import { recallSpace } from '../utils/veridian_last_space'
+import { ApiError } from '../services/api/client'
 import { WorkspaceLayout } from './WorkspaceLayout'
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -48,6 +49,7 @@ const open = () =>
 describe('WorkspaceLayout mémorise le dernier espace ouvert', () => {
   beforeEach(() => {
     localStorage.clear()
+    s.get.mockReset()
     s.ws = 'a-moi'
     s.user = { id: 'u1', email: 'a@x.test' }
     Object.defineProperty(window, 'matchMedia', {
@@ -71,6 +73,14 @@ describe('WorkspaceLayout mémorise le dernier espace ouvert', () => {
   it('un espace absent de la liste de la personne n’est pas mémorisé', () => {
     s.ws = 'pas-a-moi'
     open()
+    expect(recallSpace('u1')).toBeUndefined()
+  })
+
+  it('un espace refusé par le serveur affiche « pas d’accès » à la place de la page', async () => {
+    s.ws = 'coldtunnel'
+    s.get.mockRejectedValue(new ApiError('not authorized for this workspace', 403))
+    open()
+    expect(await screen.findByTestId('space-denied')).toBeInTheDocument()
     expect(recallSpace('u1')).toBeUndefined()
   })
 })

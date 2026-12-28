@@ -81,3 +81,20 @@ Le garde lisait la query et, si elle était présente, ignorait le corps ; les h
 le webhook chez VICTIME (mêmes routes : segments, tâches). `veridianAuthzWorkspaceID` lit la query (toutes ses valeurs) ET le
 corps : deux valeurs distinctes = 400, corps au-delà de 4 Mo = 413 (plus de corps tronqué en silence).
 Test : `TestVeridianWorkspaceAuthz_QueryBodyMismatch`.
+
+## Pas d'accès = 403, jamais une panne (28/12/2026)
+
+Deux `GET /api/workspaces.get` sur un espace supprimé (`coldtunnel`, un script au jeton de Robert) ont rendu 500 et déclenché l'alerte
+critique du budget d'erreur. Le correctif du 25/12 (`internal/veridian/espaceget`) ne couvrait que le non-membre d'un espace
+existant ; il est retiré. La table `VeridianWorkspaceAuthzRoutes` porte maintenant `workspaces.get`, `workspaces.update`,
+`workspaces.delete` (espace nommé `id`, `veridianAuthzIDField`), `messages.list` (rendait 401) et `messages.broadcastStats`.
+- Espace disparu et espace d'un autre : même 403 `not authorized for this workspace`, pour ne pas dire quels espaces existent.
+- Une base en panne reste un 500.
+- `workspaces.update` : propriétaire ou admin, clé API comprise ; `workspaces.delete` : propriétaire seul (règles du service).
+- `automations.exitContact` et `resetContact` : une personne absente de la séquence est un 404, plus un 500.
+- Console : `veridian_space_denied.tsx`. Un espace absent de la liste est demandé au serveur ; 403 ou 404 affiche « Vous n'avez pas
+  accès à cet espace ». Un espace supprimé encore lisible (fiche 114) s'ouvre toujours, une panne n'est pas un refus.
+
+Preuve : `TestVeridianWorkspaceAuthz_EspaceLuiMeme` (vu rouge sans les routes et sans le champ `id`) et, en préproduction,
+`python3 scripts/e2e/espace-refuse.py` : toutes les routes de `docs/API.md` sur un espace disparu et sur celui d'un autre, aucun 5xx.
+**Route neuve qui porte un espace** : elle passe par `WriteAuthAwareError`, ou entre dans la table.

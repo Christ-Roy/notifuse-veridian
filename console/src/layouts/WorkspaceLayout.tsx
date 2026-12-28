@@ -47,6 +47,7 @@ import { VeridianBrandFooter } from '../components/veridian_brand_footer'
 import { VeridianSoftDeleteBanner } from '../components/veridian_soft_delete_banner'
 import { VeridianSendingSetup } from '../components/sending_profiles/veridian_sending_setup'
 import { VeridianLogo } from '../components/veridian_logo'
+import { useVeridianSpaceAccess, VeridianSpaceDenied } from '../components/veridian_space_denied'
 import { useVeridianDocumentTitle, useVeridianAccessibleNames } from '../components/veridian_a11y'
 import {
   SIDEBAR_GROUP_KEYS,
@@ -72,6 +73,7 @@ export function WorkspaceLayout() {
   // type du contexte ne le porte pas, il est lu ici seulement. Vide : l'adresse s'affiche.
   const userName = ((user as { name?: string } | null)?.name ?? '').trim()
   const navigate = useNavigate()
+  const spaceAccess = useVeridianSpaceAccess(workspaceId, workspaces, user?.id)
   const [collapsed, setCollapsed] = useState(false)
   const [userPermissions, setUserPermissions] = useState<UserPermissions | null>(null)
   const [loadingPermissions, setLoadingPermissions] = useState(true)
@@ -484,6 +486,8 @@ export function WorkspaceLayout() {
     ? '100%'
     : `calc(100% - ${collapsed ? '80px' : '250px'})`
   const headerLeft = isMobile ? 0 : undefined
+
+  if (spaceAccess !== 'ok') return <VeridianSpaceDenied access={spaceAccess} email={user?.email} />
 
   return (
     <VeridianBrandProvider workspaceId={workspaceId}>

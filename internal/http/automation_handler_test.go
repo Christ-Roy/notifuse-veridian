@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -530,6 +531,24 @@ func TestAutomationHandler_ExitContact(t *testing.T) {
 		mux.ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+
+	t.Run("contact absent de la sequence : 404, pas 500", func(t *testing.T) {
+		absent := fmt.Errorf("failed to get contact automation: %w", &domain.ErrNotFound{Entity: "contact automation", ID: "absent@example.com"})
+		automationSvc.EXPECT().ExitContact(gomock.Any(), "workspace-123", "auto-123", "absent@example.com", "", "").Return(nil, absent)
+		automationSvc.EXPECT().ResetContact(gomock.Any(), "workspace-123", "auto-123", "absent@example.com", "").Return(nil, absent)
+
+		for _, route := range []string{"exitContact", "resetContact"} {
+			body, _ := json.Marshal(map[string]interface{}{
+				"workspace_id": "workspace-123", "automation_id": "auto-123", "email": "absent@example.com",
+			})
+			req := httptest.NewRequest(http.MethodPost, "/api/automations."+route, bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			assert.Equal(t, http.StatusNotFound, w.Code, route)
+			assert.Contains(t, w.Body.String(), "not in this automation", route)
+		}
 	})
 }
 

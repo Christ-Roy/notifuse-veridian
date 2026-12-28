@@ -52,6 +52,8 @@ export function useQueueLabels() {
         return t`Deferred (reason not recorded)`
       case 'pacing':
         return t`Spread over the sending window`
+      case 'mailbox_auth_refused':
+        return t`Mailbox sign-in refused: check its password`
       case '':
         return t`No reason`
       default:
@@ -133,6 +135,8 @@ export function useQueueLabels() {
         return t`Paused`
       case 'circuit_open':
         return t`Circuit open`
+      case 'mailbox_auth_refused':
+        return t`Mailbox sign-in refused: check its password`
       case 'skipped':
         return t`Skipped`
       default:

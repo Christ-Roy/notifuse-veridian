@@ -88,11 +88,11 @@ func TestVeridianQueueReasons_UniqueAndComplete(t *testing.T) {
 		VeridianReasonGuardRetry, VeridianReasonAutomationPaused, VeridianReasonSendError,
 		VeridianReasonDeferredLegacy, VeridianReasonInFlight, VeridianReasonPacing, VeridianReasonMXPaused,
 		VeridianReasonVerificationMissing, VeridianReasonVerificationStale, VeridianReasonVerificationRefused,
-		VeridianReasonVerificationUnavailable,
+		VeridianReasonVerificationUnavailable, VeridianReasonMailboxAuthRefused,
 	} {
 		assert.True(t, seen[r], "manque %s", r)
 	}
-	assert.Len(t, VeridianQueueReasons, 25)
+	assert.Len(t, VeridianQueueReasons, 26)
 }
 
 func TestVeridianIsVerificationReason(t *testing.T) {

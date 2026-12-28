@@ -802,6 +802,20 @@ func TestAutomationService_ExitContact(t *testing.T) {
 		assert.Nil(t, out)
 	})
 
+	t.Run("contact absent : erreur typee, une panne de base reste une panne", func(t *testing.T) {
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil).Times(2)
+		mockRepo.EXPECT().GetContactAutomationByEmail(gomock.Any(), workspaceID, automationID, email).Return(nil, errors.New("contact automation not found for email: "+email))
+		_, err := service.ExitContact(ctx, workspaceID, automationID, email, "", "")
+		var absent *domain.ErrNotFound
+		assert.True(t, errors.As(err, &absent))
+
+		mockRepo.EXPECT().GetContactAutomationByEmail(gomock.Any(), workspaceID, automationID, email).Return(nil, errors.New("failed to get contact automation by email: connection refused"))
+		_, err = service.ExitContact(ctx, workspaceID, automationID, email, "", "")
+		assert.Error(t, err)
+		absent = nil
+		assert.False(t, errors.As(err, &absent))
+	})
+
 	t.Run("neither contact_automation_id nor automation_id+email is an error", func(t *testing.T) {
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 

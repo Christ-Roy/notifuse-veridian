@@ -517,6 +517,9 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 	excludedCount := 0
 	pausedCount := 0
 	anyCircuitOpen := false
+	// Boîte refusée par son serveur (fiche 123) : indisponible comme un circuit ouvert, jamais « en pause ». Une relance
+	// attend donc son expéditeur ; un premier contact essaie la boîte suivante.
+	heldDelay, heldProfile := time.Duration(0), ""
 	// unavailableMayAccept : un membre du pool en pause ou au fusible ouvert qui
 	// N'EXCLUT PAS la classe du destinataire. Il est indisponible, pas exclu : tant
 	// qu'il en reste un, « tous les membres joignables excluent la classe » ne prouve
@@ -560,6 +563,16 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 				unavailableMayAccept = true
 			}
 			result.Evaluations = append(result.Evaluations, veridianCandidateEvaluation{Candidate: cand, Outcome: "circuit_open"})
+			continue
+		}
+		if held := w.veridianMailboxHeld(workspace, cand.IntegrationID); held > 0 {
+			if heldDelay == 0 || held < heldDelay {
+				heldDelay, heldProfile = held, cand.IntegrationID
+			}
+			if !w.veridianExcludedClassVerdict(workspace, cand.Provider, entry).Blocked() {
+				unavailableMayAccept = true
+			}
+			result.Evaluations = append(result.Evaluations, veridianCandidateEvaluation{Candidate: cand, Outcome: "mailbox_auth_refused"})
 			continue
 		}
 		reachable++
@@ -623,6 +636,10 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 			result.ReasonDetail = result.Reason
 			result.Reason = domain.VeridianReasonAnchorWait
 		}
+	case (reachable == 0 || excludedCount == reachable) && heldDelay > 0:
+		retry = heldDelay
+		result.Reason = domain.VeridianReasonMailboxAuthRefused
+		result.ReasonProfile = heldProfile
 	case (reachable == 0 || excludedCount == reachable) && anyCircuitOpen:
 		result.Reason = domain.VeridianReasonCircuitOpen
 	case (reachable == 0 || excludedCount == reachable) && pausedCount > 0:

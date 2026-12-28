@@ -1187,3 +1187,25 @@ func TestVeridianSelectSendable_RateWaitNamesItsLadder(t *testing.T) {
 	assert.Equal(t, integ.ID+"|class_rate|class=google", sel.WaitKey)
 	assert.Equal(t, 30*time.Second, sel.WaitStep)
 }
+
+// Un premier contact n'a pas encore d'expéditeur : il prend la boîte suivante de la rotation, comme pour un disjoncteur ouvert.
+func TestMailboxAuthRefused_LePremierContactPrendLaBoiteSuivante(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := planPauseWorkspace()
+	veridianExpectHealthyReputation(env, "ws-1", "relai-agence.example")
+	env.worker.veridianAuthHolds().hold(veridianAuthHoldKey("ws-1", "nord"), time.Time{}, time.Now())
+	entry := veridianTestEntry("e1", "lead@gmail.com", domain.EmailQueuePayload{FromAddress: "hello@nord-propre.example"})
+	entry.IntegrationID = "nord"
+
+	sel := env.worker.veridianSelectSendableIntegration(ws, entry, ws.GetIntegrationByID("nord"))
+	require.NotNil(t, sel.Candidate)
+	assert.Equal(t, "relai", sel.Candidate.IntegrationID)
+
+	env.worker.veridianAuthHolds().hold(veridianAuthHoldKey("ws-1", "relai"), time.Time{}, time.Now().Add(-30*time.Minute))
+	sel = env.worker.veridianSelectSendableIntegration(ws, entry, ws.GetIntegrationByID("nord"))
+	assert.Nil(t, sel.Candidate)
+	assert.False(t, sel.Permanent, "toutes les boîtes refusées : l'entrée attend, elle n'échoue pas")
+	assert.Equal(t, domain.VeridianReasonMailboxAuthRefused, sel.Reason)
+	assert.Equal(t, "relai", sel.ReasonProfile, "la première boîte qui se libère")
+	assert.InDelta(t, 30, sel.RetryDelay.Minutes(), 1)
+}

@@ -142,8 +142,16 @@ composants:
 fichiersPublics:
   sink.py: |
     import sys
+    from pathlib import Path
     from threading import Event
     from aiosmtpd.controller import Controller
+    from aiosmtpd.smtp import AuthResult
+
+    # Une boîte dont le serveur refuse le mot de passe (535), à la demande (scripts/e2e/boite-refusee.py) : le fichier
+    # /tmp/refus/<identifiant> existe = refus. Tout autre identifiant est accepté. Sans identifiant, rien ne change.
+    def identite(server, session, envelope, mechanism, donnees):
+        nom = donnees.login.decode(errors="replace").replace("/", "_")
+        return AuthResult(success=not Path("/tmp/refus", nom).exists())
 
     class Sink:
         async def handle_DATA(self, server, session, envelope):
@@ -157,7 +165,7 @@ fichiersPublics:
             sys.stdout.buffer.flush()
             return "250 Message accepted for delivery"
 
-    controller = Controller(Sink(), hostname="0.0.0.0", port=1025)
+    controller = Controller(Sink(), hostname="0.0.0.0", port=1025, authenticator=identite, auth_require_tls=False)
     controller.start()
     try:
         Event().wait()

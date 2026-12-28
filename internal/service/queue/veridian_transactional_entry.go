@@ -97,6 +97,13 @@ func (w *EmailQueueWorker) veridianProcessTransactionalEntry(workspace *domain.W
 		return true
 	}
 
+	// Boîte refusée par son serveur (fiche 123) : l'entrée attend sans user d'essai.
+	if held := w.veridianMailboxHeld(workspace, reserved); held > 0 {
+		w.veridianDeferEntry(workspace, entry, veridianDeferral{Reason: domain.VeridianReasonMailboxAuthRefused, Profile: reserved, Delay: held}, nil,
+			func() error { return w.queueRepo.SetNextRetry(w.ctx, workspace.ID, entry.ID, time.Now().Add(held)) })
+		return true
+	}
+
 	if !w.veridianRenderAtSend(workspace, entry) {
 		return true
 	}
@@ -124,7 +131,7 @@ func (w *EmailQueueWorker) veridianProcessTransactionalEntry(workspace *domain.W
 	if err := w.emailService.SendEmail(w.ctx, *request, false); err != nil {
 		classified := w.errorClassifier.Classify(err, provider.Kind)
 		w.circuitBreaker.RecordFailure(reserved, classified)
-		w.handleError(workspace, entry, err, classified)
+		w.veridianHandleSendError(workspace, entry, err, classified)
 		return true
 	}
 

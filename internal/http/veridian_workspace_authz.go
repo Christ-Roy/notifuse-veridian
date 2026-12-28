@@ -25,8 +25,10 @@ import (
 type veridianAuthzLevel int
 
 const (
-	veridianAuthzMember veridianAuthzLevel = iota + 1 // membre du workspace (cle API scopee comprise)
-	veridianAuthzOwner                                // propriétaire ou admin, humain seulement
+	veridianAuthzMember      veridianAuthzLevel = iota + 1 // membre du workspace (cle API scopee comprise)
+	veridianAuthzOwner                                     // propriétaire ou admin, humain seulement
+	veridianAuthzAdmin                                     // propriétaire ou admin, clé API comprise (règle du service)
+	veridianAuthzStrictOwner                               // propriétaire seul (règle du service)
 )
 
 // VeridianWorkspaceAuthzRoutes : route -> niveau exige.
@@ -57,6 +59,21 @@ var VeridianWorkspaceAuthzRoutes = map[string]veridianAuthzLevel{
 	"/api/tasks.delete":  veridianAuthzMember,
 	"/api/tasks.reset":   veridianAuthzMember,
 	"/api/tasks.trigger": veridianAuthzMember,
+	// 28/12/2026 : ces routes contrôlent bien l'appartenance, mais répondaient 500 (messages.list : 401) à qui n'est pas
+	// membre, espace supprimé compris ; deux appels ont suffi à l'alerte critique du budget d'erreur. Refusées ici, en 403.
+	// Remplace internal/veridian/espaceget (25/12), qui ne couvrait pas l'espace disparu.
+	"/api/workspaces.get":          veridianAuthzMember,
+	"/api/workspaces.update":       veridianAuthzAdmin,
+	"/api/workspaces.delete":       veridianAuthzStrictOwner,
+	"/api/messages.list":           veridianAuthzMember,
+	"/api/messages.broadcastStats": veridianAuthzMember,
+}
+
+// veridianAuthzIDField : ces routes nomment l'espace « id ». Ailleurs, « id » désigne autre chose (un webhook, un segment).
+var veridianAuthzIDField = map[string]string{
+	"/api/workspaces.get":    "id",
+	"/api/workspaces.update": "id",
+	"/api/workspaces.delete": "id",
 }
 
 // VeridianWorkspaceAuthzDeps : le minimum de l'AuthService.
@@ -84,6 +101,11 @@ func VeridianWorkspaceAuthzMiddleware(auth VeridianWorkspaceAuthzDeps, getJWTSec
 				WriteJSONError(w, "Forbidden: only the workspace owner can do this", http.StatusForbidden)
 				return
 			}
+			if (level == veridianAuthzAdmin && !uw.VeridianAdministers()) ||
+				(level == veridianAuthzStrictOwner && (uw == nil || uw.Role != "owner")) {
+				WriteJSONError(w, "user is not an owner of the workspace", http.StatusForbidden)
+				return
+			}
 			next.ServeHTTP(w, r)
 		}))
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -96,13 +118,17 @@ func VeridianWorkspaceAuthzMiddleware(auth VeridianWorkspaceAuthzDeps, getJWTSec
 	}
 }
 
-// veridianAuthzWorkspaceID rend l'UNIQUE workspace_id de la requête, lu dans la query ET dans le corps JSON.
+// veridianAuthzWorkspaceID rend l'UNIQUE espace (workspace_id, ou id pour workspaces.*) de la requête, lu dans la query ET dans le corps JSON.
 // Faille du 26/11 (chasse sécu, lot B) : seule la query était lue quand elle était présente, alors que les handlers
 // POST lisent le corps. `?workspace_id=MIEN` + corps `{"workspace_id":"VICTIME"}` passait le garde sur MIEN et
 // agissait sur VICTIME (webhook créé chez un autre client). Deux valeurs distinctes, où qu'elles soient : 400.
 func veridianAuthzWorkspaceID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	ids := map[string]bool{}
-	for _, v := range r.URL.Query()["workspace_id"] {
+	field := "workspace_id"
+	if f, ok := veridianAuthzIDField[r.URL.Path]; ok {
+		field = f
+	}
+	for _, v := range r.URL.Query()[field] {
 		ids[v] = true
 	}
 	if r.Body != nil {
@@ -119,20 +145,26 @@ func veridianAuthzWorkspaceID(w http.ResponseWriter, r *http.Request) (string, b
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		var probe struct {
 			WorkspaceID string `json:"workspace_id"`
+			ID          any    `json:"id"`
 		}
 		if json.Unmarshal(body, &probe) == nil {
-			ids[probe.WorkspaceID] = true
+			if field == "id" {
+				id, _ := probe.ID.(string)
+				ids[id] = true
+			} else {
+				ids[probe.WorkspaceID] = true
+			}
 		}
 	}
 	delete(ids, "")
 	if len(ids) > 1 {
-		WriteJSONError(w, "workspace_id differs between query and body", http.StatusBadRequest)
+		WriteJSONError(w, field+" differs between query and body", http.StatusBadRequest)
 		return "", false
 	}
 	for id := range ids {
 		return id, true
 	}
-	WriteJSONError(w, "workspace_id is required", http.StatusBadRequest)
+	WriteJSONError(w, field+" is required", http.StatusBadRequest)
 	return "", false
 }
 

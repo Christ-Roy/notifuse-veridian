@@ -340,6 +340,9 @@ func (h *AutomationHandler) handleExitContact(w http.ResponseWriter, r *http.Req
 			WriteJSONError(w, err.Error(), http.StatusForbidden)
 			return
 		}
+		if veridianWriteContactNotInAutomation(w, err) {
+			return
+		}
 		WriteAuthAwareError(w, err, "Failed to exit contact from automation", http.StatusInternalServerError)
 		return
 	}
@@ -375,6 +378,9 @@ func (h *AutomationHandler) handleResetContact(w http.ResponseWriter, r *http.Re
 		h.logger.WithField("error", err.Error()).Error("Failed to reset contact in automation")
 		if _, ok := err.(*domain.PermissionError); ok {
 			WriteJSONError(w, err.Error(), http.StatusForbidden)
+			return
+		}
+		if veridianWriteContactNotInAutomation(w, err) {
 			return
 		}
 		WriteAuthAwareError(w, err, "Failed to reset contact in automation", http.StatusInternalServerError)

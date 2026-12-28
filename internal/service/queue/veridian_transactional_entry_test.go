@@ -335,3 +335,20 @@ func TestTransactionalEntry_BulkWithoutCommercialProfileStillLeaves(t *testing.T
 	env.worker.processEntry(ws, transactionalTestEntry("tx"))
 	assert.True(t, sent)
 }
+
+func TestTransactionalEntry_BoiteRefuseeAttendSansUserDEssai(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := transactionalTestWorkspace(true)
+	veridianAllowAutomationSend(t, env, "auto-1", "client@gmail.com")
+	file := &fileDifferee{EmailQueueRepository: env.mockQueueRepo}
+	env.worker.queueRepo = file
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "t1").Return(nil)
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), false).Return(refus535())
+
+	entry := transactionalTestEntry("tx")
+	env.worker.processEntry(ws, entry)
+	env.worker.processEntry(ws, entry)
+	require.Len(t, file.reports, 2)
+	assert.True(t, file.reports[0].RefundAttempt)
+	assert.Equal(t, domain.VeridianReasonMailboxAuthRefused, file.reports[1].Reason)
+}

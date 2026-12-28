@@ -411,7 +411,7 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, entry *doma
 		// Record failure to circuit breaker (only counts provider errors)
 		w.circuitBreaker.RecordFailure(entry.IntegrationID, classifiedErr)
 
-		w.handleError(workspace, entry, err, classifiedErr)
+		w.veridianHandleSendError(workspace, entry, err, classifiedErr) // refus de connexion : la boîte, pas la personne (fiche 123)
 		return
 	}
 

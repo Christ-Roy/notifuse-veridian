@@ -29,7 +29,9 @@ export const QUEUE_REASON_CODES = [
   'send_error',
   'deferred_legacy',
   // 27/11/2026 : le profil vient d'envoyer, ses envois commerciaux sont étalés sur sa fenêtre (queue/veridian_pacing.go)
-  'pacing'
+  'pacing',
+  // 28/12/2026 : le serveur de la boîte refuse sa connexion ; elle est retenue, aucun essai n'est usé (fiche 123)
+  'mailbox_auth_refused'
 ] as const
 export type QueueReasonCode = (typeof QUEUE_REASON_CODES)[number]
 
@@ -65,7 +67,7 @@ export type GateName =
   | 'window'
   | 'relay_blocklist'
   | 'pacing'
-export type CandidateOutcome = 'selected' | 'blocked' | 'excluded' | 'paused' | 'circuit_open' | 'skipped'
+export type CandidateOutcome = 'selected' | 'blocked' | 'excluded' | 'paused' | 'circuit_open' | 'mailbox_auth_refused' | 'skipped'
 
 export interface TraceGate {
   gate: GateName | string

@@ -6527,6 +6527,10 @@ msgstr "Gmail, connected"
 msgid "Gmail, OAuth"
 msgstr "Gmail, OAuth"
 
+#: src/components/veridian_space_denied.tsx
+msgid "Go to my workspaces"
+msgstr "Go to my workspaces"
+
 #: src/pages/AcceptInvitationPage.tsx
 #: src/pages/SetupWizard.tsx
 msgid "Go to Sign In"
@@ -7473,6 +7477,10 @@ msgstr "is in"
 msgid "is not in"
 msgstr "is not in"
 
+#: src/components/veridian_space_denied.tsx
+msgid "It may have been deleted, or your account is not one of its members."
+msgstr "It may have been deleted, or your account is not one of its members."
+
 #: src/components/mail/veridian_mail_labels.ts
 msgid "It may have been removed. Go back to the list."
 msgstr "It may have been removed. Go back to the list."
@@ -8130,6 +8138,11 @@ msgstr "Mailbox access"
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Mailbox password"
 msgstr "Mailbox password"
+
+#: src/components/send_queue/veridian_queue_labels.ts
+#: src/components/send_queue/veridian_queue_labels.ts
+msgid "Mailbox sign-in refused: check its password"
+msgstr "Mailbox sign-in refused: check its password"
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Mailgun"
@@ -15327,6 +15340,10 @@ msgstr "Use a light background"
 msgid "Use an API key instead"
 msgstr "Use an API key instead"
 
+#: src/components/veridian_space_denied.tsx
+msgid "Use another account"
+msgstr "Use another account"
+
 #: src/components/file_manager/context.tsx
 msgid "Use Anyway"
 msgstr "Use Anyway"
@@ -16046,6 +16063,10 @@ msgstr "Yesterday"
 msgid "You are now signed in via Veridian."
 msgstr "You are now signed in via Veridian."
 
+#: src/components/veridian_space_denied.tsx
+msgid "You are signed in as {account}."
+msgstr "You are signed in as {account}."
+
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
 msgid "You can only upload CSV files!"
 msgstr "You can only upload CSV files!"
@@ -16061,6 +16082,10 @@ msgstr "You do not have the right to manage mailbox access. Ask the workspace ow
 #: src/components/broadcasts/SendOrScheduleModal.tsx
 msgid "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
 msgstr "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
+
+#: src/components/veridian_space_denied.tsx
+msgid "You don't have access to this workspace"
+msgstr "You don't have access to this workspace"
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/automations/AutomationCard.tsx

@@ -59,7 +59,7 @@ describe('queueExplainService', () => {
     expect(vi.mocked(api.post).mock.calls[1][1]).toMatchObject({ limit: 1 })
   })
 
-  it('connaît les 17 codes de raison du contrat', () => {
+  it('connaît les 18 codes de raison du contrat', () => {
     expect([...QUEUE_REASON_CODES].sort()).toEqual(
       [
         'not_examined',
@@ -78,7 +78,8 @@ describe('queueExplainService', () => {
         'automation_paused',
         'send_error',
         'deferred_legacy',
-        'pacing'
+        'pacing',
+        'mailbox_auth_refused'
       ].sort()
     )
   })

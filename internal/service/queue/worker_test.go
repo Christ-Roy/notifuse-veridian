@@ -2827,3 +2827,54 @@ func TestWorkerVeridianRotateEntries_SeparatesSameClassWhenPossible(t *testing.T
 	off := w.veridianRotateEntries("ws-rot-off", lot)
 	assert.Equal(t, lot, off, "coupe-circuit : ordre d'origine")
 }
+
+// Le cas du 28/12 : la boîte du premier mail est refusée. La relance garde ses essais, ne change pas d'expéditeur, la suivante
+// n'ouvre même pas de connexion ; un nouveau mot de passe libère tout, tout de suite.
+func TestMailboxAuthRefused_LaRelanceAttendSaBoite(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	nord := veridianTestPoolIntegration("nord", "hello@nord-propre.example")
+	nord.UpdatedAt = time.Now().Add(-24 * time.Hour)
+	ws := veridianTestPoolWorkspace([]string{"nord", "relai"},
+		[]domain.Integration{nord, veridianTestPoolIntegration("relai", "hello@relai-agence.example")}, nil)
+	env.mockMessageHistoryRepo.EXPECT().
+		GetByContact(gomock.Any(), "ws-1", gomock.Any(), "lead@gmail.com", gomock.Any(), 0).
+		Return(veridianTestSequenceHistory("auto-1", "lead@gmail.com", "nord", "hello@nord-propre.example", time.Now().Add(-96*time.Hour)), 1, nil).AnyTimes()
+	veridianAllowAutomationSend(t, env, "auto-1", "lead@gmail.com")
+	// nord a envoyé cette semaine : l'ancre tient (sinon, fiche 65, la relance peut changer d'adresse au bout de 7 jours).
+	env.mockMessageHistoryRepo.EXPECT().
+		CountSentSinceForSenderDomain(gomock.Any(), "ws-1", "nord-propre.example", gomock.Any()).Return(1, nil).AnyTimes()
+	env.mockMessageHistoryRepo.EXPECT().
+		ReputationCountsByClassSinceForSenderDomain(gomock.Any(), "ws-1", "nord-propre.example", gomock.Any()).Return(nil, nil).AnyTimes()
+	veridianExpectHealthyReputation(env, "ws-1", "nord-propre.example")
+	env.worker.messageHistoryRepo = newVeridianPoolQuotaRepo(env)
+	file := &fileDifferee{EmailQueueRepository: env.mockQueueRepo}
+	env.worker.queueRepo = file
+
+	// gomock strict : MarkAsFailed, Delete ou Upsert (échec inscrit à l'historique) feraient rougir ce test.
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "r1").Return(nil)
+	refus := env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(refus535())
+
+	r1 := veridianTestAutomationEntry("r1", "auto-1", "lead@gmail.com", "hello@nord-propre.example")
+	r1.Attempts = 2 // le dernier essai : avant, la personne sortait de sa séquence ici
+	env.worker.processEntry(ws, r1)
+	require.Len(t, file.reports, 1)
+	assert.Equal(t, domain.VeridianReasonMailboxAuthRefused, file.reports[0].Reason)
+	assert.True(t, file.reports[0].RefundAttempt, "l'essai est rendu")
+	assert.Equal(t, "nord", file.reports[0].Profile)
+
+	r2 := veridianTestAutomationEntry("r2", "auto-1", "lead@gmail.com", "hello@nord-propre.example")
+	env.worker.processEntry(ws, r2)
+	require.Len(t, file.reports, 2, "boîte retenue : aucune connexion, la relance attend")
+	assert.Equal(t, domain.VeridianReasonMailboxAuthRefused, file.reports[1].Reason)
+	assert.False(t, file.reports[1].RefundAttempt)
+	assert.WithinDuration(t, time.Now().Add(veridianMailboxAuthHold), file.reports[1].Until, time.Minute)
+	assert.Equal(t, "nord", r2.IntegrationID, "jamais une autre adresse que celle du premier mail")
+
+	ws.Integrations[0].UpdatedAt = time.Now() // nouveau mot de passe enregistré
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "r2").Return(nil)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "r2").Return(nil)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil).After(refus)
+	env.worker.processEntry(ws, r2)
+	assert.Len(t, file.reports, 2)
+}

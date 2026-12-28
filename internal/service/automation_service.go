@@ -469,12 +469,14 @@ func (s *AutomationService) GetContactNodeExecutions(ctx context.Context, worksp
 // by the (automation_id, email) pair. Shared by ExitContact/ResetContact.
 func (s *AutomationService) resolveContactAutomation(ctx context.Context, workspaceID, automationID, email, contactAutomationID string) (*domain.ContactAutomation, error) {
 	if contactAutomationID != "" {
-		return s.repo.GetContactAutomation(ctx, workspaceID, contactAutomationID)
+		ca, err := s.repo.GetContactAutomation(ctx, workspaceID, contactAutomationID)
+		return ca, veridianContactAutomationAbsent(err, contactAutomationID)
 	}
 	if automationID == "" || email == "" {
 		return nil, fmt.Errorf("either contact_automation_id, or both automation_id and email, are required")
 	}
-	return s.repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email)
+	ca, err := s.repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email)
+	return ca, veridianContactAutomationAbsent(err, email)
 }
 
 // ExitContact manually exits ONE contact from an automation, leaving every

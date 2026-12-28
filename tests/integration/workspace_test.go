@@ -225,6 +225,7 @@ func TestWorkspaceCRUDSuite(t *testing.T) {
 			assert.Equal(t, "Get Test Workspace", workspaceData["name"])
 		})
 
+		// Espace absent = pas membre : 403, sans dire lequel des deux (28/12/2026).
 		t.Run("workspace not found", func(t *testing.T) {
 			resp, err := client.Get("/api/workspaces.get", map[string]string{
 				"id": "nonexistent" + uuid.New().String()[:8],
@@ -232,7 +233,7 @@ func TestWorkspaceCRUDSuite(t *testing.T) {
 			require.NoError(t, err)
 			defer resp.Body.Close()
 
-			assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+			assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 		})
 
 		t.Run("missing workspace ID", func(t *testing.T) {
@@ -346,7 +347,7 @@ func TestWorkspaceCRUDSuite(t *testing.T) {
 			require.NoError(t, err)
 			defer resp.Body.Close()
 
-			assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+			assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 		})
 	})
 
@@ -400,7 +401,7 @@ func TestWorkspaceCRUDSuite(t *testing.T) {
 			require.NoError(t, err)
 			defer resp.Body.Close()
 
-			assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+			assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 		})
 	})
 }
