@@ -9,7 +9,7 @@ LOGIN = f"boite-{ap.STAMP}"
 
 
 def _puits(commande):
-    p = subprocess.run([ap.KUBECTL, "-n", "notifuse-staging", "exec", "deploy/notifuse-staging-notifuse", "-c", "smtp-sink", "--", "sh", "-c", commande],
+    p = subprocess.run([ap.KUBECTL, "-n", "notifuse-staging", "exec", "deploy/notifuse-staging-notifuse", "-c", "notifuse-smtp-sink", "--", "sh", "-c", commande],
                        capture_output=True, text=True, timeout=60, **{"env": ap.KENV})
     if p.returncode != 0:
         raise ap.NonAbouti(f"puits : {p.stderr[-200:]}")
