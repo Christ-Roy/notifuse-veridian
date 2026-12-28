@@ -235,6 +235,7 @@ func TestPurgeOutOfScope_BoitePersonnelle(t *testing.T) {
 		{"rep-reference", "reply_human", "jean@acme.fr", "Re: x", `{"match_type":"message_id"}`},
 		{"rebond-sans-lien", "bounce_hard", "mailer-daemon@acme.fr", "Undelivered", ""},
 		{"collegue", "other", "marie@acme.fr", "Votre message", ""},
+		{"reponse-inconnue", "reply_human", "assistante@ailleurs.fr", "Merci de votre envoi", ""}, // rien ne la relie : la garder quand même
 	} {
 		var link any
 		if l.link != "" {
@@ -253,7 +254,7 @@ func TestPurgeOutOfScope_BoitePersonnelle(t *testing.T) {
 	if err := db.QueryRow(`SELECT string_agg(id, ' ' ORDER BY id) FROM veridian_mail_message WHERE direction = 'in'`).Scan(&restes); err != nil {
 		t.Fatal(err)
 	}
-	if want := "auto-expediteur collegue rebond-sans-lien rep-expediteur rep-reference"; restes != want {
+	if want := "auto-expediteur collegue rebond-sans-lien rep-expediteur rep-reference reponse-inconnue"; restes != want {
 		t.Errorf("restent %q, attendu %q", restes, want)
 	}
 }

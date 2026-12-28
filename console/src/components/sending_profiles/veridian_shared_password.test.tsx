@@ -76,11 +76,13 @@ describe('un mot de passe pour lire et pour envoyer', () => {
     expect(sendingTwins(espace, null)).toEqual([])
   })
 
-  it('boîte de lecture : le mot de passe va aussi à l\'envoi, qui est testé, avant la lecture', async () => {
+  it('boîte de lecture, case cochée : le mot de passe va aussi à l\'envoi, qui est testé, avant la lecture', async () => {
     const onSaved = ouvrirBoite()
     expect(screen.queryByText(/for sending/)).toBeNull()
     await user.type(await screen.findByLabelText('Password'), 'nouveau')
-    expect(await screen.findByText('Also use this password for sending (same address)')).toBeInTheDocument()
+    expect(await screen.findByText('The sending password does not change.')).toBeInTheDocument()
+    await user.click(screen.getByText('Also use this password for sending (same address)'))
+    expect(await screen.findByText(/will be replaced too/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('lecture'))
     expect(vi.mocked(updateProfile).mock.calls[0].slice(0, 2)).toEqual(['ws-1', 'a'])
@@ -94,6 +96,7 @@ describe('un mot de passe pour lire et pour envoyer', () => {
     vi.mocked(testProfile).mockResolvedValue({ success: false, error: '535' })
     const onSaved = ouvrirBoite()
     await user.type(await screen.findByLabelText('Password'), 'faux')
+    await user.click(await screen.findByText('Also use this password for sending (same address)'))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/refused for sending/)).toBeInTheDocument()
     expect(saveInbox).not.toHaveBeenCalled()
@@ -107,10 +110,9 @@ describe('un mot de passe pour lire et pour envoyer', () => {
     expect(updateProfile).not.toHaveBeenCalled()
   })
 
-  it('case décochée : seule la lecture change', async () => {
+  it('sans rien cocher : seule la lecture change, l\'envoi garde son mot de passe', async () => {
     const onSaved = ouvrirBoite()
     await user.type(await screen.findByLabelText('Password'), 'nouveau')
-    await user.click(await screen.findByText('Also use this password for sending (same address)'))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(updateProfile).not.toHaveBeenCalled()

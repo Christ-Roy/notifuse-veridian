@@ -60,7 +60,8 @@ func TestWorker_ReponseRangeeQuelQueSoitLeJour(t *testing.T) {
 		if automation != "" {
 			a = automation
 		}
-		exec(`INSERT INTO message_history (id, contact_email, automation_id, sent_at) VALUES ('h-' || $1, $1, $2, $3)`, email, a, envoi)
+		exec(`INSERT INTO message_history (id, contact_email, template_id, template_version, channel, message_data, automation_id, sent_at)
+			VALUES ('h-' || $1::text, $1::text, 't', 1, 'email', '{}', $2, $3)`, email, a, envoi)
 	}
 	recu := func(id, email, kind, lien, boite string, jours int) {
 		var l any
@@ -68,7 +69,7 @@ func TestWorker_ReponseRangeeQuelQueSoitLeJour(t *testing.T) {
 			l = `{"match_type":"` + lien + `","sent_message_id":"envoi-1"}`
 		}
 		exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, received_at, link, mailbox_integration_id)
-			VALUES ($1, 'in', $2, 't-' || $1, $3, $3, 'Re', $4, $4, $5, $6)`, id, kind, email, envoi.Add(time.Duration(jours)*24*time.Hour), l, boite)
+			VALUES ($1::text, 'in', $2, 't-' || $1::text, $3, $3, 'Re', $4, $4, $5, $6)`, id, kind, email, envoi.Add(time.Duration(jours)*24*time.Hour), l, boite)
 	}
 	for _, e := range []string{"vieux@a.fr", "neuf@a.fr", "absent@a.fr", "avant@a.fr", "port25@a.fr", "port25-cite@a.fr", "su@a.fr", "auto-puis-humain@a.fr", "autre@a.fr"} {
 		ecrit(e, "seq")

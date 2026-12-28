@@ -28,7 +28,7 @@ type fixedIdentitiesMulti map[string][]string
 
 func (f fixedIdentitiesMulti) Owners(context.Context) (map[string][]string, error) { return f, nil }
 
-var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr": "greenbeamcraft", "relance@autre-espace.fr": "autre-espace"}
+var identitesTest = fixedIdentities{"jean-claude.benard@messagerie-nord-776.fr": "greenbeamcraft", "relance@autre-espace.fr": "autre-espace", "client.perso@gmail.com": "client"}
 
 // seedHistorique : ce que l'espace a déjà écrit. Les contacts « campagne » ont reçu un envoi de campagne (broadcast_id) ;
 // « manuel@zeta.fr » a reçu un envoi sans campagne (manuel ou transactionnel) : il ne crée jamais de prospect (fiche 105, V96).

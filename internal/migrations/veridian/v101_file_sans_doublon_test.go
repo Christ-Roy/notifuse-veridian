@@ -24,7 +24,7 @@ func TestV101_UneEtapeNEntreQuUneFoisEnFile(t *testing.T) {
 	ins := func(id, statut, email, noeud string) error {
 		_, err := db.Exec(`INSERT INTO email_queue (id, status, source_type, source_id, integration_id, provider_kind,
 			contact_email, message_id, template_id, payload, node_id, created_at)
-			VALUES ($1, $2, 'automation', 'seq1', 'integ', 'smtp', $3, 'm-'||$1, 'tpl', '{}', $4, now() - interval '1 minute' * length($1))
+			VALUES ($1::text, $2, 'automation', 'seq1', 'integ', 'smtp', $3, 'm-'||$1::text, 'tpl', '{}', $4, now() - interval '1 minute' * length($1::text))
 			ON CONFLICT DO NOTHING`, id, statut, email, noeud)
 		return err
 	}

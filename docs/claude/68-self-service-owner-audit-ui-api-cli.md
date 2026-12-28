@@ -77,5 +77,6 @@ Suppression du workspace par l'UI : parcours de confirmation non joué (sélecte
 
 Le profil qui envoie et la boîte qui lit ont chacun leur mot de passe. Un client avait changé celui de l'envoi seul : du 14/11 au 28/12,
 plus aucune réponse n'était lue, sans rien voir. Quand l'adresse et le fournisseur sont les mêmes (`veridian_shared_password.ts`), une
-case cochée par défaut met les deux à jour, depuis l'un ou l'autre écran. Depuis « Modifier cette boîte », l'envoi passe d'abord et un
-mail de test part vers la personne connectée ; s'il refuse, la lecture garde l'ancien mot de passe et l'écran le dit.
+case propose de mettre les deux à jour. Depuis le profil d'envoi, elle est cochée. Depuis « Modifier cette boîte », elle est DÉCOCHÉE :
+l'envoi marche peut-être, il ne change que si la personne le demande. Cochée, l'envoi passe d'abord et un mail de test part vers la
+personne connectée ; s'il refuse, la lecture garde l'ancien mot de passe et l'écran le dit.

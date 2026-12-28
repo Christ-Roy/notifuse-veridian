@@ -35,14 +35,15 @@ export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved
   const [form] = Form.useForm<Values>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [both, setBoth] = useState(true)
+  // Décochée : l'envoi marche peut-être avec son mot de passe actuel. Il ne change que si la personne le demande.
+  const [both, setBoth] = useState(false)
   const typed = Form.useWatch('password', form)
   const twins = ownerEmail ? sendingTwins(workspace, inbox) : []
 
   useEffect(() => {
     if (!open) return
     setError(null)
-    setBoth(true)
+    setBoth(false)
     const settings = inbox?.imap_settings
     form.resetFields()
     form.setFieldsValue(
@@ -130,7 +131,13 @@ export function VeridianInboxDrawer({ open, workspaceId, inbox, onClose, onSaved
           <Input.Password autoComplete="new-password" />
         </Form.Item>
         {typed && twins.length > 0 && (
-          <Form.Item extra={t`A test email is sent to you right away.`}>
+          <Form.Item
+            extra={
+              both
+                ? t`The sending password will be replaced too. A test email is sent to you right away.`
+                : t`The sending password does not change.`
+            }
+          >
             <Checkbox checked={both} onChange={(event) => setBoth(event.target.checked)}>
               {t`Also use this password for sending (same address)`}
             </Checkbox>

@@ -760,10 +760,6 @@ msgstr ""
 msgid "A shared access stays open when people leave."
 msgstr "共有アクセスは、メンバーが退出しても有効のままです。"
 
-#: src/components/sending_profiles/veridian_inbox_drawer.tsx
-msgid "A test email is sent to you right away."
-msgstr ""
-
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "A test message was sent to {ownerEmail}. Where should this profile be used?"
 msgstr ""
@@ -14119,6 +14115,14 @@ msgstr "選択したファイル"
 
 #: src/pages/SendQueuePage.tsx
 msgid "The send queue is empty"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "The sending password does not change."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "The sending password will be replaced too. A test email is sent to you right away."
 msgstr ""
 
 #: src/components/settings/veridian_mailbox_labels.ts

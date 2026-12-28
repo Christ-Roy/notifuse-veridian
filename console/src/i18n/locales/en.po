@@ -760,10 +760,6 @@ msgstr "A segment with ID \"{id}\" already exists"
 msgid "A shared access stays open when people leave."
 msgstr "A shared access stays open when people leave."
 
-#: src/components/sending_profiles/veridian_inbox_drawer.tsx
-msgid "A test email is sent to you right away."
-msgstr "A test email is sent to you right away."
-
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "A test message was sent to {ownerEmail}. Where should this profile be used?"
 msgstr "A test message was sent to {ownerEmail}. Where should this profile be used?"
@@ -14120,6 +14116,14 @@ msgstr "The selected file"
 #: src/pages/SendQueuePage.tsx
 msgid "The send queue is empty"
 msgstr "The send queue is empty"
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "The sending password does not change."
+msgstr "The sending password does not change."
+
+#: src/components/sending_profiles/veridian_inbox_drawer.tsx
+msgid "The sending password will be replaced too. A test email is sent to you right away."
+msgstr "The sending password will be replaced too. A test email is sent to you right away."
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "The sending profile is active."
