@@ -73,7 +73,7 @@ func envoi(t *testing.T, db *sql.DB, id, seq string, at time.Time, echec bool) {
 		failed = at
 	}
 	_, err := db.Exec(`INSERT INTO message_history (id, contact_email, template_id, template_version, channel, message_data, automation_id, sent_at, failed_at)
-		VALUES ($1, $1 || '@x.fr', 't', 1, 'email', '{}', $2, $3, $4)`, id, seq, at, failed)
+		VALUES ($1, $2, 't', 1, 'email', '{}', $3, $4, $5)`, id, id+"@x.fr", seq, at, failed)
 	require.NoError(t, err)
 }
 
