@@ -34,10 +34,10 @@ func TestWorker_ApprisIciFermeLaBas(t *testing.T) {
 		require.NoError(t, err)
 	}
 	rebond := func(email, dsn, brut string) {
-		exec(a, `INSERT INTO message_history (id, contact_email, automation_id, sent_at, bounced_at, bounce_type, status_info)
-			VALUES ('m-' || $1, $1, 'seq', NOW() - interval '3 days', NOW() - interval '2 days', 'HardBounce', 'Bounce 5.0.0')`, email)
+		exec(a, `INSERT INTO message_history (id, contact_email, template_id, template_version, channel, message_data, automation_id, sent_at, bounced_at, bounce_type, status_info)
+			VALUES ('m-' || $1::text, $1::text, 't', 1, 'email', '{}', 'seq', NOW() - interval '3 days', NOW() - interval '2 days', 'HardBounce', 'Bounce 5.0.0')`, email)
 		exec(a, `INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, dsn, link, raw_eml)
-			VALUES ('d-' || $1, 'in', 'bounce_hard', 't-' || $1, $1, 'mailer-daemon@x.fr', 'Undelivered', NOW(), $2, jsonb_build_object('sent_message_id', 'm-' || $1), $3)`, email, dsn, brut)
+			VALUES ('d-' || $1::text, 'in', 'bounce_hard', 't-' || $1::text, $1::text, 'mailer-daemon@x.fr', 'Undelivered', NOW(), $2, jsonb_build_object('sent_message_id', 'm-' || $1::text), $3)`, email, dsn, brut)
 	}
 	rebond("parti@x.fr", `{"code":"5.1.1","diagnostic":"550 5.1.1 <parti@x.fr>: Recipient address rejected: User unknown"}`, "")
 	rebond("domaine@x.fr", `{"code":"5.7.1","diagnostic":"554 5.7.1 <domaine@x.fr>: Relay access denied"}`, "Reporting-MTA: dns; relais.veridian.site\nRemote-MTA: dns; mx1.mail.ovh.net\n")
