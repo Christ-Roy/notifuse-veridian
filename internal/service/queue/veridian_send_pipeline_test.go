@@ -318,3 +318,51 @@ func TestProcessEntry_RateWaitHerdIsSpreadOnTheWakeLadder(t *testing.T) {
 	assert.InDelta(t, 60, (wakes["e3"] - wakes["e2"]).Seconds(), 2)
 	assert.Less(t, wakes["e1"], 80*time.Second, "le premier réveil reste au jeton suivant")
 }
+
+// Fiche 122 : la place prise dans le plafond de la séquence est rendue dès que le mail ne part pas, sinon une séquence de 30 par jour
+// en enverrait moins ; elle reste prise dès que le relais a pu accepter le mail, sinon elle en enverrait plus.
+func TestPreSend_SequencePlaceGivenBackOnlyWhenNothingLeft(t *testing.T) {
+	const sequence, classe = domain.VeridianDailyQuotaKindSequence, domain.VeridianDailyQuotaKindProviderClass
+	for nom, c := range map[string]struct {
+		classePrise bool
+		envoi       error
+		rendues     []string
+	}{
+		"le plafond de classe refuse":        {false, nil, []string{sequence}},
+		"envoyé":                             {true, nil, nil},
+		"refusé avant acceptation":           {true, emailerror.BeforeAcceptance(errors.New("connexion refusée")), []string{sequence, classe}},
+		"coupure après le contenu : douteux": {true, errors.New("timeout après DATA"), nil},
+	} {
+		t.Run(nom, func(t *testing.T) {
+			env := newVeridianThrottleTestEnv(t)
+			repo := &quotaTestRepository{MessageHistoryRepository: env.mockMessageHistoryRepo, outcomes: map[string]quotaTestOutcome{
+				classe: {result: domain.VeridianDailyQuotaReservationResult{Reserved: c.classePrise, Used: 1}},
+			}}
+			w := env.worker
+			w.messageHistoryRepo = repo
+			ctrl := gomock.NewController(t)
+			autos, replies := mocks.NewMockAutomationRepository(ctrl), mocks.NewMockVeridianContactReplyRepository(ctrl)
+			autos.EXPECT().GetByID(gomock.Any(), "ws-1", "seq").Return(&domain.Automation{ID: "seq", Status: domain.AutomationStatusLive}, nil).AnyTimes()
+			replies.EXPECT().HasReplied(gomock.Any(), "ws-1", gomock.Any()).Return(false, nil).AnyTimes()
+			w.SetAutomationSendGuard(autos, mocks.NewMockContactListRepository(ctrl), replies)
+			SetVeridianSequenceCapChecker(&plafondFactice{place: VeridianSequenceCap{Applies: true, Reserved: true, Used: 1, Cap: 30}})
+			t.Cleanup(func() { SetVeridianSequenceCapChecker(nil) })
+
+			entry := veridianTestEntryFrom("e", "lead@outlook.com", "bot@send.test", domain.EmailQueuePayload{VeridianProviderClass: "microsoft"})
+			entry.SourceType, entry.SourceID = domain.EmailQueueSourceAutomation, "seq"
+			ws := veridianTestWorkspaceWithCaps(map[string]int{"microsoft": 1}, 0)
+			env.mockMessageHistoryRepo.EXPECT().CountComplainedSinceForSenderDomain(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(0, nil).AnyTimes()
+			env.mockMessageHistoryRepo.EXPECT().CountSentSinceForSenderDomain(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(0, nil).AnyTimes()
+			if !c.classePrise {
+				env.mockQueueRepo.EXPECT().SetNextRetryAndRefundAttempt(gomock.Any(), "ws-1", entry.ID, gomock.Any()).Return(nil)
+			}
+			sc := &SendContext{Workspace: ws, Entry: entry, Integration: &ws.Integrations[0], Claim: func() bool { return true }}
+			p := &veridianSendPipeline{w: w}
+			require.Equal(t, c.classePrise, p.PreSend(sc))
+			if c.classePrise {
+				p.Record(sc, SendResult{Err: c.envoi})
+			}
+			assert.ElementsMatch(t, c.rendues, repo.released)
+		})
+	}
+}

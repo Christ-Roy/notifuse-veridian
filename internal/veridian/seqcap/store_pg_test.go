@@ -17,6 +17,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/domain"
 	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 )
 
@@ -244,4 +245,28 @@ func TestReserve_BackToFreeCountsWhatLeftWhilePaid(t *testing.T) {
 	assert.True(t, r.Applies)
 	assert.False(t, r.Reserved)
 	assert.Equal(t, 8, r.Used)
+}
+
+type espaces struct {
+	domain.WorkspaceRepository
+	oneDB
+}
+
+func (e espaces) GetConnection(ctx context.Context, ws string) (*sql.DB, error) {
+	return e.oneDB.GetConnection(ctx, ws)
+}
+
+// La place est rendue par le code commun de la file : même table, même sorte, sinon une séquence perdrait une place à chaque refus.
+func TestReserve_GivenBackByQueueRelease(t *testing.T) {
+	db, ctx := workspaceDB(t), context.Background()
+	s := &Store{WS: oneDB{db}, Plans: &planFixe{plan: "free"}}
+	require.NoError(t, s.Set(ctx, "ws", "seq", 1, "hub"))
+	r, err := s.Reserve(ctx, "ws", "seq", "m1", jour)
+	require.NoError(t, err)
+	require.True(t, r.Reserved)
+	repo := repository.NewMessageHistoryRepository(espaces{oneDB: oneDB{db}})
+	require.NoError(t, repo.ReleaseDailyQuota(ctx, "ws", "m1", domain.VeridianDailyQuotaKindSequence))
+	r, err = s.Reserve(ctx, "ws", "seq", "m2", jour)
+	require.NoError(t, err)
+	assert.True(t, r.Reserved, "la place rendue sert à un autre mail")
 }

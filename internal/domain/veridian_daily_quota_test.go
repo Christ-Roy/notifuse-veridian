@@ -24,6 +24,7 @@ func TestVeridianDailyQuotaContracts(t *testing.T) {
 	require.Equal(t, "provider_class", VeridianDailyQuotaKindProviderClass)
 	require.Equal(t, "warmup", VeridianDailyQuotaKindWarmup)
 	require.Equal(t, "profile", VeridianDailyQuotaKindProfile)
+	require.Equal(t, "sequence", VeridianDailyQuotaKindSequence, "écrit en base : le changer remettrait à zéro les compteurs du jour")
 	assert.Equal(t, day, reservation.Key.Day)
 	assert.Equal(t, 5, reservation.Cap)
 }

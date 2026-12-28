@@ -37,3 +37,7 @@ provisionné ne sont jamais freinés. C'est la seule limite d'envoi liée au gra
 
 `internal/veridian/seqcap/store_pg_test.go` (PostgreSQL réel) : 40 envois simultanés, 4 déjà partis, 26 places et pas une de plus ; même message, une
 place ; hors gratuit, rien. `worker_test.go` : renvoi jusqu'au 2xx, leader seul, contrat sans donnée personnelle.
+`TestPreSend_SequencePlaceGivenBackOnlyWhenNothingLeft` : place rendue si rien n'est parti, gardée dans le doute (vue rouge sans la libération).
+
+En vrai, préproduction, puits local, aucun mail dehors : `python3 scripts/e2e/plafond-sequence.py` (plafond 5 sur 8 contacts, passage au payant,
+retour au gratuit, total accepté par le Hub).

@@ -1094,6 +1094,16 @@ func TestBehavioralEventConstants_WireValues(t *testing.T) {
 	assert.Equal(t, VeridianEvent("email.replied"), EventEmailReplied)
 }
 
+// Contrat du parcours gratuit (fiche 122) : le Hub répond 200 à un nom qu'il ne connaît pas. Une faute de frappe perdrait donc la
+// 3e réponse intéressée sans une seule erreur.
+func TestEventReplyInterested_WireValue(t *testing.T) {
+	raw, err := json.Marshal(VeridianEventPayload{EventID: "e", EventType: EventReplyInterested, TenantID: "ws"})
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"event_type":"reponse.interessee"`)
+	assert.Contains(t, string(raw), `"event":"reponse.interessee"`)
+	assert.Contains(t, string(raw), `"idempotency_key":"e"`)
+}
+
 // TestBehavioralEventPayload_HubReadableShape vérifie que le payload sérialisé
 // d'un event comportemental expose bien les champs que le Hub lit : event_type,
 // tenant_id, event_id (idempotency), et data.contact_email (clé de jointure V1).
