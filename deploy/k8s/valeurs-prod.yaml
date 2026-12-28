@@ -84,6 +84,9 @@ composants:
       # Tailnet : bastion et app-01 autorisés pour les intégrations IMAP et SMTP seulement (fiche 67). À recaler.
       NOTIFUSE_TRUSTED_INTERNAL_HOSTS: 100.108.136.89,100.81.160.83
       VERIDIAN_OIDC_ISSUER: https://app.veridian.site/oidc
+      # Événements signés vers le Hub : l'adresse PUBLIQUE, joignable de tous les nœuds. L'adresse interne hub-lab (dans le Secret jusqu'au
+      # 28/12) répondait 403 à app-01 : ce que cette copie émettait était perdu. En clair exprès : une adresse n'est pas un secret.
+      HUB_WEBHOOK_URL: https://app.veridian.site/api/webhooks/notifuse
       # Fiches 117 et 118 ÉTEINTES le 25/12/2026 vers 14 h 30, ordre de Robert relayé par Netlinking : « faut envoyer
       # aux limites de mes débit de mail je veux qu'on envoie […] on envoie quoi qu'il en coute » et « j'ai jamais
       # demandé cette regle ». Les réglages restent pour un rallumage (mettre "on").
@@ -99,7 +102,6 @@ composants:
       # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
       SECRET_KEY: { secret: notifuse-app, cle: NOTIFUSE_SECRET_KEY }
       ROOT_EMAIL: { secret: notifuse-app, cle: NOTIFUSE_ROOT_EMAIL }
-      HUB_WEBHOOK_URL: { secret: notifuse-app, cle: NOTIFUSE_HUB_WEBHOOK_URL }
       HUB_WEBHOOK_SECRET: { secret: notifuse-app, cle: NOTIFUSE_HUB_WEBHOOK_SECRET }
       SMTP_HOST: { secret: notifuse-app, cle: SMTP_HOST }
       SMTP_PORT: { secret: notifuse-app, cle: SMTP_PORT }

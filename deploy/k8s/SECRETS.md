@@ -18,7 +18,6 @@ est alors absente (comportement Nomad conservé par `facultatif: true`).
 |---|---|---|---|---|
 | `NOTIFUSE_SECRET_KEY` | `SECRET_KEY` | `nomad/jobs/notifuse` | oui | Chiffre en base les réglages secrets (certificat du relais, jeton Cloudflare). **Doit être identique à la bascule, sinon ces réglages deviennent illisibles.** |
 | `NOTIFUSE_ROOT_EMAIL` | `ROOT_EMAIL` | `nomad/jobs/notifuse` | oui | Compte racine |
-| `NOTIFUSE_HUB_WEBHOOK_URL` | `HUB_WEBHOOK_URL` | `nomad/jobs/notifuse` | oui | Webhook vers le Hub |
 | `NOTIFUSE_HUB_WEBHOOK_SECRET` | `HUB_WEBHOOK_SECRET` | `nomad/jobs/notifuse` | oui | Signature du webhook Hub |
 | `SMTP_HOST` | `SMTP_HOST` | `nomad/jobs/notifuse` | oui | Relais SMTP sortant (envoi du système) |
 | `SMTP_PORT` | `SMTP_PORT` | `nomad/jobs/notifuse` | oui | Port du relais SMTP sortant |
@@ -61,7 +60,6 @@ Note : dans le HCL, `HUB_API_SECRET` (clé `NOTIFUSE_HUB_API_SECRET`) a été re
 | `NOTIFUSE_SECRET_KEY` | `SECRET_KEY` | `nomad/jobs/notifuse-staging` | oui | Chiffrement des réglages secrets |
 | `NOTIFUSE_ROOT_EMAIL` | `ROOT_EMAIL` | `nomad/jobs/notifuse-staging` | oui | Compte racine |
 | `HUB_API_SECRET` | `HUB_API_SECRET` | `nomad/jobs/notifuse-staging` | oui | Secret Hub ↔ Mail (staging) |
-| `HUB_WEBHOOK_URL` | `HUB_WEBHOOK_URL` | `nomad/jobs/notifuse-staging` | oui | Webhook vers le Hub de staging |
 | `HUB_WEBHOOK_SECRET` | `HUB_WEBHOOK_SECRET` | `nomad/jobs/notifuse-staging` | oui | Signature du webhook |
 | `SMTP_HOST` | `SMTP_HOST` | `nomad/jobs/notifuse-staging` | oui | Relais SMTP sortant |
 | `SMTP_PORT` | `SMTP_PORT` | `nomad/jobs/notifuse-staging` | oui | Port du relais |

@@ -31,6 +31,9 @@ provisionné ne sont jamais freinés. C'est la seule limite d'envoi liée au gra
   retard ne fausse rien. Même total = même `event_id`.
 - Rien n'est mis en file : le dû se recalcule toutes les 30 s (exemplaire leader) et `hub_compte` n'avance que sur un 2xx. Une panne, un
   redémarrage ou un Hub muet ne perdent rien. C'est pourquoi `EmitNow` et non `Emit`, qui abandonne après trois essais.
+- **Adresse du Hub** : `HUB_WEBHOOK_URL`, en clair dans `deploy/k8s/valeurs-*.yaml`, toujours l'adresse publique. Le 28/12, l'épreuve réelle a montré
+  que la préproduction visait un nom disparu (404 sur tous les événements) et la prod `hub-lab`, interne, fermé à app-01 (403) : à deux
+  exemplaires, ce que cette copie émettait était perdu. Après tout ajout de nœud, éprouver l'adresse depuis CHAQUE copie.
 - **Piège** : la route du Hub répond 200 à un événement qu'elle ne connaît pas. Son traitement doit être en ligne AVANT le premier réglage posé.
 
 ## Épreuves

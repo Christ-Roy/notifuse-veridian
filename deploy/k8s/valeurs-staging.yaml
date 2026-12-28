@@ -66,6 +66,8 @@ composants:
       NOTIFUSE_OUTBOUND_INTERNAL_ALLOW: 127.0.0.1:1025,127.0.0.1:1026
       NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: hub.staging.veridian.site
       HUB_BASE_URL: https://hub.staging.veridian.site
+      # En clair exprès (28/12) : le Secret portait saas-hub.staging, disparu, et aucun événement n'arrivait au Hub (404 sur tous).
+      HUB_WEBHOOK_URL: https://hub.staging.veridian.site/api/webhooks/notifuse
       VERIDIAN_HUB_JWKS_URL: https://hub.staging.veridian.site/.well-known/jwks.json
       VERIDIAN_HUB_ISSUER: https://hub.staging.veridian.site
       VERIDIAN_MCP_AUDIENCE: https://notifuse.staging.veridian.site/api/mcp
@@ -90,7 +92,6 @@ composants:
       SECRET_KEY: { secret: notifuse-staging-app, cle: NOTIFUSE_SECRET_KEY }
       ROOT_EMAIL: { secret: notifuse-staging-app, cle: NOTIFUSE_ROOT_EMAIL }
       HUB_API_SECRET: { secret: notifuse-staging-app, cle: HUB_API_SECRET }
-      HUB_WEBHOOK_URL: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_URL }
       HUB_WEBHOOK_SECRET: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_SECRET }
       SMTP_FROM_EMAIL: { secret: notifuse-staging-app, cle: SMTP_FROM_EMAIL }
       SMTP_FROM_NAME: { secret: notifuse-staging-app, cle: SMTP_FROM_NAME }
