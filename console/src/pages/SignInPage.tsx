@@ -148,13 +148,15 @@ export function SignInPage() {
         <div style={{ marginBottom: 24 }}>
           <VeridianLogo size={28} />
         </div>
-        <Card title={t`Sign In`} style={{ width: 400 }}>
+        <Card title={t`Sign In`} style={{ width: 'min(400px, calc(100vw - 32px))' }}>
           {!showCodeInput ? (
             <>
               {/* === Veridian patch — boutons OAuth Hub (CONTRAT-HUB §6bis.8.1) */}
               <VeridianOAuthButtons />
               {!veridianSignin.localOpen ? (
-                <Button type="link" block onClick={veridianSignin.openLocal} data-testid="signin-local-toggle">
+                <Button type="link" block onClick={veridianSignin.openLocal} data-testid="signin-local-toggle"
+                  // Le libellé français dépasse la carte sur une ligne : il passe à la ligne (28/12, vu en préproduction).
+                  style={{ height: 'auto', whiteSpace: 'normal' }}>
                   {t`Sign in with a code sent by email (account without Veridian)`}
                 </Button>
               ) : (

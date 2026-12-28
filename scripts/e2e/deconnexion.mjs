@@ -60,6 +60,13 @@ try {
   dire(!(await jeton(page)), 'Mail est fermé : plus de jeton dans le navigateur')
   dire(!(await sessionHub(ctx)), 'la session du Hub est fermée aussi')
   dire(/\/console\/signin$/.test(chemin(page)), `retour à la page de connexion de Mail, sans second écran (${chemin(page)})`)
+  // Tout le monde arrive ici en se déconnectant : le lien du code ne sort pas de sa carte (28/12), ordinateur puis téléphone.
+  for (const largeur of [1440, 360]) {
+    await page.setViewportSize({ width: largeur, height: 800 })
+    const [lien, carte] = [await page.getByTestId('signin-local-toggle').locator('span').first().boundingBox(), await page.locator('.ant-card').first().boundingBox()]
+    dire(lien && carte && lien.x >= carte.x && lien.x + lien.width <= carte.x + carte.width && carte.x >= 0 && carte.x + carte.width <= largeur, `page de connexion : rien ne déborde à ${largeur} px`)
+  }
+  await capture(page, 'connexion-telephone')
   dire((await ctx.cookies()).every((c) => !c.name.startsWith('veridian_oidc_indice')), "l'id_token est effacé du navigateur")
   await page.goto(`${MAIL_BASE}/console`, { timeout: 60000 })
   await page.waitForTimeout(8000)
