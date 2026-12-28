@@ -3,6 +3,7 @@ package suppression
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"testing"
@@ -74,4 +75,32 @@ func TestChecker_HardBounceAnywhereInWorkspace(t *testing.T) {
 		require.NoError(t, err, email)
 		assert.Equal(t, want, got, email)
 	}
+}
+
+type liste map[string]string
+
+func (l liste) Morte(_ context.Context, a string) (string, error) {
+	if l[a] == "panne" {
+		return "", errors.New("base système muette")
+	}
+	return l[a], nil
+}
+
+// Une adresse morte apprise dans un AUTRE espace est arrêtée ici ; une liste illisible bloque et réessaie, elle ne laisse rien passer.
+func TestChecker_ListeCommune(t *testing.T) {
+	db := workspaceDB(t)
+	SetCommon(liste{"morte@a.fr": "boite_inexistante", "piege@a.fr": "piege", "panne@a.fr": "panne"})
+	defer SetCommon(nil)
+	c := Checker{WS: oneDB{db}}
+	for email, want := range map[string]string{"morte@a.fr": "bounced", "piege@a.fr": "bounced", "saine@a.fr": ""} {
+		got, err := c.Suppressed(context.Background(), "ws", email)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, email)
+	}
+	_, err := c.Suppressed(context.Background(), "ws", "panne@a.fr")
+	require.Error(t, err)
+	SetCommon(nil)
+	got, err := c.Suppressed(context.Background(), "ws", "morte@a.fr")
+	require.NoError(t, err)
+	assert.Empty(t, got, "sans la liste commune, l'espace seul décide")
 }

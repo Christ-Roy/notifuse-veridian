@@ -156,6 +156,43 @@ func TestMount_RelectureNonAboutie(t *testing.T) {
 	assert.Nil(t, r.Verified)
 }
 
+// Une adresse morte apprise ailleurs entre, mais « bounced » : le compte rendu le dit, par motif, et l'import reste complet.
+func TestMount_AdressesMortesHorsEnvoi(t *testing.T) {
+	db := workspaceDB(t)
+	for _, q := range []string{
+		`INSERT INTO lists (id, name, is_double_optin, is_public, created_at, updated_at) VALUES ('l1', 'l1', false, false, NOW(), NOW())`,
+		`INSERT INTO contacts (email, created_at, updated_at) VALUES ('a@x.fr', NOW(), NOW()), ('morte@x.fr', NOW(), NOW())`,
+		`INSERT INTO contact_lists (email, list_id, status) VALUES ('a@x.fr','l1','active'), ('morte@x.fr','l1','active')`,
+	} {
+		_, err := db.Exec(q)
+		require.NoError(t, err)
+	}
+	var vues []string
+	panne := error(nil)
+	SetFermeture(func(_ context.Context, ws string, adresses []string) (map[string]int, error) {
+		vues = adresses
+		if panne != nil {
+			return nil, panne
+		}
+		_, err := db.Exec(`UPDATE contact_lists SET status = 'bounced' WHERE email = 'morte@x.fr'`)
+		return map[string]int{"boite_inexistante": 1}, err
+	})
+	defer fermeture.Store(nil)
+	corps := `{"workspace_id":"ws","contacts":[{"email":"a@x.fr"},{"email":"morte@x.fr"}],"subscribe_to_lists":["l1"]}`
+	amont := `{"operations":[{"email":"a@x.fr","action":"create"},{"email":"morte@x.fr","action":"create"}]}`
+	_, out, _ := post(t, conn{db: db}, corps, amont, 200)
+	r := report(t, out)
+	assert.Equal(t, StateComplete, r.State)
+	assert.Equal(t, map[string]int{"boite_inexistante": 1}, r.HorsEnvoi)
+	assert.Equal(t, ListReport{Subscribed: 1, Other: 1}, r.Lists["l1"])
+	assert.Equal(t, []string{"a@x.fr", "morte@x.fr"}, vues)
+
+	panne = errors.New("liste commune illisible")
+	_, out, _ = post(t, conn{db: db}, corps, amont, 200)
+	assert.Empty(t, report(t, out).HorsEnvoi, "l'import passe quand même : la garde de la file arrête l'envoi")
+	assert.Equal(t, StateComplete, report(t, out).State)
+}
+
 // Un refus, une réponse inattendue ou un autre verbe passent tels quels.
 func TestMount_LeResteEstIntact(t *testing.T) {
 	c := conn{err: errors.New("ne doit pas être lu")}

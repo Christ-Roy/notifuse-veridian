@@ -17,12 +17,13 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 296 routes `/api/*`, 313 commandes (200 client, 113 admin), 11 exemptions motivées, 152 outils MCP.
+Chiffres : 298 routes `/api/*`, 314 commandes (200 client, 114 admin), 12 exemptions motivées, 152 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
 | Commande | Ce qu'elle fait | Routes |
 |---|---|---|
+| `admin:adresse-morte` | /api/veridian/admin/adresses-mortes (POST, générique couverture totale, auth=hmac) | `/api/veridian/admin/adresses-mortes` |
 | `admin:attach-owner` | /api/veridian/admin/attach-owner (POST, HMAC) ; sans --transfer, refus si un autre propriétaire humain existe ; ⚠ --transfer rétrograde l'ancien propriétaire | `/api/veridian/admin/attach-owner` |
 | `admin:cache-invalidate` | /api/veridian/admin/cache/invalidate (POST, générique couverture totale, auth=hmac) | `/api/veridian/admin/cache/invalidate` |
 | `admin:cold-simulate` | frappe un prédicat de gate cold (HMAC, staging) | `/api/veridian/admin/cold-simulate` |
@@ -506,6 +507,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/user.verify` | `internal/http/user_handler.go` | `notifuse-admin session:verify` | — |
 | GET POST | `/api/users/by-email` | `internal/http/veridian_handler.go` | `notifuse-admin users:by-email` | — |
 | POST | `/api/veridian/actions/{action}` | `internal/veridian/actions/capability.go` | exemption : Actions demandees par une autre app : authentifiees par un jeton d action ES256 du Hub, qu une CLI ne peut pas emettre. Fiche 87. | — |
+| POST | `/api/veridian/admin/adresses-mortes` | `internal/veridian/adressesmortes/capability.go` | `notifuse-admin admin:adresse-morte` | — |
 | POST | `/api/veridian/admin/attach-owner` | `internal/http/veridian_handler.go` | `notifuse-admin admin:attach-owner` | — |
 | POST | `/api/veridian/admin/cache/invalidate` | `internal/http/veridian_handler.go` | `notifuse-admin admin:cache-invalidate` | — |
 | POST | `/api/veridian/admin/cold-simulate` | `internal/http/veridian_handler.go` | `notifuse-admin admin:cold-simulate` | — |
@@ -517,6 +519,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET | `/api/veridian/admin/tenants` | `internal/http/veridian_handler.go` | `notifuse-admin admin:tenants` | — |
 | GET | `/api/veridian/admin/test-tenants-stats` | `internal/http/veridian_handler.go` | `notifuse-admin admin:stats` | — |
 | POST | `/api/veridian/admin/wipe-test-tenants` | `internal/http/veridian_handler.go` | `notifuse-admin wipe` | — |
+| * | `/api/veridian/adresses-mortes` | `internal/veridian/adressesmortes/capability.go` | exemption : Route interne au cluster (Service k3s), jeton propre à ODH ; 404 par l adresse publique, donc hors de portée d une CLI. Le geste de l opérateur est admin:adresse-morte. Fiche 124. | — |
 | GET | `/api/veridian/automations.dailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:daily-cap` | `automations_daily_cap` |
 | POST | `/api/veridian/automations.setDailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:set-daily-cap` | `automations_set_daily_cap` |
 | POST | `/api/veridian/contacts.intake` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:intake` | `contacts_import` |

@@ -136,7 +136,8 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
-- `123` **échec d'envoi de notre côté** : l'essai est rendu ; boîte refusée (535) retenue, jamais en pause
+- `123` **échec d'envoi de notre côté** : essai rendu ; boîte refusée (535) retenue
+- `124` **adresses mortes** communes à tous les espaces, route ODH
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel

@@ -57,6 +57,7 @@ var Reserved = map[int]string{
 	101: "Doublons",
 	102: "PlafSeq",
 	103: "Prosp",
+	104: "Mortes",
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une

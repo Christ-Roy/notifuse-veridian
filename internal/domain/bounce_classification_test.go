@@ -463,3 +463,24 @@ func TestClassifyDSNCode(t *testing.T) {
 		})
 	}
 }
+
+// L'ordre des règles SMTP : le texte d'un refus de politique passe avant son code (fiche 124), jamais avant un « Relay access denied »
+// dont l'origine est connue, et un libellé explicite du fournisseur garde le dernier mot.
+func TestClassifyBounce_SMTP_PolicyTextBeforeCode(t *testing.T) {
+	smtp := func(typ, sub, diag string) BounceClassification {
+		return ClassifyBounce(BounceInput{Provider: EmailProviderKindSMTP, Type: typ, Subtype: sub, Diagnostic: diag})
+	}
+	const reputation = "smtp; 554 5.5.4 Your IP address 192.0.2.7 has a bad reputation"
+	if got := smtp("Bounce", "5.5.4", reputation); got != BounceClassificationPolicyRefusal {
+		t.Errorf("refus de réputation : %v, attendu refus de politique", got)
+	}
+	if got := smtp("Bounce", "5.5.4", "smtp; 554 5.5.4 Invalid arguments"); got != BounceClassificationHard {
+		t.Errorf("même code sans texte de politique : %v, attendu rebond dur", got)
+	}
+	if got := smtp("HardBounce", "5.5.4", reputation); got != BounceClassificationHard {
+		t.Errorf("libellé explicite : %v, attendu rebond dur", got)
+	}
+	if got := smtp("Bounce", "5.7.1", "554 5.7.1 Relay access denied, black list [veridian-remote-mta=externe:mx1.mail.ovh.net]"); got != BounceClassificationHard {
+		t.Errorf("relais refusé par le destinataire : %v, attendu rebond dur", got)
+	}
+}

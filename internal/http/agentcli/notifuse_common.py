@@ -4749,6 +4749,9 @@ def import_tally(total, status, body, sent):
             cur[k] += l.get(k) or 0
         if l.get("unknown"):
             cur["unknown"] = True  # la liste n'existe pas dans l'espace
+    for motif, n in (rep.get("hors_envoi") or {}).items():  # adresses mortes : entrées, mais inscrites « bounced »
+        cur = total.setdefault("hors_envoi", {})
+        cur[motif] = cur.get(motif, 0) + n
     states.append(rep.get("state") or "non_verifie")
     return total
 
@@ -4832,6 +4835,8 @@ def cmd_contacts_import(a):
     if not csv_path:
         res["operations"] = ops
     out(200, res)
+    if total.get("hors_envoi"):
+        print(f"{sum(total['hors_envoi'].values())} adresse(s) déjà connue(s) comme mortes : entrées dans l'espace, aucun mail ne leur sera envoyé.", file=sys.stderr)
     if code:
         print({"echec": "ÉCHEC : rien n'est entré dans l'espace.", "partiel": "PARTIEL : lire failed, verified, lists et errors.",
                "non_verifie": "NON ABOUTI : le résultat n'a pas pu être relu dans l'espace."}[state], file=sys.stderr)
@@ -5400,6 +5405,8 @@ RAW_ROUTES = [
      "/api/veridian/workspaces/{tenantId}/attach-member", "hmac", ["tenantId"]),
     ("admin:cache-invalidate", "POST", "/api/veridian/admin/cache/invalidate", "hmac", []),
     ("admin:pricing-cache", "GET", "/api/veridian/admin/pricing-cache", "hmac", []),
+    # Liste commune des adresses mortes (fiche 124) : --data '{"adresse": "x@y.fr"}' la regarde, "retirer": true la sort de la liste.
+    ("admin:adresse-morte", "POST", "/api/veridian/admin/adresses-mortes", "hmac", []),
     ("sso:issue-magic-link", "POST", "/api/sso/issue-magic-link", "hmac", []),
     ("users:by-email", "GET", "/api/users/by-email", "hmac", []),
     ("hub:users", "GET", "/api/hub/users", "hmac", []),

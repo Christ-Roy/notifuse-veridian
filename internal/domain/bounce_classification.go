@@ -273,6 +273,10 @@ func ClassifyBounce(in BounceInput) BounceClassification {
 		if c := veridianClassifyRelayAccessDenied(subtype, in.Diagnostic); c != nil {
 			return *c
 		}
+		// Refus de politique reconnu à son texte, sans code 5.7.x (fiche 124).
+		if c := veridianClassifyPolicyText(subtype, in.Diagnostic); c != nil {
+			return *c
+		}
 		if c := classifyDSNCode(subtype); c != nil {
 			return *c
 		}

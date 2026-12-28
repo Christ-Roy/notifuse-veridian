@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/lib/pq"
@@ -84,7 +85,17 @@ type Report struct {
 	// Verified : fiches de cet import retrouvées dans l'espace après coup. Nil : relecture non aboutie.
 	Verified *int                  `json:"verified"`
 	Lists    map[string]ListReport `json:"lists,omitempty"`
+	// HorsEnvoi : adresses déjà connues comme mortes, entrées mais inscrites « bounced » (fiche 124). Compte par motif. Absent : aucune.
+	HorsEnvoi map[string]int `json:"hors_envoi,omitempty"`
 }
+
+// Fermeture passe à « bounced » les inscriptions des adresses mortes et rend leur compte par motif public.
+type Fermeture func(ctx context.Context, workspaceID string, adresses []string) (map[string]int, error)
+
+var fermeture atomic.Pointer[Fermeture]
+
+// SetFermeture branche la liste commune des adresses mortes (internal/veridian/adressesmortes).
+func SetFermeture(f Fermeture) { fermeture.Store(&f) }
 
 // Mount pose l'enveloppe.
 func Mount(mux *http.ServeMux, ws Conn, log logger.Logger) {
@@ -153,6 +164,12 @@ func annotate(ctx context.Context, ws Conn, log logger.Logger, body, out []byte)
 		}
 	}
 	rep.Duplicates = max(0, rep.Received-len(ops))
+	if f := fermeture.Load(); f != nil && len(req.SubscribeToLists) > 0 {
+		var err error
+		if rep.HorsEnvoi, err = (*f)(ctx, req.WorkspaceID, done); err != nil { // la garde de la file les arrête de toute façon
+			log.WithFields(map[string]interface{}{"workspace_id": req.WorkspaceID, "error": err.Error()}).Error("contact import: dead addresses not checked")
+		}
+	}
 	if err := verify(ctx, ws, req.WorkspaceID, done, req.SubscribeToLists, &rep); err != nil {
 		rep.Verified, rep.Lists = nil, nil
 		log.WithFields(map[string]interface{}{"workspace_id": req.WorkspaceID, "error": err.Error()}).Error("contact import: result not verified")

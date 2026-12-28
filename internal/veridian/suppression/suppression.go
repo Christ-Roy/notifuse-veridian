@@ -11,6 +11,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync/atomic"
 
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
@@ -21,7 +22,17 @@ type Connector interface {
 	GetConnection(ctx context.Context, workspaceID string) (*sql.DB, error)
 }
 
-// Checker lit les rebonds durs et plaintes d'une adresse dans la base de l'espace.
+// Commune : la liste commune des adresses mortes (internal/veridian/adressesmortes, fiche 124). Rend le motif, "" si l'adresse n'y est pas.
+type Commune interface {
+	Morte(ctx context.Context, adresse string) (string, error)
+}
+
+var commune atomic.Pointer[Commune]
+
+// SetCommon branche la liste commune. Sans elle, seul l'espace est consulté.
+func SetCommon(c Commune) { commune.Store(&c) }
+
+// Checker lit les rebonds durs et plaintes d'une adresse dans la base de l'espace, puis la liste commune.
 type Checker struct{ WS Connector }
 
 // suppressedSQL : « complained » prime sur « bounced ». Index utilisés : contact_lists (email),
@@ -44,10 +55,17 @@ func (c Checker) Suppressed(ctx context.Context, workspaceID, email string) (str
 	}
 	var reason string
 	err = db.QueryRowContext(ctx, suppressedSQL, email).Scan(&reason)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+	if !errors.Is(err, sql.ErrNoRows) {
+		return reason, err
 	}
-	return reason, err
+	// Morte ailleurs : même effet qu'un rebond ici. Une lecture en échec remonte, l'appelant réessaie plutôt que d'écrire à l'aveugle.
+	if c := commune.Load(); c != nil && *c != nil {
+		if motif, err := (*c).Morte(ctx, email); err != nil || motif == "" {
+			return "", err
+		}
+		return "bounced", nil
+	}
+	return "", nil
 }
 
 func init() {
