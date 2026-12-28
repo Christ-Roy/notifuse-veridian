@@ -98,3 +98,19 @@ func TestVeridianCSPNonce(t *testing.T) {
 		vus[n] = true
 	}
 }
+
+// La déconnexion part d'un formulaire de Mail et redirige au Hub : son origine doit être admise, celle de l'environnement et elle seule.
+func TestVeridianCSPPolicy_FormulaireVersLeHubDeLEnvironnement(t *testing.T) {
+	for issuer, origine := range map[string]string{
+		"":                                       "https://app.veridian.site",
+		"https://hub.staging.veridian.site/oidc": "https://hub.staging.veridian.site",
+		"https://pirate.example/oidc":            "https://app.veridian.site",
+		"https://pirate-veridian.site/oidc":      "https://app.veridian.site",
+		"http://hub.veridian.site/oidc":          "https://app.veridian.site",
+	} {
+		t.Setenv("VERIDIAN_OIDC_ISSUER", issuer)
+		if want := "form-action 'self' " + origine + ";"; !strings.Contains(VeridianCSPPolicy(), want) {
+			t.Fatalf("émetteur %q : %q absent de %q", issuer, want, VeridianCSPPolicy())
+		}
+	}
+}

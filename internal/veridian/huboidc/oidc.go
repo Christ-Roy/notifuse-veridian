@@ -52,8 +52,10 @@ type Config struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURI  string // https://notifuse.app.veridian.site/veridian/oidc/callback
-	HTTP         *http.Client
-	Now          func() time.Time
+	// PostLogoutURI : où le Hub ramène après sa fin de session (https://notifuse.app.veridian.site/console/signin).
+	PostLogoutURI string
+	HTTP          *http.Client
+	Now           func() time.Time
 }
 
 // Provider parle au Hub : découverte, JWKS (cache), échange de code, vérification des jetons.
@@ -73,6 +75,7 @@ type discovery struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	JWKSURI               string `json:"jwks_uri"`
+	EndSessionEndpoint    string `json:"end_session_endpoint"`
 }
 
 // NewProvider valide la configuration. Le secret dérive la clé qui scelle le cookie d'état (aucune variable de plus).

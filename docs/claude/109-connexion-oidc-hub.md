@@ -22,6 +22,20 @@ Ordre de Robert (11/12) : tout accès humain à Mail passe par l'OIDC du Hub, pl
 Bouton unique (`veridian_oauth_buttons.tsx`). Rebond silencieux (`silentSigninUrl`) : `prompt=none`. Un `login_required`
 pose le repère `veridian-auto-bounce` et ramène à `/console/signin` : pas de boucle.
 
+## Se déconnecter (28/12/2026)
+**Constat, vrai navigateur, préproduction** : le menu appelait `signout()` en direct, sans poser `veridian-logout`. Mail repartait en `prompt=none`,
+la session du Hub était ouverte, et la personne était reconnectée aussitôt. « Se déconnecter » ne déconnectait donc personne.
+- Un seul chemin : `/console/logout` (`LogoutPage`). Il ferme la session de Mail, pose le repère, puis soumet un vrai formulaire
+  (`lib/veridian_deconnexion.ts`) à `POST /veridian/oidc/logout` (`huboidc/logout.go`), qui envoie à la fin de session du Hub et revient sur
+  `/console/signin`. Le Hub prévient les autres apps. **Jamais `signout()` depuis un bouton** (gardé par `veridian_deconnexion.test.ts`).
+- `id_token` : gardé à la connexion en cookies `veridian_oidc_indice.0` à `.2` (HttpOnly, Secure, SameSite=Strict, chemin `/veridian/oidc`), en
+  morceaux car un compte de nombreuses organisations dépasse 4 Ko, avec l'empreinte du jeton de session. Il n'est rendu au Hub que pour la session
+  qui l'a créé.
+- Sans lui (session d'avant, emprunt, autre compte, plus de 9 Ko) : l'écran de confirmation du Hub, jamais une erreur. Hub muet : page de connexion.
+- Un autre site ne déconnecte personne : POST seul, `Sec-Fetch-Site` ou `Origin` de Mail exigé.
+- CSP : `form-action` admet l'origine de `VERIDIAN_OIDC_ISSUER` (Chrome applique la directive à la redirection vers le Hub).
+- Épreuve réelle : `python3 scripts/e2e/deconnexion.py` (compte jetable, préproduction). Vue rouge sur la version d'avant.
+
 ## Épreuves
 - Tests colocalisés (`oidc_test.go`, `handlers_test.go`, `wire_test.go`). Mutation du contrôle de nonce : rouge, puis vert.
 - Vitest console : bouton unique, rebond prompt=none.

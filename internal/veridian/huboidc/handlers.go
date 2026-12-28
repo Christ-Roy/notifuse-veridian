@@ -43,7 +43,7 @@ type Accounts interface {
 	RevokeSessions(ctx context.Context, userID string) error
 }
 
-// Handlers : les trois routes de Mail côté OIDC.
+// Handlers : les quatre routes de Mail côté OIDC.
 type Handlers struct {
 	P        *Provider
 	Accounts Accounts
@@ -59,6 +59,7 @@ func (h *Handlers) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /veridian/oidc/start", h.Start)
 	mux.HandleFunc("GET /veridian/oidc/callback", h.Callback)
 	mux.HandleFunc("POST /veridian/oidc/backchannel-logout", h.Backchannel)
+	mux.HandleFunc("POST "+logoutPath, h.Logout)
 }
 
 func (h *Handlers) stateCookie(value string, maxAge int) *http.Cookie {
@@ -172,6 +173,7 @@ func (h *Handlers) Callback(w http.ResponseWriter, r *http.Request) {
 	if next == "" {
 		next = defaultNextPath
 	}
+	h.setHint(w, token, idToken)
 	writeSession(w, token, next)
 }
 

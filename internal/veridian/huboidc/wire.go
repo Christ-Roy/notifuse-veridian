@@ -38,6 +38,8 @@ func init() {
 				ClientID:     clientID,
 				ClientSecret: secret,
 				RedirectURI:  base + "/veridian/oidc/callback",
+				// Inscrite au Hub pour ce client (hub oidc-client list).
+				PostLogoutURI: base + loginPath,
 			})
 			if err != nil {
 				return err

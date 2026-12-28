@@ -57,6 +57,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 			"authorization_endpoint": issuer + "/auth",
 			"token_endpoint":         issuer + "/token",
 			"jwks_uri":               issuer + "/jwks",
+			"end_session_endpoint":   issuer + "/session/end",
 		})
 	})
 	mux.HandleFunc("/oidc/jwks", func(w http.ResponseWriter, r *http.Request) {

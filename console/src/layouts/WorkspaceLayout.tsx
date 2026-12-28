@@ -67,7 +67,7 @@ const getGravatarUrl = (email: string | undefined, size: number = 32): string =>
 export function WorkspaceLayout() {
   const { t } = useLingui()
   const { workspaceId } = useParams({ from: '/console/workspace/$workspaceId' })
-  const { signout, workspaces, user, refreshWorkspaces } = useAuth()
+  const { workspaces, user, refreshWorkspaces } = useAuth()
   // Nom poussé par le Hub (users.name, CONTRAT-HUB §3.8), rendu par /api/user.me quand il est posé (25/12/2026) ; le
   // type du contexte ne le porte pas, il est lu ici seulement. Vide : l'adresse s'affiche.
   const userName = ((user as { name?: string } | null)?.name ?? '').trim()
@@ -760,7 +760,8 @@ export function WorkspaceLayout() {
                           {t`Logout`}
                         </Space>
                       ),
-                      onClick: () => signout()
+                      // Par la page de déconnexion : elle seule pose le repère et ferme aussi le compte Veridian (fiche 109).
+                      onClick: () => void navigate({ to: '/console/logout' })
                     }
                   ]
                 }}

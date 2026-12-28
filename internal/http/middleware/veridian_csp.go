@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -40,11 +41,22 @@ func VeridianCSPPolicy() string {
 		"frame-src 'self' blob: https://app.veridian.site",
 		"object-src 'none'",
 		"base-uri 'self'",
-		"form-action 'self' https://app.veridian.site",
+		"form-action 'self' " + veridianHubOrigin(),
 		"frame-ancestors 'self'",
 		"report-uri " + VeridianCSPReportPath,
 		"report-to csp",
 	}, "; ")
+}
+
+// veridianHubOrigin : le Hub qui connecte et déconnecte (la fin de session part d'un formulaire de Mail et redirige chez lui ; Chrome
+// applique form-action à la redirection). L'émetteur OIDC de l'environnement, https et *.veridian.site seulement, sinon celui de prod.
+func veridianHubOrigin() string {
+	const prod = "https://app.veridian.site"
+	u, err := url.Parse(os.Getenv("VERIDIAN_OIDC_ISSUER"))
+	if err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), ".veridian.site") {
+		return prod
+	}
+	return "https://" + u.Host
 }
 
 func veridianCSPMode() string {
