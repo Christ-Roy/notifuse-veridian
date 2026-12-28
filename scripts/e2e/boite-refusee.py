@@ -49,6 +49,8 @@ def run():
     ap.case("nouveau mot de passe : les relances repartent, de leur boîte", banc.partis(anciens, a) == 4 and banc.partis(anciens, b) == 0,
             f"{banc.partis(anciens, a)} par A, {banc.partis(anciens, b)} par B")
 
+    if os.environ.get("EPREUVE_RAPIDE") == "1":
+        return  # étape bloquante de la promotion : le vrai 535 seul (scripts/ci/epreuve_envoi.py)
     ap.wait(lambda: not banc.en_file() and banc.partis(nouveaux, b) >= 4, 600, 5)
     banc.usage(b, "unassigned")
     banc.port(a, 1026)  # port fermé, autorisé par la garde réseau de préproduction

@@ -44,3 +44,8 @@ personne ne reçoit. Quoi faire : le client remet un mot de passe d'application 
 aveugle, nouveau mot de passe ignoré). En vrai, en préproduction : `python3 scripts/e2e/boite-refusee.py` ; le puits refuse un
 identifiant tant que `/tmp/refus/<identifiant>` existe (`deploy/k8s/valeurs-staging.yaml`). `scripts/e2e/relache-retenue.py` éprouve
 l'outil qui retient et relâche à la main (`all-cron/notifuse/retenue-ilumphotos.sh`) : ni rafale, ni double.
+
+**L'épreuve bloque la promotion** (28/12/2026, `scripts/ci/epreuve_envoi.py`). Une version qui touche à l'envoi attend, avant « Deploy
+prod », que le bastion l'ait mise face à un vrai 535 en préproduction (tâche all-cron `notifuse/epreuve-envoi`, environ 20 minutes). Le
+verdict est un statut GitHub `epreuve-envoi` sur le commit : la CI d'un dépôt public n'a aucun accès au cluster. Rouge, ou aucun verdict en
+45 minutes : pas de production. Passer outre, à la main : `workflow_dispatch` avec `sans_epreuve=true`.
