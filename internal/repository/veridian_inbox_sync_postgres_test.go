@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/internal/domain/mocks"
 )
 
 // La requête elle-même est éprouvée sur un vrai PostgreSQL, avec ce que la relève écrit : internal/veridian/boxpassword/inboxsync_pg_test.go.
@@ -44,4 +47,24 @@ func TestVeridianInboxSyncRepo_LErreurRemonte(t *testing.T) {
 		AddRow("a", nil, nil, "").RowError(0, errors.New("flux coupé")))
 	_, err = NewVeridianInboxSyncRepositoryWithDB(db).InboxSyncs(context.Background(), "ws")
 	require.ErrorContains(t, err, "flux coupé")
+}
+
+// En service, la lecture vise la base de l'espace DEMANDÉ ; une connexion refusée remonte, sans lire ailleurs.
+func TestVeridianInboxSyncRepo_LitLaBaseDeLEspaceDemande(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	workspaces := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaces.EXPECT().GetConnection(gomock.Any(), "ws-a").Return(db, nil)
+	workspaces.EXPECT().GetConnection(gomock.Any(), "ws-b").Return(nil, errors.New("espace injoignable"))
+	mock.ExpectQuery(`FROM veridian_mail_sync_state`).WillReturnRows(sqlmock.NewRows([]string{"integration_id", "last_run_at", "last_ok_at", "last_error"}).AddRow("a", nil, nil, ""))
+	repo := NewVeridianInboxSyncRepository(workspaces)
+	got, err := repo.InboxSyncs(context.Background(), "ws-a")
+	require.NoError(t, err)
+	require.Contains(t, got, "a")
+	_, err = repo.InboxSyncs(context.Background(), "ws-b")
+	require.ErrorContains(t, err, "espace injoignable")
+	require.NoError(t, mock.ExpectationsWereMet())
 }
