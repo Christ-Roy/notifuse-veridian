@@ -10848,6 +10848,10 @@ msgstr "読み取り専用"
 msgid "Read this inbox with the sending password?"
 msgstr ""
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Read with the sending password since {since}: the server refused the previous reading password."
+msgstr ""
+
 #~ msgid "Ready"
 #~ msgstr ""
 

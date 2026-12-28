@@ -52,6 +52,7 @@ type server struct {
 	accepts string
 	err     error
 	tried   []domain.IMAPSettings
+	onDial  func()
 }
 
 type session struct{ mailbox.Session }
@@ -60,6 +61,9 @@ func (session) Close() error { return nil }
 
 func (d *server) Dial(_ context.Context, s *domain.IMAPSettings) (mailbox.Session, error) {
 	d.tried = append(d.tried, *s)
+	if d.onDial != nil {
+		d.onDial()
+	}
 	if d.err != nil {
 		return nil, d.err
 	}
@@ -89,6 +93,9 @@ func space() *domain.Workspace {
 func call(t *testing.T, h *Handler, box string) (int, string) {
 	t.Helper()
 	h.RequireAuth = func(n http.Handler) http.Handler { return n }
+	if h.Trials == nil {
+		h.Trials, h.Secret = &memory{}, "cle-de-test"
+	}
 	h.Log = logger.NewLogger()
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)

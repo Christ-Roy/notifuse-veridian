@@ -184,6 +184,8 @@ export interface InboxReading {
   // Profil d'envoi du même compte, dont le mot de passe peut servir à lire.
   sending_profile_id?: string
   password_differs: boolean
+  // Mail lit depuis cette date avec le mot de passe d'envoi, l'ancien étant refusé.
+  repaired_at?: string
 }
 
 export interface EmailProfileInbox {

@@ -45,6 +45,14 @@ export function VeridianInboxReading({ address, reading, isOwner, busy, onUseSen
   if (reading.state === 'checking') {
     return <Alert type="info" showIcon style={{ marginTop: 8 }} data-testid="inbox-reading" message={t`Settings saved. The inbox will be read again within a few minutes.`} />
   }
+  if (reading.state === 'ok' && reading.repaired_at) {
+    const since = formatDay(reading.repaired_at)
+    return (
+      <div data-testid="inbox-reading">
+        <Text type="secondary">{t`Read with the sending password since ${since}: the server refused the previous reading password.`}</Text>
+      </div>
+    )
+  }
   if (!isUnread(reading)) {
     // Deux mots de passe valides sur un même compte marchent : on le signale, sans alarmer.
     return reading.password_differs ? (

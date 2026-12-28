@@ -154,6 +154,7 @@ Mailbox:
         last_ok_at: { type: string, format: date-time, nullable: true }
         sending_profile_id: { type: string, description: "Profil SMTP du même compte" }
         password_differs: { type: boolean, description: "Ce profil et cette boîte n'ont pas le même mot de passe enregistré" }
+        repaired_at: { type: string, format: date-time, description: "Mail lit depuis cette date avec le mot de passe d'envoi, l'ancien étant refusé" }
 MailSendRequest:
   type: object
   required: [workspace_id]

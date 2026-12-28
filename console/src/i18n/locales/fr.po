@@ -10848,6 +10848,10 @@ msgstr "Lecture seule"
 msgid "Read this inbox with the sending password?"
 msgstr "Lire cette boîte avec le mot de passe d'envoi ?"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Read with the sending password since {since}: the server refused the previous reading password."
+msgstr "Lue avec le mot de passe d'envoi depuis le {since} : le serveur refusait l'ancien mot de passe de lecture."
+
 #~ msgid "Ready"
 #~ msgstr "Prêt"
 

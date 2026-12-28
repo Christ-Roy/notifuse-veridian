@@ -87,3 +87,39 @@ func TestVeridianSendingTwin_CeluiQuiDiffereDAbord(t *testing.T) {
 	require.Equal(t, "second", twin.ID)
 	require.True(t, differs)
 }
+
+// Seul, le mot de passe d'envoi ne part que là où personne d'autre que le fournisseur, ou le client, ne peut répondre.
+func TestVeridianMayReadWithSendingPassword(t *testing.T) {
+	for name, c := range map[string]struct {
+		smtp, box, user string
+		noTLS           bool
+		want            bool
+	}{
+		"Gmail":                            {smtp: "smtp.gmail.com", box: "imap.gmail.com", user: "a@client.fr", want: true},
+		"OVH, hôte officiel":               {smtp: "smtp.mail.ovh.net", box: "imap.mail.ovh.net", user: "a@client.fr", want: true},
+		"OVH, machine d'un autre":          {smtp: "smtp.mail.ovh.net", box: "vps-1234.ovh.net", user: "a@client.fr"},
+		"le serveur qui le reçoit déjà":    {smtp: "mail.hebergeur.fr", box: "Mail.Hebergeur.fr.", user: "a@client.fr", want: true},
+		"serveur voisin chez l'hébergeur":  {smtp: "mail.hebergeur.fr", box: "autre.hebergeur.fr", user: "a@client.fr"},
+		"domaine du client":                {smtp: "smtp.client.fr", box: "imap.client.fr", user: "a@contact.client.fr", want: true},
+		"sans chiffrement":                 {smtp: "smtp.gmail.com", box: "imap.gmail.com", user: "a@client.fr", noTLS: true},
+		"autre fournisseur, hôte officiel": {smtp: "smtp.client.fr", box: "imap.gmail.com", user: "a@client.fr"},
+		"identifiant sans adresse":         {smtp: "smtp.client.fr", box: "imap.client.fr", user: "compte"},
+	} {
+		got := VeridianMayReadWithSendingPassword(&SMTPSettings{Host: c.smtp, Username: c.user}, &IMAPSettings{Host: c.box, Username: c.user, UseTLS: !c.noTLS})
+		require.Equal(t, c.want, got, name)
+	}
+	require.False(t, VeridianMayReadWithSendingPassword(&SMTPSettings{Host: "smtp.gmail.com", Username: "a@client.fr"}, &IMAPSettings{Host: "imap.gmail.com", Username: "b@client.fr", UseTLS: true}))
+}
+
+func TestInboxReading_ReparationAnnonceePuisOubliee(t *testing.T) {
+	now := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	w, box := inboxReadingSpace("smtp.gmail.com", "client@exemple.fr", "x", "imap.gmail.com", "x")
+	recent, old := now.Add(-29*24*time.Hour), now.Add(-30*24*time.Hour)
+	box.IMAPSettings.VeridianReadWithSendingSince = &recent
+	require.Equal(t, &recent, w.VeridianInboxReadingOf(box, nil, now).RepairedAt)
+	box.IMAPSettings.VeridianReadWithSendingSince = &old
+	require.Nil(t, w.VeridianInboxReadingOf(box, nil, now).RepairedAt)
+	box.IMAPSettings.VeridianReadWithSendingSince = &recent
+	box.IMAPSettings.Password = "saisi depuis par le client"
+	require.Nil(t, w.VeridianInboxReadingOf(box, nil, now).RepairedAt, "ce n'est plus celui de l'envoi")
+}

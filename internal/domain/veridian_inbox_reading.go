@@ -25,6 +25,8 @@ const (
 // veridianInboxFailingAfter : une coupure réseau de quelques relèves n'est pas une panne à montrer.
 const veridianInboxFailingAfter = 2 * time.Hour
 
+const veridianInboxRepairedShown = 30 * 24 * time.Hour
+
 // VeridianInboxSync : la dernière relève d'une boîte (table veridian_mail_sync_state).
 type VeridianInboxSync struct {
 	LastRunAt *time.Time
@@ -45,6 +47,8 @@ type VeridianInboxReading struct {
 	SendingProfileID string `json:"sending_profile_id,omitempty"`
 	// PasswordDiffers : ce profil et cette boîte n'ont pas le même mot de passe enregistré.
 	PasswordDiffers bool `json:"password_differs"`
+	// RepairedAt : Mail lit depuis cette date avec le mot de passe d'envoi, l'ancien étant refusé. Dit au client pendant veridianInboxRepairedShown.
+	RepairedAt *time.Time `json:"repaired_at,omitempty"`
 }
 
 // VeridianIMAPAuthRefused reconnaît un refus d'identifiant dans l'erreur d'une relève (mailbox.Dial : « authentification IMAP: imap: NO … »).
@@ -71,6 +75,31 @@ func VeridianSameMailAccount(smtp *SMTPSettings, box *IMAPSettings) bool {
 	}
 	user, provider := strings.TrimSpace(smtp.Username), veridianMailProvider(smtp.Host)
 	return user != "" && provider != "" && strings.EqualFold(user, strings.TrimSpace(box.Username)) && provider == veridianMailProvider(box.Host)
+}
+
+// veridianOfficialIMAPHosts : serveurs de lecture des grands fournisseurs. Personne d'autre qu'eux ne répond sous ces noms.
+var veridianOfficialIMAPHosts = map[string]bool{
+	"imap.gmail.com": true, "imap.googlemail.com": true, "outlook.office365.com": true, "imap-mail.outlook.com": true, "imap.mail.yahoo.com": true,
+	"imap.mail.me.com": true, "imap.orange.fr": true, "imap.free.fr": true, "imap.laposte.net": true, "imap.sfr.fr": true, "imap4.bouygtel.fr": true,
+	"imap.bbox.fr": true, "imap.aol.com": true, "imap.gmx.com": true, "imap.gmx.net": true, "imap.mail.ovh.net": true, "ssl0.ovh.net": true,
+	"mail.infomaniak.com": true, "imap.ionos.fr": true, "imap.ionos.com": true, "mail.gandi.net": true, "imap.hostinger.com": true,
+	"imap.zoho.com": true, "imap.zoho.eu": true,
+}
+
+// VeridianMayReadWithSendingPassword : le mot de passe d'envoi peut-il partir SEUL, sans clic, vers ce serveur de lecture ? Le même
+// compte ne suffit pas : chez un hébergeur, « vps-1.ovh.net » porte le même domaine que « imap.mail.ovh.net », et un simple membre de
+// l'espace peut saisir l'hôte d'une boîte. Il faut le serveur qui reçoit déjà ce mot de passe à l'envoi, l'hôte officiel d'un grand
+// fournisseur, ou un serveur du domaine de l'adresse elle-même. Ailleurs, un administrateur clique (package boxpassword).
+func VeridianMayReadWithSendingPassword(smtp *SMTPSettings, box *IMAPSettings) bool {
+	if !VeridianSameMailAccount(smtp, box) || !box.UseTLS {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(box.Host), "."))
+	if host == strings.ToLower(strings.TrimSuffix(strings.TrimSpace(smtp.Host), ".")) || veridianOfficialIMAPHosts[host] {
+		return true
+	}
+	_, own, _ := strings.Cut(strings.TrimSpace(box.Username), "@")
+	return veridianMailProvider(own) != "" && veridianMailProvider(own) == veridianMailProvider(host)
 }
 
 // veridianSamePassword : Google affiche ses mots de passe d'application en quatre groupes ; les espaces ne comptent pas chez lui.
@@ -114,6 +143,9 @@ func (w *Workspace) VeridianInboxReadingOf(box *Integration, sync *VeridianInbox
 	r := &VeridianInboxReading{State: VeridianInboxReadingUnknown}
 	if twin, differs := w.VeridianSendingTwin(box); twin != nil {
 		r.SendingProfileID, r.PasswordDiffers = twin.ID, differs
+		if since := box.IMAPSettings.VeridianReadWithSendingSince; since != nil && !differs && now.Sub(*since) < veridianInboxRepairedShown {
+			r.RepairedAt = since
+		}
 	}
 	if sync == nil || sync.LastRunAt == nil {
 		return r

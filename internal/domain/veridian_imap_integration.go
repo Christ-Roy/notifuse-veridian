@@ -87,6 +87,9 @@ type IMAPSettings struct {
 	// DefaultIMAPPollingInterval. Borné en bas par minIMAPPollingInterval.
 	PollingIntervalSeconds int `json:"polling_interval_seconds,omitempty"`
 
+	// VeridianReadWithSendingSince : Mail a remplacé seul un mot de passe de lecture refusé par celui de l'envoi, à cette date (fiche 123).
+	VeridianReadWithSendingSince *time.Time `json:"veridian_read_with_sending_since,omitempty"`
+
 	// Password : mot de passe en clair, NON persisté (runtime uniquement).
 	Password string `json:"password,omitempty"`
 }

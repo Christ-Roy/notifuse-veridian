@@ -1,9 +1,9 @@
 // Package boxpassword répare en un geste une boîte de retour que son serveur refuse alors que l'envoi marche sur le même compte : il
 // essaie UNE fois de la lire avec le mot de passe d'envoi déjà enregistré et ne l'enregistre que si le serveur l'accepte (fiche 123).
 //
-// Réservé à l'administrateur de l'espace : c'est un secret enregistré pour un usage qui sert à un autre. L'hôte de lecture doit être
-// celui du même fournisseur, sinon l'essai enverrait le mot de passe d'envoi à un serveur choisi par quelqu'un d'autre. Jamais
-// automatique : la décision reste au client (question posée à Robert le 28/12/2026).
+// Deux portes. Seul, dès que la relève voit le refus (OnRefused) : Robert, 28/12/2026, « il faut traiter ça comme un bug, ça doit
+// évidemment lire tant que possible pour classer les mails ». Et par un clic de l'administrateur de l'espace. Le mot de passe d'envoi ne part
+// seul que vers un serveur sûr (domain.VeridianMayReadWithSendingPassword) ; le clic accepte tout serveur du même fournisseur.
 package boxpassword
 
 import (
@@ -19,6 +19,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/mailapi"
+	"github.com/Notifuse/notifuse/pkg/crypto"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
@@ -43,6 +44,8 @@ type Handler struct {
 	Auth        mailapi.Authorizer
 	RequireAuth func(http.Handler) http.Handler
 	Log         logger.Logger
+	Trials      Trials
+	Secret      string // clé de l'instance : empreinte des mots de passe essayés, chiffrement de l'ancien
 	Now         func() time.Time
 
 	mu    sync.Mutex
@@ -115,7 +118,54 @@ func (h *Handler) Repair(ctx context.Context, ws, boxID string) error {
 	if !h.allow(ws + "|" + boxID) {
 		return &refusal{http.StatusTooManyRequests, "too_soon", "one attempt per minute for this inbox"}
 	}
+	return h.apply(ctx, ws, box, twin, nil)
+}
+
+// OnRefused répare seul une boîte que son serveur vient de refuser. Appelé par la relève (mailbox.SetRefusedHandler), chez le chef seulement.
+func (h *Handler) OnRefused(ctx context.Context, ws, boxID string) {
+	log := h.Log.WithFields(map[string]interface{}{"workspace_id": ws, "integration_id": boxID})
+	w, err := h.Workspaces.GetByID(ctx, ws)
+	if err != nil {
+		log.WithField("error", err.Error()).Warn("Return inbox: refused, workspace unreadable, no repair attempted")
+		return
+	}
+	box, twin, err := find(w, boxID)
+	if err != nil || !domain.VeridianMayReadWithSendingPassword(twin.EmailProvider.SMTP, box.IMAPSettings) {
+		return // rien à essayer : l'écran et l'alerte disent quoi faire
+	}
+	mine, err := h.Trials.Claim(ctx, ws, boxID, fingerprint(h.Secret, twin.EmailProvider.SMTP.Password))
+	if err != nil {
+		log.WithField("error", err.Error()).Warn("Return inbox: refused, past trials unreadable, no repair attempted")
+		return
+	}
+	if !mine {
+		return // ce mot de passe a déjà été essayé ici : un refus ne se rejoue jamais
+	}
+	now := h.now()
+	err = h.apply(ctx, ws, box, twin, &now)
+	var r *refusal
+	switch {
+	case err == nil:
+		log.Info("Return inbox: repaired, now read with the sending password")
+	case errors.As(err, &r) && r.code == "refused":
+		log.Warn("Return inbox: the sending password is refused for reading too, the client must enter a new one")
+	default:
+		log.WithField("error", err.Error()).Warn("Return inbox: repair not conclusive, will retry")
+	}
+}
+
+// record écrit l'issue même si la relève a épuisé son temps : un refus non retenu serait rejoué.
+func (h *Handler) record(ctx context.Context, ws, boxID, fp, outcome, previous string) error {
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	return h.Trials.Record(ctx, ws, boxID, fp, outcome, previous)
+}
+
+// apply essaie le mot de passe d'envoi, puis l'enregistre. since : date à montrer au client quand personne n'a cliqué.
+func (h *Handler) apply(ctx context.Context, ws string, box, twin *domain.Integration, since *time.Time) error {
+	boxID := box.ID
 	password := twin.EmailProvider.SMTP.Password
+	fp := fingerprint(h.Secret, password)
 	trial := *box.IMAPSettings
 	trial.Password = password
 	dialCtx, stop := context.WithTimeout(ctx, dialBudget)
@@ -123,15 +173,22 @@ func (h *Handler) Repair(ctx context.Context, ws, boxID string) error {
 	sess, err := h.Dialer.Dial(dialCtx, &trial)
 	if err != nil {
 		if domain.VeridianIMAPAuthRefused(err.Error()) {
+			if e := h.record(ctx, ws, boxID, fp, outcomeRefused, ""); e != nil {
+				return e
+			}
 			return &refusal{http.StatusUnprocessableEntity, "refused", "the mail server refuses the sending password for reading: nothing was changed"}
 		}
 		h.Log.WithFields(map[string]interface{}{"workspace_id": ws, "integration_id": boxID, "error": err.Error()}).Warn("Return inbox: trial with the sending password not conclusive")
+		if e := h.record(ctx, ws, boxID, fp, outcomeUnclear, ""); e != nil {
+			return e
+		}
 		return &refusal{http.StatusBadGateway, "unreachable", "the mail server did not answer: nothing was changed"}
 	}
 	_ = sess.Close()
 
 	// L'essai a pu durer : on relit l'espace, et on n'écrit que si la boîte et le profil sont encore ceux qu'on a essayés.
-	if w, err = h.Workspaces.GetByID(ctx, ws); err != nil {
+	w, err := h.Workspaces.GetByID(ctx, ws)
+	if err != nil {
 		return err
 	}
 	fresh, freshTwin, err := find(w, boxID)
@@ -139,9 +196,21 @@ func (h *Handler) Repair(ctx context.Context, ws, boxID string) error {
 		return err
 	}
 	if s := fresh.IMAPSettings; s.Host != trial.Host || s.Port != trial.Port || s.Username != trial.Username || freshTwin.EmailProvider.SMTP.Password != password {
+		if e := h.record(ctx, ws, boxID, fp, outcomeUnclear, ""); e != nil {
+			return e
+		}
 		return &refusal{http.StatusConflict, "changed", "the settings changed during the trial: try again"}
 	}
+	// L'ancienne valeur d'abord : si elle ne peut pas être gardée, rien n'est remplacé.
+	previous, err := crypto.EncryptString(fresh.IMAPSettings.Password, h.Secret)
+	if err != nil {
+		return err
+	}
+	if err := h.record(ctx, ws, boxID, fp, outcomeAccepted, previous); err != nil {
+		return err
+	}
 	fresh.IMAPSettings.Password = password
+	fresh.IMAPSettings.VeridianReadWithSendingSince = since
 	fresh.UpdatedAt = h.now()
 	return h.Workspaces.Update(ctx, w)
 }

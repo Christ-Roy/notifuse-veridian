@@ -71,6 +71,13 @@ describe('lecture de la boîte de retour', () => {
     expect(screen.getByText(/will be read again/)).toBeInTheDocument()
   })
 
+  it('réparée toute seule : dit depuis quand et pourquoi, sans bouton ni alarme', () => {
+    show({ ...refused, state: 'ok', password_differs: false, repaired_at: '2026-12-28T19:14:22Z' })
+    expect(screen.getByText(/Read with the sending password since December 28, 2026/)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('lue avec le même mot de passe, état inconnu ou serveur plus ancien : rien', () => {
     for (const r of [{ ...refused, state: 'ok' as const, password_differs: false }, { ...refused, state: 'unknown' as const, password_differs: false }, null, undefined]) show(r)
     expect(screen.queryByTestId('inbox-reading')).toBeNull()

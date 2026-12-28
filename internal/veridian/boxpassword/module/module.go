@@ -14,10 +14,13 @@ func init() {
 }
 
 func wire(h platform.Host) error {
-	if h.DB() == nil || h.Mux() == nil || h.AuthService() == nil || h.WorkspaceRepository() == nil {
+	if h.DB() == nil || h.Mux() == nil || h.AuthService() == nil || h.WorkspaceRepository() == nil || h.Config() == nil {
 		return nil // assemblage de test
 	}
-	(&boxpassword.Handler{Workspaces: h.WorkspaceRepository(), Dialer: mailbox.NewDialer(), RequireAuth: h.RequireAuth(), Log: h.Logger(),
-		Auth: mailapi.DomainAuthorizer{Auth: h.AuthService(), Standing: &standing.Store{DB: h.DB()}}}).RegisterRoutes(h.Mux())
+	handler := &boxpassword.Handler{Workspaces: h.WorkspaceRepository(), Dialer: mailbox.NewDialer(), RequireAuth: h.RequireAuth(), Log: h.Logger(),
+		Trials: boxpassword.Store{DB: h.WorkspaceRepository().GetConnection}, Secret: h.Config().Security.SecretKey,
+		Auth: mailapi.DomainAuthorizer{Auth: h.AuthService(), Standing: &standing.Store{DB: h.DB()}}}
+	handler.RegisterRoutes(h.Mux())
+	mailbox.SetRefusedHandler(handler.OnRefused)
 	return nil
 }

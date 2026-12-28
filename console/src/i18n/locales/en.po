@@ -10848,6 +10848,10 @@ msgstr "Read only"
 msgid "Read this inbox with the sending password?"
 msgstr "Read this inbox with the sending password?"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Read with the sending password since {since}: the server refused the previous reading password."
+msgstr "Read with the sending password since {since}: the server refused the previous reading password."
+
 #~ msgid "Ready"
 #~ msgstr "Ready"
 

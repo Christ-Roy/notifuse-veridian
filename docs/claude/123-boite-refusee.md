@@ -46,7 +46,13 @@ vaut donc pour tous les chemins d'écriture (console, API, CLI, provisionnement)
 - `POST /api/veridian/emailProfiles.useSendingPassword` (`internal/veridian/boxpassword`, CLI `profiles:use-sending-password`) : UN essai de lecture
   avec le mot de passe d'envoi, enregistré seulement si le serveur l'accepte. Administrateur de l'espace seulement, un essai par minute.
 - en vrai, en préproduction : `python3 scripts/e2e/boite-illisible.py` (compte Gmail inventé, écran en français ; la préproduction n'a pas le droit de joindre Google).
-🔴 Rien n'est automatique : réparer sans clic est une décision de Robert (loi 8), question posée le 28/12.
+- **Mail se répare seul** (Robert, 28/12 : « il faut traiter ça comme un bug, ça doit évidemment lire tant que possible pour classer les mails ») :
+  la relève voit le refus, essaie aussitôt le mot de passe d'envoi, l'enregistre s'il est accepté, et le client le lit dans sa page. Un refus
+  ne se rejoue jamais, ni après un redémarrage ni par l'autre copie de l'app : un essai par boîte et par mot de passe d'envoi, retenu en base
+  (`veridian_box_repair`, V105, empreinte à clé). Un nouveau mot de passe est essayé tout de suite ; serveur muet : dix minutes. L'ancien mot de
+  passe de lecture y est gardé, chiffré, avant d'être remplacé ;
+- 🔴 seul, ce mot de passe ne part que vers le serveur qui le reçoit déjà à l'envoi, l'hôte officiel d'un grand fournisseur, ou le domaine de
+  l'adresse (`VeridianMayReadWithSendingPassword`) : un simple membre peut saisir l'hôte d'une boîte. Ailleurs, l'administrateur clique.
 
 **Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : lecture refusée depuis une heure, boîte plus lue depuis 24 h, refusée à l'envoi, ou serveur muet. Critique à la
 première fois, rappel à 7 jours, silence sinon. La règle Grafana `vrd-mail-releve-imap-en-panne` existait, au rang d'avertissement que
