@@ -22,12 +22,22 @@ TESTS="$(cd console && {
     grep -rlE --include='*.test.ts' --include='*.test.tsx' --include='*.spec.ts' --include='*.spec.tsx' \
       "from ['\"][^'\"]*/${nom}['\"]" src 2>/dev/null
   done; } | sort -u | tr '\n' ' ')"
-[ -n "${TESTS// /}" ] || { echo "prepush-console-tests : aucun test lié à $(echo $FICHIERS)"; exit 0; }
-echo "prepush-console-tests : vitest run $TESTS"
+# Le typecheck de la CI (28/12/2026) : une erreur de type sur un fichier du push a coûté un tour de CI entier. Les tests n'en voient
+# aucune (vitest efface les types), et `tsc --noEmit` sans tsconfig.app.json ne vérifie rien.
+TYPES='python3 scripts/ci/console-typecheck-cliquet.py > /tmp/types.log 2>&1; rc=$?; tail -12 /tmp/types.log; [ $rc = 0 ] || { echo "prepush-console-tests : typecheck en échec (code $rc)"; exit 1; }'
+if [ -z "${TESTS// /}" ]; then
+  echo "prepush-console-tests : aucun test lié à $(echo $FICHIERS), typecheck seul"
+  "$ROOT/scripts/ci/lourd-ou-local.sh" "(cd console && npm ci --no-audit --no-fund >/dev/null 2>&1) || exit 1
+$TYPES" || { echo "prepush-console-tests : ROUGE" >&2; exit 1; }
+  exit 0
+fi
+echo "prepush-console-tests : typecheck, puis vitest run $TESTS"
 # Un premier passage rouge rejoue UNE fois les seuls fichiers rouges, un par un (27/12/2026) : sur un nœud saturé (76 de charge pour
 # 16 cœurs), des tests de 0,7 s dépassaient leurs 5 s, jamais les mêmes d'un essai à l'autre. Un test vraiment cassé rougit aussi
 # seul. Le délai des tests ne bouge pas, et la CI rejoue la suite entière sans second passage.
-"$ROOT/scripts/ci/lourd-ou-local.sh" "cd console && npm ci --no-audit --no-fund >/dev/null 2>&1 || exit 1
+"$ROOT/scripts/ci/lourd-ou-local.sh" "(cd console && npm ci --no-audit --no-fund >/dev/null 2>&1) || exit 1
+$TYPES
+cd console || exit 1
 npx vitest run $TESTS --reporter=default --reporter=json --outputFile.json=/tmp/vitest.json > /tmp/vitest.log 2>&1; rc=\$?; tail -25 /tmp/vitest.log
 [ \$rc = 0 ] && exit 0
 ROUGES=\$(node -e 'const r=require(\"/tmp/vitest.json\");console.log(r.testResults.filter(f=>f.status!==\"passed\").map(f=>f.name).join(\" \"))') || exit 1

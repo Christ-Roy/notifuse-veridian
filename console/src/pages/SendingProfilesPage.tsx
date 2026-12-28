@@ -363,7 +363,7 @@ export function SendingProfilesPage() {
         open={inboxDrawer.open}
         workspaceId={workspaceId}
         inbox={inboxDrawer.inbox}
-        workspace={workspace}
+        workspace={workspace ?? undefined}
         ownerEmail={user?.email}
         onClose={() => setInboxDrawer({ open: false, inbox: null })}
         onSaved={() => {
