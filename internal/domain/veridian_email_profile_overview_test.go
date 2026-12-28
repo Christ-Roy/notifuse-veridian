@@ -152,3 +152,19 @@ func TestVeridianProfileType_GmailHub(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"gmail_hub"}`, string(raw))
 }
+
+// Le contrat JSON lu par la console et la CLI (fiche 123) : `reading` est toujours présent, null quand rien n'est mesuré, et ne dit
+// des mots de passe que « différents ou non ».
+func TestVeridianOverviewInbox_ContratDeLecture(t *testing.T) {
+	b, err := json.Marshal(VeridianOverviewInbox{IntegrationID: "i"})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"reading":null`)
+
+	b, err = json.Marshal(VeridianOverviewInbox{IntegrationID: "i", Reading: &VeridianInboxReading{State: VeridianInboxReadingRefused, SendingProfileID: "p", PasswordDiffers: true}})
+	require.NoError(t, err)
+	var got struct {
+		Reading map[string]any `json:"reading"`
+	}
+	require.NoError(t, json.Unmarshal(b, &got))
+	assert.Equal(t, map[string]any{"state": "refused", "last_ok_at": nil, "sending_profile_id": "p", "password_differs": true}, got.Reading)
+}

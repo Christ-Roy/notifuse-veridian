@@ -496,3 +496,56 @@ func TestWithVeridianReplyForwardStatsWiresTheJournal(t *testing.T) {
 	svc := WithVeridianReplyForwardStats(base, repo)
 	assert.NotNil(t, svc.(*veridianEmailProfileOverviewService).replyForward)
 }
+
+// --- lecture des boîtes de retour (fiche 123) : la vue publique la porte, le planificateur interne ne la lit pas ------
+
+type countingInboxSync struct {
+	rows  map[string]domain.VeridianInboxSync
+	calls int
+}
+
+func (s *countingInboxSync) InboxSyncs(context.Context, string) (map[string]domain.VeridianInboxSync, error) {
+	s.calls++
+	return s.rows, nil
+}
+
+func TestVeridianEmailProfileOverview_DitSiChaqueBoiteEstLue(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	auth := mocks.NewMockAuthService(ctrl)
+	workspaces := mocks.NewMockWorkspaceRepository(ctrl)
+	history := mocks.NewMockMessageHistoryRepository(ctrl)
+	history.EXPECT().CountComplainedSinceForSenderDomain(gomock.Any(), "ws1", gomock.Any(), gomock.Any()).Return(0, nil).AnyTimes()
+	history.EXPECT().CountSentSinceForSenderDomain(gomock.Any(), "ws1", gomock.Any(), gomock.Any()).Return(0, nil).AnyTimes()
+	history.EXPECT().CountHardBouncedSinceForSenderDomain(gomock.Any(), "ws1", gomock.Any(), gomock.Any()).Return(0, nil).AnyTimes()
+	history.EXPECT().ReputationCountsByClassSinceForSenderDomain(gomock.Any(), "ws1", gomock.Any(), gomock.Any()).Return(map[string]domain.VeridianReputationCounts{}, nil).AnyTimes()
+	workspaces.EXPECT().GetByID(gomock.Any(), "ws1").Return(overviewTestWorkspace(), nil).Times(2)
+
+	ran := time.Now().Add(-time.Minute)
+	sync := &countingInboxSync{rows: map[string]domain.VeridianInboxSync{
+		"imap-nord":   {LastRunAt: &ran, LastError: "authentification IMAP: imap: NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)"},
+		"imap-shared": {LastRunAt: &ran, LastOKAt: &ran},
+	}}
+	svc := WithVeridianInboxSync(NewVeridianEmailProfileOverviewService(&overviewRepoStub{}, history, workspaces, auth, setupMockLogger(ctrl)), sync)
+
+	_, err := NewVeridianPacingPlanner(svc).ProfilePace(context.Background(), "ws1")
+	require.NoError(t, err)
+	require.Zero(t, sync.calls, "l'étalement calcule une capacité : pas de lecture de plus à chaque tour du worker")
+
+	readOnly := &domain.UserWorkspace{Permissions: domain.UserPermissions{domain.PermissionResourceMessageHistory: {Read: true}}}
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws1").Return(context.Background(), &domain.User{}, readOnly, nil)
+	out, err := svc.GetEmailProfilesOverview(context.Background(), "ws1")
+	require.NoError(t, err)
+	states := map[string]string{}
+	for _, p := range out.Profiles {
+		if p.ReturnInbox != nil {
+			require.NotNil(t, p.ReturnInbox.Reading, p.IntegrationID)
+			states[p.IntegrationID] = p.ReturnInbox.Reading.State
+		}
+	}
+	for _, in := range out.GlobalInboxes {
+		require.NotNil(t, in.Reading, in.IntegrationID)
+		states[in.IntegrationID] = in.Reading.State
+	}
+	assert.Equal(t, map[string]string{"nord": "refused", "relai": "ok", "relai2": "ok", "imap-global": "unknown"}, states)
+}
