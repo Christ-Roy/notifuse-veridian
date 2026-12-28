@@ -45,7 +45,7 @@ vaut donc pour tous les chemins d'écriture (console, API, CLI, provisionnement)
 - la page « Profils d'envoi » et la boîte de réception disent depuis quand la boîte n'est plus lue, la conséquence et le geste ;
 - `POST /api/veridian/emailProfiles.useSendingPassword` (`internal/veridian/boxpassword`, CLI `profiles:use-sending-password`) : UN essai de lecture
   avec le mot de passe d'envoi, enregistré seulement si le serveur l'accepte. Administrateur de l'espace seulement, un essai par minute.
-- en vrai, en préproduction : `python3 scripts/e2e/boite-illisible.py` (compte Gmail inventé, vrai refus de Google, écran en français).
+- en vrai, en préproduction : `python3 scripts/e2e/boite-illisible.py` (compte Gmail inventé, écran en français ; la préproduction n'a pas le droit de joindre Google).
 🔴 Rien n'est automatique : réparer sans clic est une décision de Robert (loi 8), question posée le 28/12.
 
 **Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : lecture refusée depuis une heure, boîte plus lue depuis 24 h, refusée à l'envoi, ou serveur muet. Critique à la

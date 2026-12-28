@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Une boîte de retour que son serveur refuse alors que l'envoi a un autre mot de passe : vue et réparable, en préproduction (28/12/2026, fiche 123).
 
-Un compte de test relie un compte Gmail INVENTÉ : lecture et envoi, deux mots de passe. C'est le vrai Google qui refuse, le vrai relevé qui l'écrit.
-  état : la vue des profils et la boîte de réception disent « refusée », deux mots de passe, et quel profil peut servir
-  réparation : un essai, refusé par Google (les deux mots de passe sont inventés), rien ne change ; un second dans la minute est refusé ; un tiers aussi
+Un compte de test relie un compte Gmail INVENTÉ : lecture et envoi, deux mots de passe. La préproduction n'a pas le droit de joindre Google
+(valeurs-staging.yaml, « aucun envoi réel ») : la vraie relève y écrit donc « injoignable », premier état jugé. Le refus de mot de passe est
+ensuite posé dans la base de l'espace jetable, avec le message exact relevé en production, une fois les relèves espacées d'une heure.
+  état : injoignable, puis refusée ; deux mots de passe, et quel profil peut servir ; le même verdict dans la boîte de réception
+  réparation : le serveur ne répond pas, c'est dit et rien ne change ; un second essai dans la minute est refusé ; une personne d'un autre espace aussi
   écran : en français, sur ordinateur et téléphone, le geste et sa réponse
   retour : le même mot de passe des deux côtés, et la proposition disparaît
-L'essai ACCEPTÉ n'est pas joué ici (il faudrait un vrai compte) : tests du paquet boxpassword, et la boîte d'arnaudcapitaine07, le 28/12.
+Les réponses « refusé » et « accepté » de Google ne se jouent pas ici : tests du paquet boxpassword, et la boîte d'arnaudcapitaine07, le 28/12.
     python3 scripts/e2e/boite-illisible.py [dossier des captures]
 Sortie : 0 prouvé, 1 défaut, 2 non abouti. Compte et espace supprimés à la fin, échec compris."""
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +32,8 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 ROUTE = "/api/veridian/emailProfiles.useSendingPassword"
 ADRESSE = f"boite-illisible-{int(time.time())}@e2e.veridian.site"
 COMMANDE = "D=$(mktemp -d) && cp scripts/e2e/boite-illisible.mjs $D/ && cd $D && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.60.0 >/dev/null 2>&1 && node boite-illisible.mjs"
+ANCIEN, NEUF = "anciensecretfaux", "nouveauxfauxmots"  # inventés ; l'app exige 16 caractères pour un compte Gmail
+REFUS = "authentification IMAP: imap: NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)"  # relevé en production du 14/11 au 28/12
 faux = []
 
 
@@ -85,12 +90,24 @@ def attendre(f, secondes):
 
 def relier(jwt, ws, imap):
     boite = exige(appel(jwt, "POST", "/api/workspaces.createIntegration", {
-        "workspace_id": ws, "name": "Retours", "type": "imap", "imap_settings": {**imap, "password": "ancien-invente"}}), "boîte")["integration_id"]
+        "workspace_id": ws, "name": "Retours", "type": "imap", "imap_settings": {**imap, "password": ANCIEN}}), "boîte")["integration_id"]
     profil = exige(appel(jwt, "POST", "/api/workspaces.createIntegration", {"workspace_id": ws, "name": "Envoi", "type": "email", "provider": {
-        "kind": "smtp", "smtp": {"host": "smtp.gmail.com", "port": 587, "use_tls": True, "username": ADRESSE, "password": "neuf-invente"},
+        "kind": "smtp", "smtp": {"host": "smtp.gmail.com", "port": 587, "use_tls": True, "username": ADRESSE, "password": NEUF},
         "rate_limit_per_minute": 1, "veridian_return_imap_integration_id": boite,
         "senders": [{"id": "s1", "email": ADRESSE, "name": "Essai", "is_default": True}]}}), "profil")["integration_id"]
     return boite, profil
+
+
+def poser_refus(ws, boite):
+    """Écrit le refus dans la base de l'espace JETABLE de préproduction, comme la relève l'écrit."""
+    if not re.fullmatch(r"tst[0-9a-f]{6,}", ws) or not re.fullmatch(r"[0-9a-f-]{36}", boite):
+        raise RuntimeError(f"{ws} n'est pas un espace jetable")
+    q = f"UPDATE veridian_mail_sync_state SET last_error = '{REFUS}', last_run_at = now() WHERE integration_id = '{boite}' RETURNING 1"
+    p = subprocess.run([os.path.expanduser("~/.local/opt/k8s/kubectl"), "--kubeconfig", os.path.expanduser("~/.kube/veridian.yaml"), "-n", "notifuse-staging",
+                        "exec", "-i", "deploy/notifuse-staging-db", "--", "psql", "-U", "postgres", "-d", f"notifuse_ws_{ws}", "-v", "ON_ERROR_STOP=1", "-Atq"],
+                       input=q, capture_output=True, text=True, timeout=60)
+    if p.returncode or p.stdout.strip() != "1":
+        raise RuntimeError(f"refus non posé : {p.stdout.strip()} {p.stderr.strip()[-200:]}")
 
 
 def ecran(jwt, ws, dossier):
@@ -113,21 +130,25 @@ def ecran(jwt, ws, dossier):
 
 def jouer(moi, voisin, dossier):
     jwt, ws = moi.session_mail()[0], moi.espace
-    imap = {"host": "imap.gmail.com", "port": 993, "use_tls": True, "username": ADRESSE, "folder": "INBOX"}
+    imap = {"host": "imap.gmail.com", "port": 993, "use_tls": True, "username": ADRESSE, "folder": "INBOX", "polling_interval_seconds": 3600}
     boite, profil = relier(jwt, ws, imap)
-    if not attendre(lambda: lecture(jwt, ws, profil).get("state") == "refused", 600):
-        raise RuntimeError(f"pas de refus relevé en dix minutes ({lecture(jwt, ws, profil)})")
+    if not attendre(lambda: lecture(jwt, ws, profil).get("state") not in (None, "unknown"), 600):
+        raise RuntimeError("aucune relève en dix minutes")
     r = lecture(jwt, ws, profil)
-    dire(r["password_differs"] and r["sending_profile_id"] == profil and not r["last_ok_at"], "vue des profils : refusée, deux mots de passe, le bon profil", r)
+    dire(r["state"] == "failing" and not r["last_ok_at"], "serveur injoignable : vu par la vraie relève, jamais pris pour un refus", r)
+    poser_refus(ws, boite)
+    r = lecture(jwt, ws, profil)
+    dire(r["state"] == "refused" and r["password_differs"] and r["sending_profile_id"] == profil and not r["last_ok_at"], "vue des profils : refusée, deux mots de passe, le bon profil", r)
     boites = exige(appel(jwt, "GET", "/api/veridian/mail.mailboxes.list", workspace_id=ws), "boîtes")["mailboxes"]
     dire([b.get("reading") for b in boites if b.get("integration_id") == boite] == [r], "boîte de réception : le même verdict")
-    dire("invente" not in json.dumps([boites, vue(jwt, ws)]), "aucun mot de passe rendu")
+    rendu = json.dumps([boites, vue(jwt, ws)])
+    dire(ANCIEN not in rendu and NEUF not in rendu, "aucun mot de passe rendu")
 
     corps = {"workspace_id": ws, "integration_id": boite}
     code, _ = appel(voisin.session_mail()[0], "POST", ROUTE, corps)
     dire(code in (401, 403), "la personne d'un autre espace est refusée", code)
     code, lu = appel(jwt, "POST", ROUTE, corps)
-    dire((code, lu.get("code")) == (422, "refused"), "Google refuse aussi ce mot de passe : dit, rien n'est enregistré", f"{code} {lu}")
+    dire((code, lu.get("code")) == (502, "unreachable"), "le serveur ne répond pas : dit, rien n'est enregistré", f"{code} {lu}")
     code, lu = appel(jwt, "POST", ROUTE, corps)
     dire((code, lu.get("code")) == (429, "too_soon"), "un seul essai par minute", f"{code} {lu}")
     dire(lecture(jwt, ws, profil)["password_differs"], "les deux mots de passe n'ont pas bougé")
@@ -137,9 +158,9 @@ def jouer(moi, voisin, dossier):
         raise RuntimeError("écran non jugé")
 
     exige(appel(jwt, "POST", "/api/workspaces.updateIntegration", {
-        "workspace_id": ws, "integration_id": boite, "name": "Retours", "imap_settings": {**imap, "password": "neuf-invente"}}), "changement")
+        "workspace_id": ws, "integration_id": boite, "name": "Retours", "imap_settings": {**imap, "password": NEUF}}), "changement")
     r = lecture(jwt, ws, profil)
-    dire(not r["password_differs"] and r["state"] in ("checking", "refused"), "même mot de passe des deux côtés : plus rien à proposer", r)
+    dire(not r["password_differs"] and r["state"] == "checking", "même mot de passe des deux côtés : plus rien à proposer", r)
     code, lu = appel(jwt, "POST", ROUTE, corps)
     dire((code, lu.get("code")) == (409, "same_password"), "la réparation le dit aussi", f"{code} {lu}")
 

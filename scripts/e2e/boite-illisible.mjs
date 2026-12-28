@@ -34,9 +34,9 @@ try {
   await page.waitForTimeout(600)
   await capture(page, 'profils-confirmation')
   await page.getByRole('button', { name: "L'utiliser" }).click()
-  const retour = page.getByText(/refuse aussi le mot de passe d'envoi/)
-  dire(await retour.waitFor({ timeout: 40000 }).then(() => true).catch(() => false), 'le refus du serveur est dit, avec quoi faire')
-  await capture(page, 'profils-refus')
+  const retour = page.getByText(/Le serveur n'a pas répondu/)
+  dire(await retour.waitFor({ timeout: 40000 }).then(() => true).catch(() => false), 'la réponse à l’essai est dite')
+  await capture(page, 'profils-reponse')
   console.log(echecs.length ? 'ECRAN FAUX' : 'ECRAN VRAI')
 } catch (e) {
   console.log('NON ABOUTI : ' + String(e.message).split('\n')[0])
