@@ -21,6 +21,7 @@ composants:
     # automatisations (mails partis deux fois) puis la minuterie des tâches. Contrôle : all-cron notifuse/doublons-mesure.
     replicas: 2            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget au-delà de 1.
     priorite: veridian-prod  # Nomad priority 80. La PriorityClass doit exister dans le cluster.
+    accesDepuis: [odh]     # lit la liste commune des adresses mortes par le Service (fiche 124)
     placement: { role: app } # Nomad : constraint meta.role = app (nœuds `app`, label veridian.site/role-app)
     # 24/12 : réserve tenue par le VPA natif (veridian-lib 1.6), en place ; les limites ne bougent pas. 25/12 (infra) :
     # plancher et plafond, p99 mesuré 105 Mio (max 117) + 30 % ; sans plancher le VPA était descendu à 74 Mio dans le creux
@@ -60,6 +61,9 @@ composants:
       VERIDIAN_ACTIVITE_WORKSPACES: robertbrunon
       VERIDIAN_ACCOUNT_GATE_SINCE: "2026-11-25T00:00:00Z"
       VERIDIAN_CSP_MODE: enforce
+      # Liste commune des adresses mortes (fiche 124) : empreintes SHA-256 des deux jetons d'ODH, jamais les jetons.
+      VERIDIAN_ADRESSES_MORTES_LECTURE_SHA256: 9c9fddbbb8d02d5bf51e9549518c91b545a000ffea5f2b00683eea70fa5020af
+      VERIDIAN_ADRESSES_MORTES_PIEGES_SHA256: 78436201f40b5c407a6162ddc5ca4c7d81bd473c14714175c5aaacb9a65aa27b
       VERIDIAN_MX_HOST: mx.veridian.site
       # Domaines d'envoi achetés (fiche 121) : chacun déclaré à son espace, sinon l'attrape-tout ne les range pas.
       VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon,obrilune.com=robertbrunon,harnwick.com=robertbrunon
