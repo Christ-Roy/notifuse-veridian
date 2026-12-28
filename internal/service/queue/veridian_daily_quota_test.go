@@ -212,8 +212,8 @@ func TestEmailQueueWorker_PreAcceptanceSMTPFailureReleasesQuota(t *testing.T) {
 	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", entry.ID).Return(nil)
 	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).
 		Return(emailerror.BeforeAcceptance(errors.New("connection refused")))
-	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
-	env.mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), "ws-1", entry.ID, gomock.Any(), gomock.Any()).Return(nil)
+	// 28/12/2026 (fiche 123) : la connexion est de notre côté, l'essai est rendu avec la place de quota.
+	env.mockQueueRepo.EXPECT().SetNextRetryAndRefundAttempt(gomock.Any(), "ws-1", entry.ID, gomock.Any()).Return(nil)
 
 	env.worker.processEntry(workspace, entry)
 	require.Equal(t, []string{domain.VeridianDailyQuotaKindProviderClass}, repo.released)

@@ -9,22 +9,24 @@ import (
 	"github.com/Notifuse/notifuse/pkg/emailerror"
 )
 
-// Refus de connexion d'une boîte d'envoi (28/12/2026, fiche 123). Mot de passe révoqué ou changé : le serveur répond 535.
-// Ce refus concerne la BOÎTE, pas le destinataire. Avant, chaque mail y usait ses trois essais en quelques minutes, puis la
-// personne sortait de sa séquence (ilumphotos, 28/12 : deux personnes perdues, vingt et une en route).
+// Échec d'envoi qui vient de NOTRE côté (28/12/2026, fiche 123) : il n'use jamais l'essai d'une personne. Avant, tout échec
+// comptait ; trois essais tiennent en quelques minutes, puis la personne sortait de sa séquence. Sur 90 jours : 693 personnes
+// perdues sur un mot de passe refusé, 25 sur un nom de serveur introuvable.
 //
-// Désormais : l'essai est rendu, rien n'est inscrit comme échec, et la boîte est RETENUE une heure. Une boîte retenue se
-// comporte comme un disjoncteur ouvert, pas comme une pause d'opérateur : une relance attend SON expéditeur d'origine, un
-// premier contact prend une autre boîte de la rotation. Au bout d'une heure, un seul mail retente ; s'il est refusé, la boîte
-// repart pour une heure. Un réglage enregistré (nouveau mot de passe) la libère tout de suite.
+//   - Mot de passe refusé (535) : la BOÎTE est RETENUE une heure. Elle se comporte comme un disjoncteur ouvert, pas comme une
+//     pause d'opérateur : une relance attend SON expéditeur d'origine, un premier contact prend une autre boîte de la rotation.
+//     Au bout d'une heure, un seul mail retente. Un réglage enregistré (nouveau mot de passe) la libère tout de suite.
+//   - Serveur introuvable, connexion refusée ou expirée, TLS, accueil, expéditeur refusé : le mail se représente une minute après ;
+//     le disjoncteur d'origine (5 échecs de suite) espace les tentatives.
+//   - À partir du destinataire (RCPT TO, contenu) : le serveur parle de la personne ou du mail, l'essai compte, comme avant.
 //
-// En mémoire, chez le chef seul : après un redémarrage, un mail retente et retrouve le refus, sans perdre d'essai.
-// Alerte : la ligne de journal ci-dessous et la tâche all-cron notifuse/boites-refusees (raison persistée sur la file).
+// La retenue vit en mémoire, chez le chef seul : après un redémarrage, un mail retente et retrouve le refus, sans perdre d'essai.
+// Alerte : les lignes de journal ci-dessous et la tâche all-cron notifuse/boites-refusees (raison persistée sur la file).
 
 const (
 	veridianMailboxAuthHold = time.Hour
-	// Le mail refusé se représente vite : le choix de la boîte décide alors s'il en prend une autre ou s'il attend la sienne.
-	veridianMailboxAuthRecheck = time.Minute
+	// Le mail se représente vite : le choix de la boîte décide alors s'il en prend une autre ou s'il attend la sienne.
+	veridianOurFailureRecheck = time.Minute
 )
 
 // Réponses 5xx d'AUTH (RFC 4954 : 530, 534, 535, 538 ; 535 est la seule vue ici) telles que smtp_service.go les rend, et le
@@ -35,6 +37,16 @@ var veridianAuthRefusalRe = regexp.MustCompile(`(?i)authentication failed with c
 func veridianIsMailboxAuthRefusal(err error, kind domain.EmailProviderKind) bool {
 	return err != nil && kind == domain.EmailProviderKindSMTP && emailerror.IsBeforeAcceptance(err) &&
 		veridianAuthRefusalRe.MatchString(err.Error())
+}
+
+// Les seules réponses d'avant acceptation qui portent sur le destinataire ou le message. « RCPT TO failed » et « DATA command
+// failed » (coupure en plein échange) comptent aussi : une coupure provoquée par UN destinataire ne doit pas se rejouer sans fin.
+var veridianRecipientPhaseRe = regexp.MustCompile(`RCPT TO (rejected|failed) |DATA (rejected|command failed)|message rejected with code`)
+
+// veridianIsOurTransportFailure : l'échange a échoué avant que le serveur parle du destinataire.
+func veridianIsOurTransportFailure(err error, kind domain.EmailProviderKind) bool {
+	return err != nil && kind == domain.EmailProviderKindSMTP && emailerror.IsBeforeAcceptance(err) &&
+		!veridianRecipientPhaseRe.MatchString(err.Error())
 }
 
 type veridianAuthHold struct {
@@ -88,31 +100,37 @@ func (w *EmailQueueWorker) veridianMailboxHeld(workspace *domain.Workspace, inte
 	return w.veridianAuthHolds().remaining(veridianAuthHoldKey(workspace.ID, integrationID), integration.UpdatedAt, time.Now())
 }
 
-// veridianHandleSendError : un refus de connexion retient la boîte et rend l'essai ; tout le reste suit handleError.
+// veridianHandleSendError : un échec de notre côté rend l'essai (et retient la boîte si c'est son mot de passe) ; tout le reste
+// suit handleError.
 func (w *EmailQueueWorker) veridianHandleSendError(workspace *domain.Workspace, entry *domain.EmailQueueEntry, sendErr error, classified *emailerror.ClassifiedError) {
 	integration := workspace.GetIntegrationByID(entry.IntegrationID)
-	if integration == nil || !veridianIsMailboxAuthRefusal(sendErr, integration.EmailProvider.Kind) {
+	if integration == nil || !veridianIsOurTransportFailure(sendErr, integration.EmailProvider.Kind) {
 		w.handleError(workspace, entry, sendErr, classified)
 		return
 	}
-	fresh := w.veridianAuthHolds().hold(veridianAuthHoldKey(workspace.ID, integration.ID), integration.UpdatedAt, time.Now())
-	// Le champ « event » est stable : l'alerte Grafana et l'enquête le lisent.
-	w.logger.WithFields(map[string]interface{}{
-		"event":          "mailbox_auth_refused",
+	// Les valeurs du champ « event » sont stables : l'alerte et l'enquête les lisent.
+	fields := map[string]interface{}{
+		"event":          "send_transport_failed",
 		"workspace_id":   workspace.ID,
 		"integration_id": integration.ID,
 		"entry_id":       entry.ID,
-		"first":          fresh,
 		"error":          sendErr.Error(),
-	}).Warn("Sending mailbox refused by its server: mailbox held, no attempt used")
+	}
+	reason, detail := domain.VeridianReasonSendError, "transport"
+	if veridianIsMailboxAuthRefusal(sendErr, integration.EmailProvider.Kind) {
+		reason, detail = domain.VeridianReasonMailboxAuthRefused, "535"
+		fields["event"] = "mailbox_auth_refused"
+		fields["first"] = w.veridianAuthHolds().hold(veridianAuthHoldKey(workspace.ID, integration.ID), integration.UpdatedAt, time.Now())
+	}
+	w.logger.WithFields(fields).Warn("Send failed on our side, before any recipient: no attempt used")
 	w.veridianDeferEntry(workspace, entry, veridianDeferral{
-		Reason:        domain.VeridianReasonMailboxAuthRefused,
-		Detail:        "535",
+		Reason:        reason,
+		Detail:        detail,
 		Profile:       integration.ID,
-		Delay:         veridianMailboxAuthRecheck,
+		Delay:         veridianOurFailureRecheck,
 		RefundAttempt: true,
 		LastError:     sendErr.Error(),
 	}, nil, func() error {
-		return w.queueRepo.SetNextRetryAndRefundAttempt(w.ctx, workspace.ID, entry.ID, time.Now().Add(veridianMailboxAuthRecheck))
+		return w.queueRepo.SetNextRetryAndRefundAttempt(w.ctx, workspace.ID, entry.ID, time.Now().Add(veridianOurFailureRecheck))
 	})
 }

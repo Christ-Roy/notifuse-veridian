@@ -137,11 +137,11 @@ func TestRenderAtSend_TransientFailureRetriesWithoutSending(t *testing.T) {
 	}})
 
 	entry := renderAtSendEntry()
-	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "e1").Return(nil)
-	env.mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), "ws-1", "e1", gomock.Any(), gomock.Any()).Return(nil)
+	entry.Attempts = 2 // le dernier essai : avant, la personne sortait de sa séquence ici
+	// 28/12/2026 : notre base illisible n'use pas l'essai de la personne (ni MarkAsProcessing, ni MarkAsFailed, ni historique).
+	env.mockQueueRepo.EXPECT().SetNextRetry(gomock.Any(), "ws-1", "e1", gomock.Any()).Return(nil)
 	env.mockQueueRepo.EXPECT().Delete(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
 
 	env.worker.processEntry(renderAtSendWorkspace(), entry)
 }

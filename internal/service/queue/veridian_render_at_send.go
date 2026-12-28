@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/emailerror"
@@ -100,6 +101,8 @@ func veridianValidateRendered(out *RenderedQueuedEmail) error {
 	return nil
 }
 
+const veridianRenderRecheck = 5 * time.Minute
+
 // veridianRenderAtSend remplace le contenu fige de l'entree par le rendu courant.
 // Retourne true si l'envoi peut continuer ; false si l'entree a ete traitee
 // (echec marque ou retard programme) ou si le worker s'arrete.
@@ -137,6 +140,21 @@ func (w *EmailQueueWorker) veridianRenderAtSend(workspace *domain.Workspace, ent
 
 	if w.ctx.Err() != nil {
 		return false // arret du worker : rien a marquer
+	}
+
+	// Lecture impossible chez nous (base fermee, connexions epuisees) : rien a voir avec la personne. L'entree se represente
+	// sans etre reclamee, donc sans user d'essai (28/12/2026, fiche 123).
+	var transient *RenderError
+	if errors.As(err, &transient) && !transient.Permanent {
+		w.logger.WithFields(map[string]interface{}{
+			"entry_id": entry.ID, "template_id": entry.TemplateID, "error": transient.Error(),
+		}).Warn("Render-at-send could not read our data, no attempt used")
+		w.veridianDeferEntry(workspace, entry, veridianDeferral{
+			Reason: domain.VeridianReasonRenderFailed, Delay: veridianRenderRecheck, LastError: transient.Error(),
+		}, nil, func() error {
+			return w.queueRepo.SetNextRetry(w.ctx, workspace.ID, entry.ID, time.Now().Add(veridianRenderRecheck))
+		})
+		return false
 	}
 
 	// Echec : le message ne part pas. MarkAsProcessing d'abord (incremente

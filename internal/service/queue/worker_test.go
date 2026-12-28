@@ -3,12 +3,14 @@ package queue
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/pkg/emailerror"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
@@ -2450,9 +2452,10 @@ func TestEmailQueueWorker_RenderAtSend_RetryAfterTransientFailureSendsCurrentCon
 	workspace := renderAtSendWorkspace()
 
 	// Tentative 1 : rendu en panne, rien ne part, retry programme.
-	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "e1").Return(nil).Times(2)
-	env.mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), "ws-1", "e1", gomock.Any(), gomock.Any()).Return(nil)
-	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil).Times(2)
+	// Notre base illisible n'use pas d'essai (28/12/2026, fiche 123) : l'entree n'est reclamee qu'a la tentative 2.
+	env.mockQueueRepo.EXPECT().SetNextRetry(gomock.Any(), "ws-1", "e1", gomock.Any()).Return(nil)
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "e1").Return(nil)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
 	env.worker.processEntry(workspace, entry)
 	assert.Equal(t, "ANCIEN sujet", entry.Payload.Subject, "un rendu en echec ne remplace rien")
 
@@ -2877,4 +2880,33 @@ func TestMailboxAuthRefused_LaRelanceAttendSaBoite(t *testing.T) {
 	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil).After(refus)
 	env.worker.processEntry(ws, r2)
 	assert.Len(t, file.reports, 2)
+}
+
+// animalsd, 06/11/2026 : le nom du serveur d'envoi ne répondait plus. 25 personnes ont usé leurs trois essais, puis sont sorties de
+// leur séquence. L'essai est rendu, la boîte n'est pas retenue (son réglage est bon), et le mail part dès que le serveur revient.
+func TestEmailQueueWorker_ServeurIntrouvable_LEssaiEstRendu(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := planPauseWorkspace()
+	veridianExpectHealthyReputation(env, "ws-1", "nord-propre.example")
+	env.worker.messageHistoryRepo = newVeridianPoolQuotaRepo(env)
+	file := &fileDifferee{EmailQueueRepository: env.mockQueueRepo}
+	env.worker.queueRepo = file
+	entry := veridianTestEntry("e1", "lead@gmail.com", domain.EmailQueuePayload{FromAddress: "hello@nord-propre.example"})
+	entry.IntegrationID, entry.Attempts = "nord", 2
+
+	introuvable := fmt.Errorf("failed to send email: %w", emailerror.BeforeAcceptance(errors.New("failed to connect: dial tcp: lookup smtp.contact.example.fr: no such host")))
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "e1").Return(nil).Times(2)
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(introuvable)
+	env.worker.processEntry(ws, entry) // gomock strict : ni MarkAsFailed, ni Delete, ni échec à l'historique
+	require.Len(t, file.reports, 1)
+	assert.True(t, file.reports[0].RefundAttempt)
+	assert.Equal(t, domain.VeridianReasonSendError, file.reports[0].Reason)
+	assert.Contains(t, file.reports[0].LastError, "no such host")
+	assert.Zero(t, env.worker.veridianMailboxHeld(ws, "nord"))
+
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e1").Return(nil)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
+	env.worker.processEntry(ws, entry)
+	assert.Len(t, file.reports, 1)
 }
