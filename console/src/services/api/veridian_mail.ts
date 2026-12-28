@@ -1,4 +1,5 @@
 import { ApiError, api } from './client'
+import type { InboxReading } from './veridian_email_profiles'
 import { versConnexion } from './veridian_signin_redirect'
 
 // Boîte unifiée (lot L1, jalon 3). Miroir du contrat :
@@ -174,6 +175,7 @@ export interface Mailbox {
   count_unhandled: number
   last_message_at?: string
   sync?: MailboxSync
+  reading?: InboxReading | null
 }
 
 export interface MailListParams {

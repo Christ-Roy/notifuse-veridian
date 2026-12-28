@@ -34,7 +34,8 @@ vi.mock('../services/api/veridian_email_profiles', async () => {
     emailProfilesCreateService: {
       create: vi.fn(),
       gmailAccounts: vi.fn().mockResolvedValue({ comptes: [], limite: 5 }),
-      disconnectGmail: vi.fn().mockResolvedValue({ disconnected: true })
+      disconnectGmail: vi.fn().mockResolvedValue({ disconnected: true }),
+      useSendingPassword: vi.fn()
     }
   }
 })
@@ -66,6 +67,7 @@ vi.mock('../components/sending_profiles/veridian_profile_ops', async () => {
 })
 
 import { emailProfilesCreateService, emailProfilesOverviewService } from '../services/api/veridian_email_profiles'
+import { ApiError } from '../services/api/client'
 import { workspaceService } from '../services/api/workspace'
 import { deleteProfile, setPaused, setRotation, testProfile } from '../components/sending_profiles/veridian_profile_ops'
 import { SendingProfilesPage } from './SendingProfilesPage'
@@ -120,6 +122,50 @@ function renderPage() {
     </I18nProvider>
   )
 }
+
+describe('boîte de retour refusée (fiche 123)', () => {
+  const box = (id: string) => ({
+    integration_id: id,
+    name: 'Retours',
+    host: 'imap.gmail.com',
+    address: `${id}@exemple.fr`,
+    folder: 'INBOX',
+    linked_profiles: [],
+    reading: { state: 'refused' as const, last_ok_at: '2026-11-14T18:48:03Z', sending_profile_id: 'nord', password_differs: true }
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(workspaceService.get).mockResolvedValue({ workspace })
+    vi.mocked(workspaceService.getMembers).mockResolvedValue({ members: [{ user_id: 'u-owner', role: 'owner' }] } as never)
+    vi.mocked(emailProfilesOverviewService.get).mockResolvedValue(
+      overviewOf([profile('nord', { return_inbox: box('liee') })], { global_inboxes: [box('globale')] })
+    )
+  })
+
+  const repair = async (index: number) => {
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Use the sending password' }))[index])
+    await userEvent.click(await screen.findByRole('button', { name: 'Use it' }))
+  }
+
+  it('liée à un profil ou globale : la réparation vise CETTE boîte, puis la page se relit', async () => {
+    vi.mocked(emailProfilesCreateService.useSendingPassword).mockResolvedValue({ applied: true })
+    renderPage()
+    expect(await screen.findAllByText(/has not been read since/)).toHaveLength(2)
+    await repair(0)
+    expect(emailProfilesCreateService.useSendingPassword).toHaveBeenLastCalledWith('ws-1', 'liee')
+    expect(await screen.findByText(/Inbox repaired/)).toBeInTheDocument()
+    expect(emailProfilesOverviewService.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('le serveur refuse aussi le mot de passe d’envoi : le dire, et quoi faire', async () => {
+    vi.mocked(emailProfilesCreateService.useSendingPassword).mockRejectedValue(new ApiError('refused', 422, { code: 'refused' }))
+    renderPage()
+    await repair(1)
+    expect(emailProfilesCreateService.useSendingPassword).toHaveBeenLastCalledWith('ws-1', 'globale')
+    expect(await screen.findByText(/refuses the sending password too/)).toBeInTheDocument()
+  })
+})
 
 describe('page Profils d\'envoi', () => {
   beforeEach(() => {

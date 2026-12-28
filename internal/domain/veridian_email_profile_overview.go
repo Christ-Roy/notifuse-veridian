@@ -59,6 +59,8 @@ type VeridianOverviewInbox struct {
 	// LinkedProfiles : profils rattachés à cette boîte. Vide = boîte de retour
 	// GLOBALE du workspace (la détection reste de toute façon globale).
 	LinkedProfiles []string `json:"linked_profiles"`
+	// Reading : la boîte est-elle lue ? (veridian_inbox_reading.go). Nil = non mesuré (planificateur interne, relève illisible).
+	Reading *VeridianInboxReading `json:"reading"`
 }
 
 type VeridianEmailProfileOverview struct {

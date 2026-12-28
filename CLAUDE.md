@@ -73,10 +73,6 @@ une brique neuve = une fiche + une ligne d'index.
 17. **Un appelant = un jeton en cache, jamais un provision par appel** (JWT propriétaire en cache disque 0600,
     30 min, invalidé sur 401 ; un provision épuisait le quota de codes du client le 10/11). → `80`, `83`
 
-## Relever plutôt que croire
-
-Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
-
 ## Index des fiches (`docs/claude/`)
 
 **Branche & conventions de code**
@@ -92,10 +88,10 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 **CI, tests, déploiement**
 - `48` constitution CI — règles non négociables (tiers de promotion prod)
 - `71` relais SMTP de soumission, certificat géré
-- `72` commandes de vérité (relever plutôt que croire)
+- `72` commandes de vérité
 - `49` commandes tests (Makefile, PostgreSQL `testpg`)
 - `41` sync upstream
-- `42` déploiement GitOps · `101` **deux exemplaires, un seul leader** ; Traefik : nom neuf · `103` **écarts réparés seuls**
+- `42` déploiement GitOps · `101` **deux exemplaires, un seul leader** · `103` **écarts réparés seuls**
 - `43` tests E2E Veridian
 
 **Sécurité & API**
@@ -121,7 +117,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `81` capacité base : connexions, incident du 07/11
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
 - `91` **ce qui dure après un retrait** : accès de boîte, flux, gel (`standing`)
-- `114` **espaces supprimés** hors de la liste (`workspaces.list`, `user.me`)
+- `114` **espaces supprimés** hors de la liste
 - `89` **une personne du Hub = son `hub_user_id`, jamais son adresse** (résolveur unique)
 - `88` organisation poussée par le Hub, lien espace → tenant, abonnement aux réponses
 - `87` actions d'une autre app (jeton `act`), « Envoyer vers Mail »
@@ -136,7 +132,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
-- `123` **échec d'envoi de notre côté** : essai rendu ; boîte refusée (535) retenue
+- `123` **échec de notre côté** : essai rendu, boîte refusée (535) retenue ; **lecture refusée** visible, réparable
 - `124` **adresses mortes** communes à tous les espaces, route ODH
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
@@ -162,7 +158,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
 - `59` automations observables (conception) · `60` capacité d'un profil
-- `62` `queue.explain` · `116` pause par MX · `117` premier contact vérifié · `118` arrêt auto (117/118 éteintes, Robert)
+- `62` `queue.explain` · `116` pause par MX · `117` premier contact vérifié · `118` arrêt auto (éteintes)
 - `100` **étalement** sur la fenêtre (`VERIDIAN_PACING=off`)
 - `107` rythme des passerelles : jitter 0,60, `logs:alternance`
 - `69` plafonds et débits par défaut des 25 classes

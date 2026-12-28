@@ -143,6 +143,17 @@ func (s *Service) Mailboxes(ctx context.Context, ws string) ([]mailbox.Mailbox, 
 	if err != nil {
 		return nil, err
 	}
+	reading := func(boxID string) *domain.VeridianInboxReading {
+		box := w.GetIntegrationByID(boxID)
+		if box == nil || box.Type != domain.IntegrationTypeIMAP {
+			return nil
+		}
+		var last *domain.VeridianInboxSync
+		if st, ok := syncs[boxID]; ok {
+			last = &domain.VeridianInboxSync{LastRunAt: st.LastRunAt, LastOKAt: st.LastOKAt, LastError: st.LastError}
+		}
+		return w.VeridianInboxReadingOf(box, last, s.now().UTC())
+	}
 	var out []mailbox.Mailbox
 	seen := map[string]bool{}
 	for i := range w.Integrations {
@@ -158,6 +169,7 @@ func (s *Service) Mailboxes(ctx context.Context, ws string) ([]mailbox.Mailbox, 
 		}
 		if imapID := in.EmailProvider.VeridianReturnIMAPIntegrationID; imapID != "" {
 			mb.IntegrationID = imapID
+			mb.Reading = reading(imapID)
 			seen[imapID] = true
 			for j := range w.Integrations {
 				if w.Integrations[j].ID == imapID && w.Integrations[j].IMAPSettings != nil {
@@ -191,7 +203,7 @@ func (s *Service) Mailboxes(ctx context.Context, ws string) ([]mailbox.Mailbox, 
 		if in.Type != domain.IntegrationTypeIMAP || seen[in.ID] || in.IMAPSettings == nil {
 			continue
 		}
-		mb := mailbox.Mailbox{ID: in.ID, IntegrationID: in.ID, Address: strings.ToLower(in.IMAPSettings.Username), ProfileName: in.Name, Folder: in.IMAPSettings.GetFolder()}
+		mb := mailbox.Mailbox{ID: in.ID, IntegrationID: in.ID, Address: strings.ToLower(in.IMAPSettings.Username), ProfileName: in.Name, Folder: in.IMAPSettings.GetFolder(), Reading: reading(in.ID)}
 		c := counts[in.ID]
 		mb.CountIn, mb.CountOut, mb.CountUnread, mb.LastMessage = c.CountIn, c.CountOut, c.Unhandled, c.Last
 		if st, ok := syncs[in.ID]; ok {

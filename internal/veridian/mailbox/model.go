@@ -15,6 +15,8 @@ package mailbox
 
 import (
 	"time"
+
+	"github.com/Notifuse/notifuse/internal/domain"
 )
 
 // Direction : sens du mail vu de Notifuse.
@@ -262,6 +264,8 @@ type Mailbox struct {
 	LastMessage *time.Time `json:"last_message_at,omitempty"`
 	// État de la synchronisation IMAP.
 	Sync *SyncState `json:"sync,omitempty"`
+	// Reading : la boîte est-elle lue ? Même verdict que la page « Profils d'envoi » (fiche 123). Nil : profil sans boîte IMAP.
+	Reading *domain.VeridianInboxReading `json:"reading,omitempty"`
 }
 
 // SyncState : repère de lecture d'une boîte IMAP.

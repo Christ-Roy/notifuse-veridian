@@ -513,6 +513,30 @@ func TestMailboxesList(t *testing.T) {
 	if prof["count_in"].(float64) != 2 || prof["count_unhandled"].(float64) != 1 {
 		t.Fatalf("compteurs: %v", prof)
 	}
+	// Jamais relevée : on le dit, on ne la donne pas pour lue. Le profil sans boîte IMAP n'a pas d'état (fiche 123).
+	if r, _ := prof["reading"].(map[string]any); r == nil || r["state"] != "unknown" {
+		t.Fatalf("lecture: %v", prof["reading"])
+	}
+	for _, b := range boxes {
+		if m := b.(map[string]any); m["profile_id"] == "paused" && m["reading"] != nil {
+			t.Fatalf("profil sans boîte: %v", m["reading"])
+		}
+	}
+	refused := "authentification IMAP: imap: NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)"
+	if err := e.store.SaveSync(context.Background(), ws, "imap1", "INBOX", 1, 5, "", false, refused, 0); err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ = e.do(t, "GET", "/api/veridian/mail.mailboxes.list?workspace_id=ws1", nil)
+	seen := false
+	for _, b := range out["mailboxes"].([]any) {
+		m := b.(map[string]any)
+		if r, _ := m["reading"].(map[string]any); m["integration_id"] == "imap1" && r["state"] == "refused" {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatalf("boîte refusée non dite: %v", out)
+	}
 	if len(boxes) != 3 { // 2 profils d'envoi + le profil sans IMAP; l'IMAP lié ne double pas la boîte
 		t.Logf("boîtes: %v", boxes)
 	}

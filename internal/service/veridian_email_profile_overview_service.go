@@ -27,6 +27,7 @@ type veridianEmailProfileOverviewService struct {
 	authService        domain.AuthService
 	logger             logger.Logger
 	replyForward       domain.VeridianReplyForwardRepository // copies de reponses redirigees (fiche 78), optionnel
+	inboxSync          domain.VeridianInboxSyncReader        // dernière relève de chaque boîte (fiche 123), optionnel
 }
 
 // WithVeridianReplyForwardStats branche le journal des copies de reponses sur le service d'overview : chaque
@@ -68,6 +69,7 @@ func (s *veridianEmailProfileOverviewService) GetEmailProfilesOverview(ctx conte
 	}
 	overview.TransactionalWatch = s.transactionalWatch(ctx, workspace, overview, now)
 	s.attachReplyForward(ctx, workspace, overview, now)
+	s.attachInboxReading(ctx, workspace, overview, now)
 	return overview, nil
 }
 

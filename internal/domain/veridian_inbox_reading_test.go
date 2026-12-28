@@ -1,0 +1,87 @@
+package domain
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func inboxReadingSpace(sendingHost, sendingUser, sendingPassword, boxHost, boxPassword string) (*Workspace, *Integration) {
+	w := &Workspace{ID: "ws", Integrations: Integrations{
+		{ID: "envoi", Type: IntegrationTypeEmail, EmailProvider: EmailProvider{Kind: EmailProviderKindSMTP, SMTP: &SMTPSettings{Host: sendingHost, Username: sendingUser, Password: sendingPassword}}},
+		{ID: "boite", Type: IntegrationTypeIMAP, IMAPSettings: &IMAPSettings{Host: boxHost, Username: "client@exemple.fr", Password: boxPassword}},
+	}}
+	return w, &w.Integrations[1]
+}
+
+// Le cas du 14/11 : l'envoi a un nouveau mot de passe, la lecture garde l'ancien et son serveur la refuse.
+func TestInboxReading_RefuseeAvecUnMotDePasseDEnvoiDifferent(t *testing.T) {
+	now := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	ok, ran := now.Add(-44*24*time.Hour), now.Add(-time.Minute)
+	w, box := inboxReadingSpace("smtp.gmail.com", "Client@exemple.fr", "neuf", "imap.gmail.com", "ancien")
+	sync := &VeridianInboxSync{LastRunAt: &ran, LastOKAt: &ok, LastError: "authentification IMAP: imap: NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)"}
+	r := w.VeridianInboxReadingOf(box, sync, now)
+	require.Equal(t, &VeridianInboxReading{State: VeridianInboxReadingRefused, LastOKAt: &ok, SendingProfileID: "envoi", PasswordDiffers: true}, r)
+
+	box.UpdatedAt = now // le client vient de le corriger : on attend la prochaine relève
+	require.Equal(t, VeridianInboxReadingChecking, w.VeridianInboxReadingOf(box, sync, now).State)
+}
+
+func TestInboxReading_Etats(t *testing.T) {
+	now := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	ran := now.Add(-time.Minute)
+	ago := func(d time.Duration) *time.Time { v := now.Add(-d); return &v }
+	w, box := inboxReadingSpace("smtp.gmail.com", "client@exemple.fr", "x", "imap.gmail.com", "x")
+	for name, c := range map[string]struct {
+		sync *VeridianInboxSync
+		want string
+	}{
+		"jamais relevée":               {nil, VeridianInboxReadingUnknown},
+		"ligne sans relève":            {&VeridianInboxSync{}, VeridianInboxReadingUnknown},
+		"lue":                          {&VeridianInboxSync{LastRunAt: &ran, LastOKAt: &ran}, VeridianInboxReadingOK},
+		"hoquet":                       {&VeridianInboxSync{LastRunAt: &ran, LastOKAt: ago(time.Hour), LastError: "recherche des UID: EOF"}, VeridianInboxReadingOK},
+		"injoignable depuis 2 h":       {&VeridianInboxSync{LastRunAt: &ran, LastOKAt: ago(2 * time.Hour), LastError: "connexion IMAP: i/o timeout"}, VeridianInboxReadingFailing},
+		"jamais lue":                   {&VeridianInboxSync{LastRunAt: &ran, LastError: "connexion IMAP: i/o timeout"}, VeridianInboxReadingFailing},
+		"refusée à l'instant":          {&VeridianInboxSync{LastRunAt: &ran, LastOKAt: ago(3 * time.Minute), LastError: "authentification IMAP: imap: NO LOGIN failed"}, VeridianInboxReadingRefused},
+		"coupure pendant la connexion": {&VeridianInboxSync{LastRunAt: &ran, LastOKAt: ago(3 * time.Minute), LastError: "authentification IMAP: EOF"}, VeridianInboxReadingOK},
+	} {
+		require.Equal(t, c.want, w.VeridianInboxReadingOf(box, c.sync, now).State, name)
+	}
+}
+
+func TestVeridianSendingTwin_MemeCompteMemeFournisseur(t *testing.T) {
+	for name, c := range map[string]struct {
+		host, user, box string
+		twin            bool
+	}{
+		"Gmail":                             {"smtp.gmail.com", "client@exemple.fr", "imap.gmail.com", true},
+		"OVH":                               {"ssl0.ovh.net", "client@exemple.fr", "imap.mail.ovh.net", true},
+		"autre hébergeur":                   {"smtp.gmail.com", "client@exemple.fr", "imap.mail.ovh.net", false},
+		"autre identifiant":                 {"smtp.gmail.com", "autre@exemple.fr", "imap.gmail.com", false},
+		"deux clients d'un suffixe partagé": {"smtp.un.co.uk", "client@exemple.fr", "imap.deux.co.uk", false},
+		"adresse IP":                        {"10.0.0.1", "client@exemple.fr", "10.0.0.1", false},
+	} {
+		w, box := inboxReadingSpace(c.host, c.user, "a", c.box, "b")
+		twin, differs := w.VeridianSendingTwin(box)
+		require.Equal(t, c.twin, twin != nil, name)
+		require.Equal(t, c.twin, differs, name)
+	}
+	// Google affiche ses mots de passe d'application par groupes de quatre ; ailleurs, une espace compte.
+	w, box := inboxReadingSpace("smtp.gmail.com", "client@exemple.fr", "abcd efgh", "imap.gmail.com", "abcdefgh")
+	_, differs := w.VeridianSendingTwin(box)
+	require.False(t, differs)
+	w, box = inboxReadingSpace("smtp.exemple.fr", "client@exemple.fr", "abcd efgh", "imap.exemple.fr", "abcdefgh")
+	_, differs = w.VeridianSendingTwin(box)
+	require.True(t, differs)
+}
+
+func TestVeridianSendingTwin_CeluiQuiDiffereDAbord(t *testing.T) {
+	w, _ := inboxReadingSpace("smtp.gmail.com", "client@exemple.fr", "meme", "imap.gmail.com", "meme")
+	w.Integrations = append(w.Integrations, Integration{ID: "second", Type: IntegrationTypeEmail, EmailProvider: EmailProvider{Kind: EmailProviderKindSMTP,
+		SMTP: &SMTPSettings{Host: "smtp.gmail.com", Username: "client@exemple.fr", Password: "neuf"}}})
+	w.Integrations[0].EmailProvider.VeridianReturnIMAPIntegrationID = "boite"
+	twin, differs := w.VeridianSendingTwin(w.GetIntegrationByID("boite"))
+	require.Equal(t, "second", twin.ID)
+	require.True(t, differs)
+}

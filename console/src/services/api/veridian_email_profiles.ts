@@ -177,6 +177,15 @@ export interface EmailProfileSender {
   is_default: boolean
 }
 
+// Miroir de internal/domain/veridian_inbox_reading.go : la boîte de retour est-elle lue ? Jamais un secret, seulement « différent ou non ».
+export interface InboxReading {
+  state: 'ok' | 'refused' | 'failing' | 'checking' | 'unknown'
+  last_ok_at: string | null
+  // Profil d'envoi du même compte, dont le mot de passe peut servir à lire.
+  sending_profile_id?: string
+  password_differs: boolean
+}
+
 export interface EmailProfileInbox {
   integration_id: string
   name: string
@@ -184,6 +193,8 @@ export interface EmailProfileInbox {
   address: string
   folder?: string
   linked_profiles: string[]
+  // Absent d'un serveur plus ancien.
+  reading?: InboxReading | null
 }
 
 export interface EmailProfileOverview {
@@ -295,6 +306,12 @@ export const emailProfilesCreateService = {
     api.get<GmailAccounts>(
       `/api/veridian/emailProfiles.gmailAccounts?${new URLSearchParams({ workspace_id: workspaceId }).toString()}`
     ),
+  // Fiche 123 : lit la boîte avec le mot de passe d'envoi du même compte. Le serveur l'essaie une fois et ne l'enregistre que s'il est accepté.
+  useSendingPassword: (workspaceId: string, inboxId: string) =>
+    api.post<{ applied: boolean }>('/api/veridian/emailProfiles.useSendingPassword', {
+      workspace_id: workspaceId,
+      integration_id: inboxId
+    }),
   disconnectGmail: (workspaceId: string, integrationId: string) =>
     api.post<{ disconnected: boolean }>('/api/veridian/emailProfiles.disconnectGmail', {
       workspace_id: workspaceId,

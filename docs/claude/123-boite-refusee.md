@@ -36,9 +36,21 @@ personne sort de ses séquences, et la garde finale de la file écarte un mail d
 reçu sur le port 25 et relié par le seul expéditeur est ignoré (un From se forge). Trouvé à l'écriture : 2 personnes de greenbeamcraft,
 réponses de novembre rangées après coup, dont une encore dans sa séquence.
 
-**Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : boîte plus lue depuis 24 h, ou refusée à l'envoi, ou serveur muet. Critique à la
+**Lecture refusée, envoi accepté** (28/12/2026). Une adresse a deux réglages, donc deux mots de passe : chez `arnaudcapitaine07` celui de l'envoi
+avait été changé, pas celui de lecture. 506 messages attendaient. L'état se CALCULE à chaque affichage (`domain/veridian_inbox_reading.go`), il
+vaut donc pour tous les chemins d'écriture (console, API, CLI, provisionnement) :
+- `reading` sur chaque boîte de `emailProfiles.overview` et de `mail.mailboxes.list` : `state` (`ok`, `refused`, `failing` après 2 h, `checking`
+  entre un changement et la relève suivante, `unknown` si rien n'est mesuré), `last_ok_at`, `sending_profile_id` (profil SMTP du même
+  compte, même fournisseur au sens de la liste des suffixes publics) et `password_differs`. Jamais une valeur de secret ;
+- la page « Profils d'envoi » et la boîte de réception disent depuis quand la boîte n'est plus lue, la conséquence et le geste ;
+- `POST /api/veridian/emailProfiles.useSendingPassword` (`internal/veridian/boxpassword`, CLI `profiles:use-sending-password`) : UN essai de lecture
+  avec le mot de passe d'envoi, enregistré seulement si le serveur l'accepte. Administrateur de l'espace seulement, un essai par minute.
+- en vrai, en préproduction : `python3 scripts/e2e/boite-illisible.py` (compte Gmail inventé, vrai refus de Google, écran en français).
+🔴 Rien n'est automatique : réparer sans clic est une décision de Robert (loi 8), question posée le 28/12.
+
+**Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : lecture refusée depuis une heure, boîte plus lue depuis 24 h, refusée à l'envoi, ou serveur muet. Critique à la
 première fois, rappel à 7 jours, silence sinon. La règle Grafana `vrd-mail-releve-imap-en-panne` existait, au rang d'avertissement que
-personne ne reçoit. Quoi faire : le client remet un mot de passe d'application ; on ne change rien à sa place (loi 8).
+personne ne reçoit, et seulement depuis le 23/12 : du 14/11 au 23/12, rien ne mesurait la lecture. Quoi faire : le client remet un mot de passe d'application ; on ne change rien à sa place (loi 8).
 
 **Preuve.** Tests `MailboxAuth`, `BoiteRefusee`, `AuthHolds` du paquet `queue`, vus rouges par quatre sabotages (refus traité comme avant, essai non rendu, choix de boîte
 aveugle, nouveau mot de passe ignoré). En vrai, en préproduction : `python3 scripts/e2e/boite-refusee.py` ; le puits refuse un

@@ -134,6 +134,21 @@ describe('page Boîte de réception', () => {
     expect(screen.queryByRole('button', { name: /New message/ })).toBeNull()
   })
 
+  it('une boîte qui ne se lit plus le dit en tête de liste, une seule fois ; une boîte lue ne dit rien (fiche 123)', async () => {
+    const reading = { state: 'refused' as const, last_ok_at: '2026-11-14T18:48:03Z', password_differs: false }
+    const base = { ...MAILBOXES[0], address: 'a@exemple.fr', integration_id: 'boite-1' }
+    vi.mocked(mailService.mailboxes).mockResolvedValue([
+      { ...base, id: 'p1', reading },
+      { ...base, id: 'p2', reading },
+      { ...base, id: 'p3', integration_id: 'boite-2', reading: { ...reading, state: 'ok' as const } }
+    ])
+    renderMail(<InboxPage />)
+    const alerts = await screen.findAllByTestId('inbox-unread')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toHaveTextContent('a@exemple.fr has not been read since November 14, 2026')
+    expect(within(alerts[0]).getByRole('button', { name: 'Repair' })).toBeInTheDocument()
+  })
+
   it('une ligne : pastille de nature, contact, objet, aperçu, date relative, coche traité', async () => {
     renderMail(<InboxPage />)
     const rows = await screen.findAllByTestId('mail-row')

@@ -5,6 +5,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 
 import { useAuth } from '../contexts/AuthContext'
+import { ApiError } from '../services/api/client'
 import { workspaceService } from '../services/api/workspace'
 import type { Integration, Workspace } from '../services/api/types'
 import {
@@ -19,6 +20,7 @@ import { VeridianProfileEditDrawer } from '../components/sending_profiles/veridi
 import { VeridianProfileWizard } from '../components/sending_profiles/veridian_profile_wizard'
 import { VeridianConnectGmailButton } from '../components/sending_profiles/veridian_connect_gmail'
 import { VeridianInboxDrawer } from '../components/sending_profiles/veridian_inbox_drawer'
+import { VeridianInboxReading } from '../components/sending_profiles/veridian_inbox_reading'
 import { formatNumber } from '../components/sending_profiles/veridian_profile_labels'
 import { isWorkspaceAdministrator } from '../lib/veridian_workspace_role'
 import { groupProfiles } from '../components/sending_profiles/veridian_profile_rules'
@@ -90,7 +92,7 @@ export function SendingProfilesPage() {
 
   if (!workspaceId) return <div>{t`Loading...`}</div>
 
-  const run = async (profile: EmailProfileOverview, action: ProfileAction, work: () => Promise<string | void>) => {
+  const run = async (profile: Pick<EmailProfileOverview, 'integration_id'>, action: ProfileAction, work: () => Promise<string | void>) => {
     setBusy({ id: profile.integration_id, action })
     try {
       const done = await work()
@@ -102,6 +104,21 @@ export function SendingProfilesPage() {
       setBusy(null)
     }
   }
+
+  // Le serveur essaie une fois le mot de passe d'envoi pour lire, et ne l'enregistre que s'il est accepté (fiche 123).
+  const repairReading = (inbox: EmailProfileInbox, profile?: EmailProfileOverview) =>
+    run(profile ?? { integration_id: inbox.integration_id }, 'reading', async () => {
+      try {
+        await emailProfilesCreateService.useSendingPassword(workspaceId, inbox.integration_id)
+      } catch (err) {
+        const code = err instanceof ApiError ? (err.data as { code?: string } | null)?.code : undefined
+        if (code === 'refused') throw new Error(t`The server refuses the sending password too. Enter a new password for this inbox.`)
+        if (code === 'too_soon') throw new Error(t`One attempt per minute. Try again shortly.`)
+        if (code === 'unreachable') throw new Error(t`The mail server did not answer. Nothing was changed.`)
+        throw err
+      }
+      return t`Inbox repaired: the missed replies are arriving`
+    })
 
   const onAction = (action: ProfileAction, profile: EmailProfileOverview) => {
     const id = profile.integration_id
@@ -137,6 +154,9 @@ export function SendingProfilesPage() {
       }
       case 'edit':
         setEditing(profile)
+        break
+      case 'reading':
+        if (profile.return_inbox) void repairReading(profile.return_inbox, profile)
         break
       case 'delete':
         void run(profile, action, async () => {
@@ -195,6 +215,7 @@ export function SendingProfilesPage() {
               isOwner={isOwner}
               busy={busy?.id === profile.integration_id ? busy.action : null}
               onAction={onAction}
+              onEditInbox={(inbox) => setInboxDrawer({ open: true, inbox: imapIntegration(inbox) })}
             />
           ))
         )}
@@ -310,8 +331,8 @@ export function SendingProfilesPage() {
               </div>
             ) : (
               overview.global_inboxes.map((inbox) => (
+                <div key={inbox.integration_id}>
                 <div
-                  key={inbox.integration_id}
                   style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}
                 >
                   <span>
@@ -335,6 +356,15 @@ export function SendingProfilesPage() {
                       </Button>
                     </Space>
                   )}
+                </div>
+                <VeridianInboxReading
+                  address={inbox.address}
+                  reading={inbox.reading}
+                  isOwner={isOwner}
+                  busy={busy?.id === inbox.integration_id}
+                  onUseSendingPassword={() => void repairReading(inbox)}
+                  onEdit={() => setInboxDrawer({ open: true, inbox: imapIntegration(inbox) })}
+                />
                 </div>
               ))
             )}

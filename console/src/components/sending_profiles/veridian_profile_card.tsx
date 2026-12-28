@@ -2,8 +2,9 @@ import { Alert, Button, Card, Popconfirm, Progress, Space, Tag, Tooltip, Typogra
 import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 
-import type { EmailProfileOverview } from '../../services/api/veridian_email_profiles'
+import type { EmailProfileInbox, EmailProfileOverview } from '../../services/api/veridian_email_profiles'
 import { VeridianCapacityBlock } from './veridian_capacity_block'
+import { VeridianInboxReading } from './veridian_inbox_reading'
 import { formatNumber, useProfileLabels } from './veridian_profile_labels'
 import {
   canAddToRotation,
@@ -17,7 +18,7 @@ import {
 
 const { Text } = Typography
 
-export type ProfileAction = 'test' | 'pause' | 'resume' | 'rotation' | 'edit' | 'delete'
+export type ProfileAction = 'reading' | 'test' | 'pause' | 'resume' | 'rotation' | 'edit' | 'delete'
 
 interface Props {
   profile: EmailProfileOverview
@@ -27,6 +28,8 @@ interface Props {
   // Action en cours sur CE profil (désactive les boutons).
   busy?: ProfileAction | null
   onAction: (action: ProfileAction, profile: EmailProfileOverview) => void
+  // Boîte de retour qui ne se lit plus : la lire avec le mot de passe d'envoi, ou ouvrir son réglage.
+  onEditInbox?: (inbox: EmailProfileInbox) => void
   now?: Date
 }
 
@@ -43,7 +46,7 @@ function formatVerified(iso: string | null): string {
   }).format(date)
 }
 
-export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, now }: Props) {
+export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, onEditInbox, now }: Props) {
   const { t } = useLingui()
   const labels = useProfileLabels()
   const plan = profile.plan
@@ -199,6 +202,14 @@ export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, now
               ({inbox.host}
               {inbox.folder ? `, ${inbox.folder}` : ''}) {t`Replies and bounces`}
             </Text>
+            <VeridianInboxReading
+              address={inbox.address}
+              reading={inbox.reading}
+              isOwner={isOwner}
+              busy={busy === 'reading'}
+              onUseSendingPassword={() => onAction('reading', profile)}
+              onEdit={onEditInbox && (() => onEditInbox(inbox))}
+            />
           </div>
         ) : profile.type === 'gmail_hub' ? (
           // Fiche 112 : un Gmail relié au Hub n'a pas de boîte IMAP ; ses réponses arrivent par le domaine de réponse

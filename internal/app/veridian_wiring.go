@@ -926,6 +926,7 @@ func (a *App) veridianInitHandlers() error {
 	veridianEmailProfileOverviewService := service.WithVeridianReplyForwardStats(service.NewVeridianEmailProfileOverviewService(
 		veridianEmailProfileOverviewRepo, a.messageHistoryRepo, a.workspaceRepo, a.authService, a.logger,
 	), repository.NewVeridianReplyForwardRepository(a.workspaceRepo))
+	service.WithVeridianInboxSync(veridianEmailProfileOverviewService, repository.NewVeridianInboxSyncRepository(a.workspaceRepo))
 	httpHandler.NewVeridianEmailProfileOverviewHandler(
 		veridianEmailProfileOverviewService, getJWTSecret, a.logger,
 	).RegisterRoutes(a.mux)

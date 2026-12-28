@@ -313,6 +313,14 @@ msgstr "{0} : ce type de fichier ({1}) ne peut pas partir par mail."
 #~ msgid "{activeCount} active profiles"
 #~ msgstr "{activeCount} profils actifs"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "{address} has never been read"
+msgstr "{address} n'a jamais été lue"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "{address} has not been read since {since}"
+msgstr "{address} n'est plus lue depuis le {since}"
+
 #: src/components/mail/veridian_mail_timeline.tsx
 msgid "{attachCount} attachments"
 msgstr "{attachCount} pièces jointes"
@@ -2328,6 +2336,7 @@ msgstr "Performance des campagnes"
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_groups.tsx
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
 #: src/components/sending_profiles/veridian_profile_card.tsx
 #: src/components/sending_profiles/veridian_profile_card.tsx
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
@@ -4788,6 +4797,7 @@ msgstr "Modifier les données de test (JSON)"
 msgid "Edit the return inbox"
 msgstr "Modifier la boîte de retour"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
 msgid "Edit this inbox"
 msgstr "Modifier cette boîte"
@@ -7206,6 +7216,10 @@ msgstr "Boîte de réception"
 msgid "Inbox deleted"
 msgstr "Boîte supprimée"
 
+#: src/pages/SendingProfilesPage.tsx
+msgid "Inbox repaired: the missed replies are arriving"
+msgstr "Boîte réparée : les réponses manquées arrivent"
+
 #: src/components/mail/veridian_mail_filters.tsx
 msgid "Inbox view"
 msgstr "Vue de la boîte"
@@ -7484,6 +7498,10 @@ msgstr "est dans"
 #: src/components/segment/input.tsx
 msgid "is not in"
 msgstr "n'est pas dans"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "It is tried once and saved only if the server accepts it. Sending does not change."
+msgstr "Il est essayé une fois, et enregistré seulement si le serveur l'accepte. L'envoi ne change pas."
 
 #: src/components/veridian_space_denied.tsx
 msgid "It may have been deleted, or your account is not one of its members."
@@ -8685,6 +8703,10 @@ msgstr "Nouveau mot de passe"
 msgid "New password created. The old one no longer works."
 msgstr "Nouveau mot de passe créé. L'ancien ne fonctionne plus."
 
+#: src/pages/InboxPage.tsx
+msgid "New replies are not shown."
+msgstr "Les nouvelles réponses n'apparaissent pas."
+
 #: src/components/segment/button_upsert.tsx
 msgid "New segment"
 msgstr "Nouveau segment"
@@ -9486,6 +9508,10 @@ msgstr "Une fois"
 #: src/components/automations/config/TriggerConfigForm.tsx
 msgid "Once per contact"
 msgstr "Une fois par contact"
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "One attempt per minute. Try again shortly."
+msgstr "Un essai par minute. Réessayez dans un instant."
 
 #: src/components/file_manager/fileManager.tsx
 msgid "Only lowercase alphanumeric characters, underscore, and dash are allowed."
@@ -10818,6 +10844,10 @@ msgstr "Lecture et envoi, jusqu'à {cap} par jour"
 msgid "Read only"
 msgstr "Lecture seule"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Read this inbox with the sending password?"
+msgstr "Lire cette boîte avec le mot de passe d'envoi ?"
+
 #~ msgid "Ready"
 #~ msgstr "Prêt"
 
@@ -11219,6 +11249,10 @@ msgstr "Rendu en échec"
 msgid "Reorganize layout"
 msgstr "Réorganiser la disposition"
 
+#: src/pages/InboxPage.tsx
+msgid "Repair"
+msgstr "Réparer"
+
 #: src/components/email_builder/ui/BackgroundInput.tsx
 msgid "Repeat"
 msgstr "Répéter"
@@ -11246,6 +11280,10 @@ msgstr "Réponses"
 #: src/components/sending_profiles/veridian_profile_card.tsx
 msgid "Replies and bounces"
 msgstr "Réponses et rejets"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Replies and bounces are no longer seen: someone who answered you may still receive a follow-up."
+msgstr "Les réponses et les rejets ne sont plus vus : une personne qui vous a répondu peut encore recevoir une relance."
 
 #. placeholder {0}: inbox.address
 #: src/pages/SendingProfilesPage.tsx
@@ -12391,6 +12429,10 @@ msgstr "Envoi (SMTP)"
 msgid "Sending 24/7"
 msgstr "Envoi 24 h/24, 7 j/7"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Sending and reading use two different passwords for this account. If you revoke one, update it here too."
+msgstr "L'envoi et la lecture utilisent deux mots de passe différents pour ce compte. Si vous en révoquez un, mettez-le aussi à jour ici."
+
 #: src/pages/TransactionalNotificationsPage.tsx
 msgid "Sending API"
 msgstr "API d'envoi"
@@ -12774,6 +12816,10 @@ msgstr "Réglages > Mail > Comptes > Ajouter un compte > Autre > Ajouter un comp
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Settings saved"
 msgstr "Réglages enregistrés"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Settings saved. The inbox will be read again within a few minutes."
+msgstr "Réglage enregistré. La boîte sera relue dans quelques minutes."
 
 #: src/pages/SetupWizard.tsx
 msgid "Setup"
@@ -13995,6 +14041,22 @@ msgstr "Le mail est parti, mais le brouillon n'a pas pu être retiré. Supprimez
 msgid "The mail has been sent. The draft is removed."
 msgstr "Le mail est parti. Le brouillon est retiré."
 
+#: src/pages/SendingProfilesPage.tsx
+msgid "The mail server did not answer. Nothing was changed."
+msgstr "Le serveur n'a pas répondu. Rien n'a été changé."
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "The mail server does not answer. Check its name and port."
+msgstr "Le serveur ne répond pas. Vérifiez son nom et son port."
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "The mail server refuses the reading password. Enter a new one."
+msgstr "Le serveur refuse le mot de passe de lecture. Saisissez-en un nouveau."
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "The mail server refuses the reading password. Sending uses another password for the same account."
+msgstr "Le serveur refuse le mot de passe de lecture. L'envoi utilise un autre mot de passe pour ce même compte."
+
 #: src/components/mail/veridian_mail_dsn_card.tsx
 #: src/components/mail/veridian_mail_dsn_card.tsx
 msgid "The mail was not delivered"
@@ -14168,6 +14230,10 @@ msgstr "Le serveur a refusé le message pour une raison de politique (5.7.x : fi
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "The server refused the test message."
 msgstr "Le serveur a refusé le message de test."
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "The server refuses the sending password too. Enter a new password for this inbox."
+msgstr "Le serveur refuse aussi le mot de passe d'envoi. Saisissez un nouveau mot de passe pour cette boîte."
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "The SPF record does not authorize our relays: add include:{include}."
@@ -15371,6 +15437,10 @@ msgstr "Utiliser quand même"
 #~ msgid "Use for Transactional"
 #~ msgstr "Utiliser pour le transactionnel"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Use it"
+msgstr "L'utiliser"
+
 #: src/components/file_manager/buttonSettings.tsx
 msgid "Use path-style URLs (bucket in path instead of subdomain)"
 msgstr "Utiliser des URLs de style chemin (bucket dans le chemin au lieu du sous-domaine)"
@@ -15394,6 +15464,10 @@ msgstr "Utilisez le même mot de passe en réception et en envoi."
 #: src/components/email_builder/ui/AddBlockPopover.tsx
 msgid "Use the save button in the block toolbar to save blocks"
 msgstr "Utilisez le bouton enregistrer dans la barre d'outils du bloc pour sauvegarder les blocs"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Use the sending password"
+msgstr "Utiliser le mot de passe d'envoi"
 
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Use the Template Data tab to define dynamic content for your emails. Add variables like {liquidName} or {liquidCompany} in your email content, then define their values here. The Liquid templating engine supports conditionals, loops, and filters for powerful personalization."

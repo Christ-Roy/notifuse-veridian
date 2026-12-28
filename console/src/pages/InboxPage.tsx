@@ -26,6 +26,8 @@ import { VeridianMailTimeline } from '../components/mail/veridian_mail_timeline'
 import { VeridianDraftList } from '../components/mail/veridian_draft_list'
 import { VeridianDraftView } from '../components/mail/veridian_draft_view'
 import { useDrafts } from '../components/mail/veridian_draft_queries'
+import { isUnread, useUnreadTitle } from '../components/sending_profiles/veridian_inbox_reading'
+import type { InboxReading } from '../services/api/veridian_email_profiles'
 import {
   DEFAULT_PERIMETRE,
   DEFAULT_STATE,
@@ -60,6 +62,7 @@ export function InboxPage() {
   const { workspaces } = useAuth()
   const { permissions, loading: loadingPermissions } = useWorkspacePermissions(workspaceId ?? '')
   const { errorText } = useMailLabels()
+  const unreadTitle = useUnreadTitle()
   const [writing, setWriting] = useState(false)
   // === Veridian patch === dossier affiché à gauche : la boîte (messages) ou les brouillons. Le brouillon ouvert
   // est gardé en entier : il reste affiché après son envoi, même une fois retiré de la liste.
@@ -227,6 +230,8 @@ export function InboxPage() {
   const resetFilters = () =>
     setSearch({ vue: undefined, nature: undefined, etat: undefined, q: undefined, boite: undefined, message: undefined, tri: undefined, refus: undefined, auto: undefined, min: undefined, chauds: undefined, perimetre: undefined })
   const mailboxes = mailboxesQuery.data ?? []
+  // Deux profils peuvent partager une boîte : une seule alerte par boîte lue.
+  const unread = mailboxes.filter((m, i) => isUnread(m.reading) && mailboxes.findIndex((o) => o.integration_id === m.integration_id) === i)
   // === Veridian patch === en mode brouillons, la liste et la fiche suivent le brouillon choisi (mobile compris)
   const draftMode = dossier === 'brouillons'
   const showDetail = draftMode ? !!draftSel : !!selectedId && (!isMobile || !!search.message)
@@ -421,6 +426,23 @@ export function InboxPage() {
                 />
               </span>
             </div>
+            {/* === Veridian patch === une boîte qui ne se lit plus le dit ici, là où ses réponses manquent (fiche 123) */}
+            {unread.map((m) => (
+              <Alert
+                key={m.integration_id}
+                type="error"
+                showIcon
+                data-testid="inbox-unread"
+                style={{ marginBottom: 10 }}
+                message={unreadTitle(m.address, m.reading as InboxReading)}
+                description={t`New replies are not shown.`}
+                action={
+                  <Button size="small" onClick={() => void navigate({ to: '/console/workspace/$workspaceId/sending-profiles', params: { workspaceId } })}>
+                    {t`Repair`}
+                  </Button>
+                }
+              />
+            ))}
             {/* === Veridian patch === sélecteur de dossier : boîte ou brouillons (fiche 84) */}
             <Segmented
               block

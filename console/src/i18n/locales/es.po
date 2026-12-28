@@ -313,6 +313,14 @@ msgstr ""
 #~ msgid "{activeCount} active profiles"
 #~ msgstr ""
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "{address} has never been read"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "{address} has not been read since {since}"
+msgstr ""
+
 #: src/components/mail/veridian_mail_timeline.tsx
 msgid "{attachCount} attachments"
 msgstr ""
@@ -2328,6 +2336,7 @@ msgstr ""
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_groups.tsx
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
 #: src/components/sending_profiles/veridian_profile_card.tsx
 #: src/components/sending_profiles/veridian_profile_card.tsx
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
@@ -4788,6 +4797,7 @@ msgstr "Editar datos de prueba (JSON)"
 msgid "Edit the return inbox"
 msgstr ""
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
 msgid "Edit this inbox"
 msgstr ""
@@ -7206,6 +7216,10 @@ msgstr "Bandeja de entrada"
 msgid "Inbox deleted"
 msgstr ""
 
+#: src/pages/SendingProfilesPage.tsx
+msgid "Inbox repaired: the missed replies are arriving"
+msgstr ""
+
 #: src/components/mail/veridian_mail_filters.tsx
 msgid "Inbox view"
 msgstr ""
@@ -7484,6 +7498,10 @@ msgstr "está en"
 #: src/components/segment/input.tsx
 msgid "is not in"
 msgstr "no está en"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "It is tried once and saved only if the server accepts it. Sending does not change."
+msgstr ""
 
 #: src/components/veridian_space_denied.tsx
 msgid "It may have been deleted, or your account is not one of its members."
@@ -8685,6 +8703,10 @@ msgstr ""
 msgid "New password created. The old one no longer works."
 msgstr "Contraseña nueva creada. La anterior ya no funciona."
 
+#: src/pages/InboxPage.tsx
+msgid "New replies are not shown."
+msgstr ""
+
 #: src/components/segment/button_upsert.tsx
 msgid "New segment"
 msgstr "Nuevo segmento"
@@ -9486,6 +9508,10 @@ msgstr "Una vez"
 #: src/components/automations/config/TriggerConfigForm.tsx
 msgid "Once per contact"
 msgstr "Una vez por contacto"
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "One attempt per minute. Try again shortly."
+msgstr ""
 
 #: src/components/file_manager/fileManager.tsx
 msgid "Only lowercase alphanumeric characters, underscore, and dash are allowed."
@@ -10818,6 +10844,10 @@ msgstr "Lectura y envío, hasta {cap} al día"
 msgid "Read only"
 msgstr "Solo lectura"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Read this inbox with the sending password?"
+msgstr ""
+
 #~ msgid "Ready"
 #~ msgstr ""
 
@@ -11219,6 +11249,10 @@ msgstr ""
 msgid "Reorganize layout"
 msgstr "Reorganizar diseño"
 
+#: src/pages/InboxPage.tsx
+msgid "Repair"
+msgstr ""
+
 #: src/components/email_builder/ui/BackgroundInput.tsx
 msgid "Repeat"
 msgstr "Repetir"
@@ -11245,6 +11279,10 @@ msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_card.tsx
 msgid "Replies and bounces"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Replies and bounces are no longer seen: someone who answered you may still receive a follow-up."
 msgstr ""
 
 #. placeholder {0}: inbox.address
@@ -12391,6 +12429,10 @@ msgstr "Envío (SMTP)"
 msgid "Sending 24/7"
 msgstr ""
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Sending and reading use two different passwords for this account. If you revoke one, update it here too."
+msgstr ""
+
 #: src/pages/TransactionalNotificationsPage.tsx
 msgid "Sending API"
 msgstr ""
@@ -12773,6 +12815,10 @@ msgstr "Ajustes > Mail > Cuentas > Añadir cuenta > Otra > Añadir cuenta de cor
 
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Settings saved"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Settings saved. The inbox will be read again within a few minutes."
 msgstr ""
 
 #: src/pages/SetupWizard.tsx
@@ -13995,6 +14041,22 @@ msgstr ""
 msgid "The mail has been sent. The draft is removed."
 msgstr ""
 
+#: src/pages/SendingProfilesPage.tsx
+msgid "The mail server did not answer. Nothing was changed."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "The mail server does not answer. Check its name and port."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "The mail server refuses the reading password. Enter a new one."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "The mail server refuses the reading password. Sending uses another password for the same account."
+msgstr ""
+
 #: src/components/mail/veridian_mail_dsn_card.tsx
 #: src/components/mail/veridian_mail_dsn_card.tsx
 msgid "The mail was not delivered"
@@ -14167,6 +14229,10 @@ msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "The server refused the test message."
+msgstr ""
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "The server refuses the sending password too. Enter a new password for this inbox."
 msgstr ""
 
 #: src/components/settings/veridian_sending_domains.tsx
@@ -15371,6 +15437,10 @@ msgstr "Usar de todos modos"
 #~ msgid "Use for Transactional"
 #~ msgstr "Usar para transaccional"
 
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Use it"
+msgstr ""
+
 #: src/components/file_manager/buttonSettings.tsx
 msgid "Use path-style URLs (bucket in path instead of subdomain)"
 msgstr "Usar URLs estilo ruta (bucket en ruta en lugar de subdominio)"
@@ -15394,6 +15464,10 @@ msgstr "Use la misma contraseña para recibir y para enviar."
 #: src/components/email_builder/ui/AddBlockPopover.tsx
 msgid "Use the save button in the block toolbar to save blocks"
 msgstr "Usa el botón de guardar en la barra de herramientas del bloque para guardar bloques"
+
+#: src/components/sending_profiles/veridian_inbox_reading.tsx
+msgid "Use the sending password"
+msgstr ""
 
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Use the Template Data tab to define dynamic content for your emails. Add variables like {liquidName} or {liquidCompany} in your email content, then define their values here. The Liquid templating engine supports conditionals, loops, and filters for powerful personalization."

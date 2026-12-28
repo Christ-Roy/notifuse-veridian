@@ -79,6 +79,7 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
                                                               usage EXCLUSIF d'un profil : rotation commerciale, profil transactionnel réservé, ou hors service (serveur : exclusivité, rotation jamais vidée, profil vérifié)
   notifuse profiles:create <ws> --type smtp|gmail-app-password --name N --from-email E (--secret-stdin | --secret-file F) ...
   notifuse profiles:gmail-accounts <ws>   Gmail reliés au Hub (« Connecter Gmail »), limite du plan, profil lié
+  notifuse profiles:use-sending-password <ws> --imap I   lit une boîte de retour refusée avec le mot de passe d'envoi du même compte (essayé une fois, enregistré s'il est accepté)
   notifuse profiles:disconnect-gmail <ws> --id P   révoque au Hub le jeton Google du profil (puis le supprimer)
                                                               crée un profil d'envoi (+ boîte IMAP liée), atomique, owner. Le secret se lit sur stdin ou dans un
                                                               fichier, JAMAIS en argument, jamais affiché ni loggé. Gmail : https://myaccount.google.com/apppasswords
@@ -406,7 +407,7 @@ WORKSPACE_COMMANDS = frozenset({
     # sur stdin ou fichier) et agrégats du tableau de bord de prospection (lecture).
     "profiles:create", "prospection:stats",
     # 19/12/2026 (VER-289, VER-297, fiche 112 de Mail) : Gmail reliés au Hub, limite du plan, déconnexion.
-    "profiles:gmail-accounts", "profiles:disconnect-gmail",
+    "profiles:gmail-accounts", "profiles:disconnect-gmail", "profiles:use-sending-password",
     # L3 (29/10/2026) : politique d'envoi par classe et priorité des campagnes (clé scopée, permissions vérifiées côté serveur).
     "policy:show", "policy:set", "policy:reset", "policy:priority",
     "mx:pause-list", "mx:pause-set", "mx:pause-delete",
@@ -2853,6 +2854,7 @@ def format_profiles_overview(d):
         L.append("    IMAP lié    : " + (f"{ib['name']} ({ib['address']}, id {ib['integration_id']})"
                                           + (f", partagé avec {len(ib['linked_profiles']) - 1} autre(s) profil(s)" if len(ib.get('linked_profiles') or []) > 1 else "")
                                           if ib else "aucun (retours détectés par les boîtes globales du workspace)"))
+        L.extend(format_inbox_reading(ib))
         if not pl.get("applicable"):
             L.append(f"    envoyés aujourd'hui : {pl.get('sent_today', 0)}"
                      + ("  (transactionnel : aucune porte commerciale, jamais plafonné par le worker)" if p.get("usage") == "transactional" else ""))
@@ -3150,6 +3152,33 @@ def cmd_profiles_disconnect_gmail(a):
     body = {"workspace_id": a.workspace, "integration_id": a.id}
     status, payload = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.disconnectGmail", owner_jwt(a.env, a.workspace), body=body)
     out(status, payload)
+
+
+def cmd_profiles_use_sending_password(a):
+    """Le serveur essaie UNE fois de lire la boîte avec le mot de passe d'envoi du même compte ; refusé ou muet, rien ne change (fiche 123)."""
+    body = {"workspace_id": a.workspace, "integration_id": a.imap}
+    status, payload = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.useSendingPassword", owner_jwt(a.env, a.workspace), body=body)
+    out(status, payload)
+
+
+def format_inbox_reading(ib):
+    """Ligne « lecture » d'une boîte de retour (champ reading de l'overview ; absent d'un serveur plus ancien)."""
+    r = (ib or {}).get("reading")
+    if not r:
+        return []
+    depuis = f"depuis le {r['last_ok_at'][:16].replace('T', ' ')} UTC" if r.get("last_ok_at") else "jamais lue"
+    peut = r.get("sending_profile_id") and r.get("password_differs")
+    etat = r.get("state")
+    if etat == "refused":
+        geste = (f"profiles:use-sending-password <ws> --imap {ib['integration_id']} (même compte, autre mot de passe à l'envoi)" if peut
+                 else "le client saisit un nouveau mot de passe (Profils d'envoi > Modifier cette boîte)")
+        return [f"    🔴 LECTURE REFUSÉE {depuis} : réponses et rebonds invisibles. Réparer : {geste}"]
+    if etat == "failing":
+        return [f"    🔴 BOÎTE INJOIGNABLE {depuis} : réponses et rebonds invisibles. Vérifier l'hôte et le port"]
+    lignes = {"checking": ["    lecture     : réglage changé, prochaine relève dans quelques minutes"], "unknown": ["    lecture     : NON MESURÉE"]}.get(etat, [])
+    if peut:
+        lignes.append("    ⚠ mots de passe de lecture et d'envoi différents pour ce même compte : en révoquer un demande de changer les deux réglages")
+    return lignes
 
 
 # ---- Espace as code (15/12/2026, brief CLI/API/doc, fiche 111) -----------------------------------------------
@@ -6176,6 +6205,12 @@ def build_parser(extra=None):
                         help="Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112)")
     sp.add_argument("workspace")
     sp.set_defaults(func=cmd_profiles_gmail_accounts, _routes=["/api/veridian/emailProfiles.gmailAccounts"])
+
+    sp = sub.add_parser("profiles:use-sending-password",
+                        help="lit une boîte de retour refusée avec le mot de passe d'envoi du même compte (essayé une fois, owner)")
+    sp.add_argument("workspace")
+    sp.add_argument("--imap", required=True, help="id de l'intégration IMAP (la boîte)")
+    sp.set_defaults(func=cmd_profiles_use_sending_password, _routes=["/api/veridian/emailProfiles.useSendingPassword"])
 
     sp = sub.add_parser("profiles:disconnect-gmail",
                         help="révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite")

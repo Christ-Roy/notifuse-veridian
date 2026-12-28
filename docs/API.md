@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 298 routes `/api/*`, 314 commandes (200 client, 114 admin), 12 exemptions motivées, 152 outils MCP.
+Chiffres : 299 routes `/api/*`, 315 commandes (201 client, 114 admin), 12 exemptions motivées, 153 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -280,6 +280,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | `profiles:pause` | met un profil commercial en pause : le worker bascule sur le reste du pool (refusé sur un transactionnel) | `/api/veridian/emailProfiles.pause` |
 | `profiles:resume` | relance un profil en pause | `/api/veridian/emailProfiles.resume` |
 | `profiles:set-usage` | usage exclusif d'un profil : commercial (rotation) / transactional (profil réservé) / unassigned (hors service) | `/api/veridian/emailProfiles.setUsage` |
+| `profiles:use-sending-password` | lit une boîte de retour refusée avec le mot de passe d'envoi du même compte (essayé une fois, owner) | `/api/veridian/emailProfiles.useSendingPassword` |
 | `prospection:stats` | agrégats du tableau de bord de prospection : réponses par séquence et par liste, avancement des séquences, stock | `/api/veridian/prospection.stats` |
 | `queue:cancel` | annule des entrées de file (motif obligatoire, journalisé ; ne sort PAS le contact de son automation, cf automations:exit-contact) ; sans --yes : dry-run | `/api/veridian/queue.cancel` |
 | `queue:entries` | entrées de file d'une automation (statut, classe, profil, nœud) ; curseur | `/api/veridian/queue.entries` |
@@ -535,6 +536,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/emailProfiles.resume` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:resume` | — |
 | POST | `/api/veridian/emailProfiles.setUsage` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:set-usage` | — |
 | GET POST | `/api/veridian/emailProfiles.usage` | `internal/http/veridian_email_profile_usage_handler.go` | `notifuse veridian:email-profile-usage` | `email_profiles_usage` |
+| POST | `/api/veridian/emailProfiles.useSendingPassword` | `internal/veridian/boxpassword/boxpassword.go` | `notifuse profiles:use-sending-password` | `email_profiles_use_sending_password` |
 | POST | `/api/veridian/emailProfiles.verify` | `internal/http/veridian_email_profile_verify_handler.go` | `notifuse integrations:verify` | — |
 | POST | `/api/veridian/folders.create` | `internal/veridian/folders/api/handler.go` | `notifuse folders:create` | `folders_create` |
 | POST | `/api/veridian/folders.delete` | `internal/veridian/folders/api/handler.go` | `notifuse folders:delete` | `folders_delete` |
@@ -649,7 +651,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-191 routes sont ouvertes au client par `notifuse` (clé API) ; 151 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
+192 routes sont ouvertes au client par `notifuse` (clé API) ; 152 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
 `/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
@@ -726,6 +728,7 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `email_profiles_disconnect_gmail` | oui | `POST /api/veridian/emailProfiles.disconnectGmail` | Révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite. |
 | `email_profiles_gmail_accounts` | non | `GET /api/veridian/emailProfiles.gmailAccounts` | Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112) |
 | `email_profiles_usage` | non | `GET /api/veridian/emailProfiles.usage` | Usage de chaque profil d'envoi de l'espace (commercial, transactionnel, hors service). |
+| `email_profiles_use_sending_password` | oui | `POST /api/veridian/emailProfiles.useSendingPassword` | Lit une boîte de retour refusée avec le mot de passe d'envoi du même compte : essayé une fois, enregistré seulement si le serveur l'accepte. Administrateur de l'espace seulement ; demander à la personne avant. |
 | `engagement_by_provider` | non | `GET /api/veridian/messages.engagementByClass` | Ouvertures, clics, rebonds et plaintes par fournisseur destinataire. |
 | `folders_create` | oui | `POST /api/veridian/folders.create` | Crée un dossier. |
 | `folders_delete` | oui | `POST /api/veridian/folders.delete` | Supprime un dossier ; ne supprime jamais un objet. |
