@@ -25,7 +25,7 @@ DEPOT = "Christ-Roy/notifuse-veridian"
 ATTENTE = 45 * 60
 # Ce qui décide d'un envoi, d'un essai ou d'une sortie de séquence, et l'épreuve elle-même.
 TOUCHE = re.compile(r"^(internal/service/queue/|internal/service/(smtp|email|automation_|veridian_(email|automation|cold))|pkg/emailerror/"
-                    r"|internal/(domain|repository)/(email_queue|veridian_email|veridian_send)|scripts/e2e/(boite|autopause)|scripts/ci/epreuve_envoi)")
+                    r"|internal/veridian/(suppression|adressesmortes|replystop)/|internal/(domain|repository)/(email_queue|veridian_email|veridian_send)|scripts/e2e/(boite|autopause)|scripts/ci/epreuve_envoi)")
 
 
 def git(*args, check=True):
