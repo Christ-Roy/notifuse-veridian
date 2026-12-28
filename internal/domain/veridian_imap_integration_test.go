@@ -409,3 +409,26 @@ func TestIMAPSettings_Validate_RefusesInternalLiteralHosts(t *testing.T) {
 	require.Error(t, mk("100.88.202.29", 25).Validate("passphrase"), "autre port")
 	require.NoError(t, mk("imap.gmail.com", 993).Validate("passphrase"))
 }
+
+// Une réparation automatique (fiche 123) survit à l'enregistrement : la date que le client lit, et le nouveau mot de passe, chiffré.
+func TestIMAPSettings_ReparationSurvitALEnregistrement(t *testing.T) {
+	const key = "cle-de-test"
+	since := time.Date(2026, 12, 28, 19, 14, 22, 0, time.UTC)
+	saved := Integration{ID: "boite", Name: "Retours", Type: IntegrationTypeIMAP, IMAPSettings: &IMAPSettings{
+		Host: "imap.gmail.com", Port: 993, UseTLS: true, Username: "a@exemple.fr", Password: "celui-de-l-envoi", VeridianReadWithSendingSince: &since}}
+	require.NoError(t, saved.BeforeSave(key))
+	raw, err := json.Marshal(saved)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "celui-de-l-envoi")
+
+	var read Integration
+	require.NoError(t, json.Unmarshal(raw, &read))
+	require.NoError(t, read.AfterLoad(key))
+	require.Equal(t, "celui-de-l-envoi", read.IMAPSettings.Password)
+	require.Equal(t, since, read.IMAPSettings.VeridianReadWithSendingSince.UTC())
+
+	// Une boîte jamais réparée ne gagne aucun champ.
+	raw, err = json.Marshal(IMAPSettings{Host: "h"})
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "veridian_read_with_sending_since")
+}
