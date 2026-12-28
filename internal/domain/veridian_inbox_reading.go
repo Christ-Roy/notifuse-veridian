@@ -2,7 +2,6 @@ package domain
 
 import (
 	"context"
-	"net"
 	"strings"
 	"time"
 
@@ -57,12 +56,9 @@ func VeridianIMAPAuthRefused(lastError string) bool {
 
 func veridianMailProvider(host string) string {
 	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	if net.ParseIP(h) != nil {
-		return "" // la liste des suffixes rendrait « 0.1 » pour 10.0.0.1 : deux machines deviendraient le même fournisseur
-	}
 	d, err := publicsuffix.EffectiveTLDPlusOne(h)
 	if err != nil {
-		return ""
+		return "" // adresse IP, nom d'une seule étiquette : fournisseur inconnu, jamais « le même »
 	}
 	return d
 }

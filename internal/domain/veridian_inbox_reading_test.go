@@ -61,6 +61,8 @@ func TestVeridianSendingTwin_MemeCompteMemeFournisseur(t *testing.T) {
 		"autre identifiant":                 {"smtp.gmail.com", "autre@exemple.fr", "imap.gmail.com", false},
 		"deux clients d'un suffixe partagé": {"smtp.un.co.uk", "client@exemple.fr", "imap.deux.co.uk", false},
 		"adresse IP":                        {"10.0.0.1", "client@exemple.fr", "10.0.0.1", false},
+		"deux adresses IP voisines":         {"10.0.0.1", "client@exemple.fr", "10.9.0.1", false},
+		"nom interne sans domaine":          {"relais", "client@exemple.fr", "relais", false},
 	} {
 		w, box := inboxReadingSpace(c.host, c.user, "a", c.box, "b")
 		twin, differs := w.VeridianSendingTwin(box)
