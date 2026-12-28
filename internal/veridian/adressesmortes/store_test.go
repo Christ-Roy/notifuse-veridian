@@ -96,17 +96,20 @@ func TestStore_VieDUneAdresse(t *testing.T) {
 	assert.Equal(t, []string{a}, neuves)
 
 	// Un piège : posé par ODH, il ne sort ni sur un signe de vie ni par un rebond ; ODH seul le reprend.
-	n, err := s.DeposerPieges(ctx, []string{p, b, p}, nil)
+	piege := func(e string, retiree bool) Piege {
+		return Piege{Genre: "adresse", Empreinte: e, Motif: MotifPiege, Constate: time.Now(), Retiree: retiree}
+	}
+	n, err := s.Deposer(ctx, []Piege{piege(p, false), piege(b, false), piege(p, false)}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), n["ajoutees"])
+	assert.Equal(t, Depot{Appliquees: 2, Inchangees: 1, ARelire: []ARelire{}}, n)
 	r, _ = s.Retirer(ctx, []string{p}, []time.Time{time.Now().Add(time.Hour)}, "signe_de_vie")
 	assert.Empty(t, r)
 	_, _ = s.Inscrire(ctx, []Entree{{p, MotifBoite, time.Now().Add(time.Hour)}}, "rebond")
 	m, _ = s.Morte(ctx, "p@x.fr")
 	assert.Equal(t, MotifPiege, m)
-	n, err = s.DeposerPieges(ctx, nil, []string{p, a})
+	n, err = s.Deposer(ctx, []Piege{piege(p, true), piege(a, true)}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, int64(1), n["retirees"], "ODH ne retire que des pièges, jamais une boîte inexistante")
+	assert.Equal(t, int64(1), n.Retirees, "ODH ne lève que des pièges, jamais une boîte inexistante")
 }
 
 func TestStore_Page_ParcourtToutUneFois(t *testing.T) {

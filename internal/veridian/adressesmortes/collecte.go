@@ -123,15 +123,29 @@ func emails(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 	return lire(rows)
 }
 
-// Rouvrir remet « active » les inscriptions fermées par la liste commune pour les empreintes qui viennent d'en sortir.
-func Rouvrir(ctx context.Context, db *sql.DB, sorties map[string]bool) (int64, error) {
+// Sorties : ce qui vient de quitter la liste, adresses (empreintes) et domaines.
+type Sorties struct{ empreintes, domaines map[string]bool }
+
+func (x Sorties) vide() bool { return len(x.empreintes) == 0 && len(x.domaines) == 0 }
+
+// Rouvrir remet « active » les inscriptions fermées par la liste commune pour ce qui vient d'en sortir, sauf ce qu'un autre motif ferme encore.
+func (s *Store) Rouvrir(ctx context.Context, db *sql.DB, sorties Sorties) (int64, error) {
 	candidats, err := emails(ctx, db, rouvrablesSQL)
 	if err != nil {
 		return 0, fmt.Errorf("inscriptions à rouvrir : %w", err)
 	}
-	var vises []string
+	var sortis, vises []string
 	for _, e := range candidats {
-		if sorties[Empreinte(e)] {
+		if sorties.empreintes[Empreinte(e)] || dansUn(sorties.domaines, e) {
+			sortis = append(sortis, e)
+		}
+	}
+	encore, err := s.Mortes(ctx, sortis)
+	if err != nil {
+		return 0, err
+	}
+	for _, e := range sortis {
+		if encore[e] == "" {
 			vises = append(vises, e)
 		}
 	}
@@ -221,20 +235,24 @@ func (w *Worker) Pass(ctx context.Context) {
 	}
 }
 
-func (w *Worker) sorties(ctx context.Context) (map[string]bool, error) {
-	rows, err := w.Store.DB.QueryContext(ctx, `SELECT empreinte FROM veridian_adresse_morte WHERE retiree AND maj_le >= $1`, w.rouvrirA)
-	if err != nil {
-		return nil, err
+func (w *Worker) sorties(ctx context.Context) (Sorties, error) {
+	out := Sorties{map[string]bool{}, map[string]bool{}}
+	for q, m := range map[string]map[string]bool{
+		`SELECT empreinte FROM veridian_adresse_morte WHERE retiree AND maj_le >= $1`: out.empreintes,
+		`SELECT domaine FROM veridian_domaine_piege WHERE retiree AND maj_le >= $1`:   out.domaines,
+	} {
+		l, err := emails(ctx, w.Store.DB, q, w.rouvrirA)
+		if err != nil {
+			return out, err
+		}
+		for _, x := range l {
+			m[x] = true
+		}
 	}
-	l, err := lire(rows)
-	out := make(map[string]bool, len(l))
-	for _, e := range l {
-		out[e] = true
-	}
-	return out, err
+	return out, nil
 }
 
-func (w *Worker) espace(ctx context.Context, ws string, sorties map[string]bool) error {
+func (w *Worker) espace(ctx context.Context, ws string, sorties Sorties) error {
 	db, err := w.WS.GetConnection(ctx, ws)
 	if err != nil {
 		return err
@@ -282,8 +300,8 @@ func (w *Worker) espace(ctx context.Context, ws string, sorties map[string]bool)
 	if len(fermees) > 0 {
 		log.WithField("motifs", fermees).Info("Adresses mortes : inscriptions neuves fermées")
 	}
-	if len(sorties) > 0 {
-		n, err := Rouvrir(ctx, db, sorties)
+	if !sorties.vide() {
+		n, err := w.Store.Rouvrir(ctx, db, sorties)
 		if err != nil {
 			return err
 		}

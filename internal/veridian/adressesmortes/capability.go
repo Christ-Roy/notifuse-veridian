@@ -2,6 +2,8 @@ package adressesmortes
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"net/http"
 	"os"
 
@@ -35,7 +37,7 @@ func init() {
 				}
 				return store.Fermer(ctx, db, adresses)
 			})
-			hd := &Handler{Store: store, JetonLecture: os.Getenv(EnvLecture), JetonPieges: os.Getenv(EnvPieges), Log: h.Logger()}
+			hd := &Handler{Store: store, JetonLecture: os.Getenv(EnvLecture), JetonPieges: os.Getenv(EnvPieges), Present: presents(h), Log: h.Logger()}
 			h.Mux().Handle("/api/veridian/adresses-mortes", hd) // GET et POST ; toute autre méthode : 404, comme le reste
 			secret := ""
 			if h.Config() != nil {
@@ -52,4 +54,23 @@ func init() {
 			return nil
 		},
 	})
+}
+
+// presents ouvre toutes les bases d'espace pour compter les contacts par domaine.
+func presents(h platform.Host) Presence {
+	return func(ctx context.Context) (map[string]int, error) {
+		wss, err := h.WorkspaceRepository().List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		bases := make([]*sql.DB, 0, len(wss))
+		for _, ws := range wss {
+			db, err := h.WorkspaceRepository().GetConnection(ctx, ws.ID)
+			if err != nil {
+				return nil, fmt.Errorf("espace %s : %w", ws.ID, err)
+			}
+			bases = append(bases, db)
+		}
+		return CompterPresents(ctx, bases)
+	}
 }

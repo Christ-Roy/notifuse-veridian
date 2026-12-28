@@ -13,5 +13,12 @@ func init() {
 			par TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_vam_maj ON veridian_adresse_morte (maj_le, empreinte)`,
+		// Pièges par domaine, déposés par ODH : le domaine y est en clair, il ne désigne personne.
+		`CREATE TABLE IF NOT EXISTS veridian_domaine_piege (
+			domaine TEXT PRIMARY KEY CHECK (domaine = lower(domaine) AND domaine LIKE '%.%'),
+			constate_le TIMESTAMPTZ NOT NULL,
+			maj_le TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+			retiree BOOLEAN NOT NULL DEFAULT FALSE
+		)`,
 	}})
 }

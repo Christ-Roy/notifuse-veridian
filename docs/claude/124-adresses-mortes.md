@@ -19,7 +19,11 @@ qu'elle n'existe pas, dans un espace, n'est plus écrite dans aucun autre. Seule
 - **Chez le client** : jamais chez qui on l'a appris, jamais le mot « piège » (`adresse_non_utilisable`).
 
 **Contrat avec ODH** (validé par la session infra le 28/12). `GET /api/veridian/adresses-mortes?depuis=&curseur=&limite=` : `{adresses:
-[{empreinte, motif, constate_le, maj_le, retiree}], curseur}`. `POST` : `{ajouter: [empreintes], retirer: [empreintes]}`, pièges seulement.
+[{empreinte, motif, constate_le, maj_le, retiree}], curseur}`.
+`POST` : `{lignes: [{genre, empreinte | domaine, motif: "piege", constate_le, retiree}]}`, 5 000 lignes au plus, tout ou rien. Réponse :
+`{appliquees, retirees, inchangees, a_relire: [{domaine, raison, contacts}]}`.
+- `genre: domaine` : en clair, minuscules et punycode ; bloque aussi les sous-domaines. Rendu `a_relire`, sans être appliqué :
+  `messagerie_grand_public`, `suffixe_public_partage`, `trop_de_contacts` (plus de 20 déjà présents, tous espaces), `domaine_illisible`.
 - Route INTERNE : nom du Service k3s et aucun en-tête de frontal, sinon 404 identique à une route inconnue.
 - Un jeton par geste, dont l'app ne connaît que l'empreinte (`VERIDIAN_ADRESSES_MORTES_LECTURE_SHA256`, `…_PIEGES_SHA256`) ; variable absente :
   404. 60 appels par minute.

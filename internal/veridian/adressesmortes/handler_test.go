@@ -20,6 +20,14 @@ import (
 
 func hache(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 
+func depotAdresse(empreintes ...string) string {
+	var l []string
+	for _, e := range empreintes {
+		l = append(l, `{"genre":"adresse","empreinte":"`+e+`","motif":"piege","constate_le":"2026-12-28T10:00:00Z","retiree":false}`)
+	}
+	return `{"lignes":[` + strings.Join(l, ",") + `]}`
+}
+
 const service = "notifuse.notifuse.svc.cluster.local:8081"
 
 func appel(h http.Handler, methode, hote, chemin, jeton, corps string, entetes ...string) *httptest.ResponseRecorder {
@@ -70,10 +78,10 @@ func TestRoute_InvisibleDuPublic(t *testing.T) {
 func TestRoute_Jetons(t *testing.T) {
 	mux := monter(nil)
 	for nom, w := range map[string]*httptest.ResponseRecorder{
-		"sans jeton":                     appel(mux, "GET", service, Route, "", ""),
-		"faux jeton":                     appel(mux, "GET", service, Route, "x", ""),
-		"l'empreinte n'est pas le jeton": appel(mux, "GET", service, Route, hache("lecture"), ""),
-		"le jeton de lecture ne dépose pas": appel(mux, "POST", service, Route, "lecture", `{"ajouter":["`+hache("a")+`"]}`),
+		"sans jeton":                        appel(mux, "GET", service, Route, "", ""),
+		"faux jeton":                        appel(mux, "GET", service, Route, "x", ""),
+		"l'empreinte n'est pas le jeton":    appel(mux, "GET", service, Route, hache("lecture"), ""),
+		"le jeton de lecture ne dépose pas": appel(mux, "POST", service, Route, "lecture", depotAdresse(hache("a"))),
 		"le jeton des pièges ne lit pas":    appel(mux, "GET", service, Route, "pieges", ""),
 	} {
 		assert.Equal(t, 401, w.Code, nom)
@@ -81,7 +89,12 @@ func TestRoute_Jetons(t *testing.T) {
 	for _, q := range []string{"?depuis=hier", "?limite=0", "?limite=5001", "?curseur=%21", "?curseur=YXx5"} {
 		assert.Equal(t, 400, appel(mux, "GET", service, Route+q, "lecture", "").Code, q)
 	}
-	for _, c := range []string{"", "{}", `{"ajouter":["jean@x.fr"]}`, `{"ajouter":["` + strings.ToUpper(hache("a")) + `"]}`, `{"motif":"boite_inexistante","ajouter":["` + hache("a") + `"]}`} {
+	for _, c := range []string{"", "{}", depotAdresse("jean@x.fr"), depotAdresse(strings.ToUpper(hache("a"))),
+		strings.Replace(depotAdresse(hache("a")), "piege", "boite_inexistante", 1),
+		strings.Replace(depotAdresse(hache("a")), `"2026-12-28T10:00:00Z"`, `"hier"`, 1),
+		`{"lignes":[{"genre":"adresse","empreinte":"` + hache("a") + `","motif":"piege"}]}`,
+		`{"lignes":[{"genre":"domaine","motif":"piege","constate_le":"2026-12-28T10:00:00Z"}]}`,
+		`{"lignes":[{"genre":"pays","domaine":"x.fr","motif":"piege","constate_le":"2026-12-28T10:00:00Z"}]}`} {
 		assert.Equal(t, 400, appel(mux, "POST", service, Route, "pieges", c).Code, c)
 	}
 }
@@ -101,9 +114,9 @@ func TestRoute_Debit(t *testing.T) {
 func TestRoute_DepotPuisLecture(t *testing.T) {
 	s := baseSysteme(t)
 	mux := monter(s)
-	w := appel(mux, "POST", service, Route, "pieges", `{"ajouter":["`+Empreinte("a@x.fr")+`","`+Empreinte("b@x.fr")+`"]}`)
+	w := appel(mux, "POST", service, Route, "pieges", depotAdresse(Empreinte("a@x.fr"), Empreinte("b@x.fr")))
 	require.Equal(t, 200, w.Code, w.Body.String())
-	assert.JSONEq(t, `{"ajoutees":2,"retirees":0}`, w.Body.String())
+	assert.JSONEq(t, `{"appliquees":2,"retirees":0,"inchangees":0,"a_relire":[]}`, w.Body.String())
 	_, err := s.DB.ExecContext(context.Background(), `UPDATE veridian_adresse_morte SET maj_le = now() - interval '1 minute'`)
 	require.NoError(t, err)
 

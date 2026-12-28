@@ -37,6 +37,7 @@ type Handler struct {
 	Store        *Store
 	JetonLecture string
 	JetonPieges  string
+	Present      Presence // contacts par domaine, tous espaces : garde des dépôts par domaine
 	Log          logger.Logger
 
 	mu     sync.Mutex
@@ -171,35 +172,51 @@ func lireCurseur(v string) (time.Time, string, error) {
 	return t, emp, err
 }
 
-// pieges : ODH dépose (ajouter) ou reprend (retirer) des empreintes de pièges. Le jeton ne permet aucun autre motif.
+// pieges : ODH dépose ou lève des pièges, par adresse (empreinte) ou par domaine. Le jeton ne permet aucun autre motif. Une ligne mal
+// formée fait refuser le lot entier : rien n'est appliqué à moitié.
 func (h *Handler) pieges(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Ajouter []string `json:"ajouter"`
-		Retirer []string `json:"retirer"`
+		Lignes []Piege `json:"lignes"`
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		erreur(w, http.StatusBadRequest, "corps attendu : {\"ajouter\": [empreintes], \"retirer\": [empreintes]}")
+		erreur(w, http.StatusBadRequest, "corps attendu : {\"lignes\": [{genre, empreinte ou domaine, motif, constate_le, retiree}]}")
 		return
 	}
-	if n := len(req.Ajouter) + len(req.Retirer); n == 0 || n > limiteMax {
-		erreur(w, http.StatusBadRequest, "1 à 5000 empreintes par appel")
+	if n := len(req.Lignes); n == 0 || n > limiteMax {
+		erreur(w, http.StatusBadRequest, "1 à 5000 lignes par appel")
 		return
 	}
-	for _, e := range append(append([]string{}, req.Ajouter...), req.Retirer...) {
-		if !empreinteRe.MatchString(e) {
-			erreur(w, http.StatusBadRequest, "empreinte : 64 caractères hexadécimaux minuscules attendus")
+	for i, l := range req.Lignes {
+		raison := ""
+		switch {
+		case l.Motif != MotifPiege:
+			raison = "motif : piege seulement"
+		case l.Constate.IsZero() && !l.Retiree:
+			raison = "constate_le : date ISO 8601 attendue"
+		case l.Genre == "adresse" && (!empreinteRe.MatchString(l.Empreinte) || l.Domaine != ""):
+			raison = "genre adresse : empreinte seule, 64 caractères hexadécimaux minuscules"
+		case l.Genre == "domaine" && (l.Domaine == "" || l.Empreinte != ""):
+			raison = "genre domaine : domaine seul"
+		case l.Genre != "adresse" && l.Genre != "domaine":
+			raison = "genre : adresse ou domaine"
+		}
+		if raison != "" {
+			erreur(w, http.StatusBadRequest, "ligne "+strconv.Itoa(i)+" : "+raison)
 			return
 		}
 	}
-	n, err := h.Store.DeposerPieges(r.Context(), req.Ajouter, req.Retirer)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	dep, err := h.Store.Deposer(ctx, req.Lignes, h.Present)
 	if err != nil {
 		h.Log.WithField("error", err.Error()).Error("Adresses mortes : dépôt des pièges impossible")
-		erreur(w, http.StatusServiceUnavailable, "dépôt non enregistré")
+		erreur(w, http.StatusServiceUnavailable, "dépôt non enregistré, rien n'est appliqué")
 		return
 	}
-	ecrire(w, http.StatusOK, n)
+	h.Log.WithFields(map[string]interface{}{"appliquees": dep.Appliquees, "retirees": dep.Retirees, "a_relire": len(dep.ARelire)}).Info("Adresses mortes : dépôt des pièges")
+	ecrire(w, http.StatusOK, dep)
 }
 
 // Admin : l'opérateur regarde une adresse, ou la retire à la main. La réponse ne dit pas dans quel espace on l'a apprise : on ne le garde pas.

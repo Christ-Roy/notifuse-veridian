@@ -17,7 +17,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -134,7 +133,7 @@ func lire(rows *sql.Rows) ([]string, error) {
 	return out, rows.Err()
 }
 
-// Mortes rend, parmi ces adresses, celles qui sont dans la liste, avec leur motif.
+// Mortes rend, parmi ces adresses, celles qui sont dans la liste ou sous un domaine piège, avec leur motif.
 func (s *Store) Mortes(ctx context.Context, adresses []string) (map[string]string, error) {
 	par := make(map[string][]string, len(adresses))
 	emp := make([]string, 0, len(adresses))
@@ -163,17 +162,29 @@ func (s *Store) Mortes(ctx context.Context, adresses []string) (map[string]strin
 			out[a] = m
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var lignees []string
+	for _, a := range adresses {
+		lignees = append(lignees, lignee(domaineDe(a))...)
+	}
+	pieges, err := s.domainesPieges(ctx, lignees)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range adresses {
+		if len(pieges) > 0 && dansUn(pieges, a) {
+			out[a] = MotifPiege
+		}
+	}
+	return out, nil
 }
 
-// Morte : une adresse, pour la garde finale de la file. "" si elle n'est pas dans la liste.
+// Morte : une adresse, pour la garde finale de la file. "" si rien ne la ferme.
 func (s *Store) Morte(ctx context.Context, adresse string) (string, error) {
-	var m string
-	err := s.DB.QueryRowContext(ctx, `SELECT motif FROM veridian_adresse_morte WHERE empreinte = $1 AND NOT retiree`, Empreinte(adresse)).Scan(&m)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return m, err
+	m, err := s.Mortes(ctx, []string{adresse})
+	return m[adresse], err
 }
 
 // Page rend les lignes modifiées à partir de `depuis` (compris), après le couple (maj, empreinte) du curseur. Les cinq dernières
@@ -196,29 +207,4 @@ func (s *Store) Page(ctx context.Context, depuis, apresMaj time.Time, apresEmpre
 		out = append(out, l)
 	}
 	return out, rows.Err()
-}
-
-// DeposerPieges : dépôt d'ODH, en une transaction. Un piège l'emporte sur tout autre motif, et ne se retire que s'il en est encore un.
-func (s *Store) DeposerPieges(ctx context.Context, ajouter, retirer []string) (map[string]int64, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	a, err := tx.ExecContext(ctx, `
-		INSERT INTO veridian_adresse_morte AS a (empreinte, motif, constate_le, par)
-		SELECT DISTINCT e, 'piege', now(), 'odh' FROM unnest($1::text[]) e
-		ON CONFLICT (empreinte) DO UPDATE SET motif = 'piege', constate_le = now(), par = 'odh', retiree = FALSE, maj_le = clock_timestamp()
-		WHERE a.retiree OR a.motif <> 'piege'`, pq.Array(ajouter))
-	if err != nil {
-		return nil, fmt.Errorf("déposer les pièges : %w", err)
-	}
-	r, err := tx.ExecContext(ctx, `UPDATE veridian_adresse_morte SET retiree = TRUE, par = 'odh', maj_le = clock_timestamp()
-		WHERE empreinte = ANY($1) AND motif = 'piege' AND NOT retiree`, pq.Array(retirer))
-	if err != nil {
-		return nil, fmt.Errorf("reprendre les pièges : %w", err)
-	}
-	na, _ := a.RowsAffected()
-	nr, _ := r.RowsAffected()
-	return map[string]int64{"ajoutees": na, "retirees": nr}, tx.Commit()
 }
