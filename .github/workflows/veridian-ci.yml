@@ -326,6 +326,9 @@ jobs:
     runs-on: ubuntu-24.04  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet  # 07/11 : ubuntu-latest = 26.04, Playwright refuse d y installer chromium
     needs: console-build
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write  # retirer console-dist une fois lu
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -355,6 +358,18 @@ jobs:
         run: cd console && npm run test:prod-smoke:skip-build
         env:
           CI: '1'
+      # 29/12/2026 : 7 Mo par passage gardés un jour, 121 Mo mesurés, alors que ce job est le seul lecteur. En échec, l'artefact reste :
+      # « relancer les jobs en échec » le relit.
+      - name: Retire console-dist (lu, plus personne n'en a besoin)
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "console-dist") | .id' |
+            while read -r id; do gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" && echo "retiré : ${id}"; done
       - name: Upload playwright-report en cas d'échec
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
