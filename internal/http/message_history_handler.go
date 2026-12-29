@@ -116,7 +116,7 @@ func (h *MessageHistoryHandler) handleList(w http.ResponseWriter, r *http.Reques
 			h.tracer.MarkSpanError(ctx, err)
 		}
 		// codecov:ignore:end
-		WriteJSONError(w, "Failed to list messages", http.StatusInternalServerError)
+		WriteAuthAwareError(w, err, "Failed to list messages", http.StatusInternalServerError) // Veridian : sans le droit = 403, pas 500
 		return
 	}
 
@@ -154,7 +154,7 @@ func (h *MessageHistoryHandler) handleBroadcastStats(w http.ResponseWriter, r *h
 	stats, err := h.service.GetBroadcastStats(ctx, workspaceID, broadcastID)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to get stats")
-		WriteJSONError(w, "Failed to get stats", http.StatusInternalServerError)
+		WriteAuthAwareError(w, err, "Failed to get stats", http.StatusInternalServerError) // Veridian : sans le droit = 403, pas 500
 		return
 	}
 

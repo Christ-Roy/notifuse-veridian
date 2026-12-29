@@ -3,10 +3,13 @@ package http
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 
 	"github.com/Notifuse/notifuse/pkg/analytics"
@@ -493,4 +496,20 @@ func TestAnalyticsHandler_Integration(t *testing.T) {
 	assert.Contains(t, meta["query"].(string), "message_history")
 
 	// Expectations are automatically verified by gomock
+}
+
+// 29/12/2026 : sans le droit de lire l'historique, les deux routes rendent 403 et non 500 (la panne reste 500, cas « service error » plus haut).
+func TestAnalyticsHandler_PermissionDenied_Is403(t *testing.T) {
+	denied := fmt.Errorf("query: %w", domain.NewPermissionError(domain.PermissionResourceMessageHistory, domain.PermissionTypeRead, "Insufficient permissions: read access to message history required"))
+	svc := mocks.NewMockAnalyticsService(gomock.NewController(t))
+	handler := NewAnalyticsHandler(svc, func() ([]byte, error) { return []byte("test-jwt-secret-key-for-testing-32bytes"), nil }, logger.NewLogger())
+	svc.EXPECT().Query(gomock.Any(), "ws123", gomock.Any()).Return(nil, denied)
+	svc.EXPECT().GetSchemas(gomock.Any(), "ws123").Return(nil, denied)
+
+	for name, call := range map[string]http.HandlerFunc{"query": handler.handleQuery, "schemas": handler.handleGetSchemas} {
+		w := httptest.NewRecorder()
+		call(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"workspace_id":"ws123","query":{"schema":"message_history","measures":["count"]}}`)))
+		assert.Equal(t, http.StatusForbidden, w.Code, name)
+		assert.Contains(t, w.Body.String(), "Insufficient permissions", name)
+	}
 }

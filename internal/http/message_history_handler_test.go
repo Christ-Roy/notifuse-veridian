@@ -13,6 +13,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/pkg/logger"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
@@ -802,3 +803,25 @@ func TestMessageHistoryHandler_handleBroadcastStats_Success(t *testing.T) {
 }
 
 func timePtr(t time.Time) *time.Time { return &t }
+
+// 29/12/2026 : une clé sans le droit de lire l'historique recevait 500, comme une panne. Les deux routes rendent 403 ; une vraie panne reste 500
+// (TestMessageHistoryHandler_handleList_ServiceError, _handleBroadcastStats_ServiceError).
+func TestMessageHistoryHandler_PermissionDenied_Is403(t *testing.T) {
+	denied := fmt.Errorf("list: %w", domain.NewPermissionError(domain.PermissionResourceMessageHistory, domain.PermissionTypeRead, "Insufficient permissions: read access to message history required"))
+	ctrl := gomock.NewController(t)
+	svc, auth := mocks.NewMockMessageHistoryService(ctrl), mocks.NewMockAuthService(ctrl)
+	handler := NewMessageHistoryHandler(svc, auth, func() ([]byte, error) { return []byte("test-jwt-secret-key-for-testing-32bytes"), nil }, logger.NewLogger())
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws123").Return(context.Background(), &domain.User{ID: "cle"}, nil, nil)
+	svc.EXPECT().ListMessages(gomock.Any(), "ws123", gomock.Any()).Return(nil, denied)
+	svc.EXPECT().GetBroadcastStats(gomock.Any(), "ws123", "bc123").Return(nil, denied)
+
+	for route, call := range map[string]http.HandlerFunc{
+		"/api/messages.list?workspace_id=ws123":                              handler.handleList,
+		"/api/messages.broadcastStats?workspace_id=ws123&broadcast_id=bc123": handler.handleBroadcastStats,
+	} {
+		w := httptest.NewRecorder()
+		call(w, httptest.NewRequest(http.MethodGet, route, nil))
+		assert.Equal(t, http.StatusForbidden, w.Code, route)
+		assert.Contains(t, w.Body.String(), "Insufficient permissions", route)
+	}
+}
