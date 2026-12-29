@@ -2501,6 +2501,16 @@ func TestCreateAPIKeyRequest_Validate(t *testing.T) {
 	}
 }
 
+// La durée demandée arrive jusqu'à la requête ; absente, elle vaut 0, donc la clé d'avant (10 ans).
+func TestCreateAPIKeyRequest_ExpiresInDaysIsRead(t *testing.T) {
+	for body, want := range map[string]int{`{"workspace_id":"w","email_prefix":"a","expires_in_days":60}`: 60, `{"workspace_id":"w","email_prefix":"a"}`: 0} {
+		var r CreateAPIKeyRequest
+		require.NoError(t, json.Unmarshal([]byte(body), &r))
+		assert.Equal(t, want, r.ExpiresInDays)
+		assert.NoError(t, r.Validate())
+	}
+}
+
 func TestCreateIntegrationRequest_Validate(t *testing.T) {
 	passphrase := "test-passphrase"
 

@@ -1344,6 +1344,18 @@ func TestWorkspaceHandler_HandleCreateAPIKey(t *testing.T) {
 	assert.Equal(t, mockEmail, response["email"])
 }
 
+// 29/12/2026 : une durée demandée ne donne jamais une clé de dix ans. Par la vraie route, sur un service qui ne sait pas dater : 501, et
+// CreateAPIKey n'est pas appelé (le faux service échouerait).
+func TestWorkspaceHandler_HandleCreateAPIKey_ExpiryNeverIgnored(t *testing.T) {
+	_, _, mux, secretKey, _ := setupTest(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/workspaces.createAPIKey", strings.NewReader(`{"workspace_id":"workspace-123","email_prefix":"api","expires_in_days":60}`))
+	req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusNotImplemented, w.Code)
+	assert.NotContains(t, w.Body.String(), "token")
+}
+
 func TestWorkspaceHandler_HandleCreateAPIKey_MethodNotAllowed(t *testing.T) {
 	handler, _, _, secretKey, _ := setupTest(t)
 

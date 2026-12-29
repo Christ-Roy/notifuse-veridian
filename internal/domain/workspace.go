@@ -1307,6 +1307,8 @@ type WorkspaceServiceInterface interface {
 type CreateAPIKeyRequest struct {
 	WorkspaceID string `json:"workspace_id"`
 	EmailPrefix string `json:"email_prefix"`
+	// Veridian : durée en jours, 0 ou absent = 10 ans (veridian_api_key_expiry.go).
+	ExpiresInDays int `json:"expires_in_days,omitempty"`
 }
 
 // Validate validates the create API key request

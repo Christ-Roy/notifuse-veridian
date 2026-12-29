@@ -402,6 +402,11 @@ func (h *WorkspaceHandler) handleCreateAPIKey(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if req.ExpiresInDays != 0 { // Veridian : clé datée
+		h.veridianCreateExpiringAPIKey(w, r, req)
+		return
+	}
+
 	// Use the workspace service to create the API key
 	token, apiEmail, err := h.workspaceService.CreateAPIKey(r.Context(), req.WorkspaceID, req.EmailPrefix)
 	if err != nil {
