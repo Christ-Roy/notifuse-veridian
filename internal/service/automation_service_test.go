@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -708,10 +709,11 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 			Permissions: domain.FullPermissions,
 		}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
-		mockRepo.EXPECT().GetContactAutomationByEmail(ctx, workspaceID, automationID, email).Return(nil, errors.New("not found"))
+		mockRepo.EXPECT().GetContactAutomationByEmail(ctx, workspaceID, automationID, email).Return(nil, fmt.Errorf("contact automation not found for email: %s", email))
 
 		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, email)
-		assert.Error(t, err)
+		var absent *domain.ErrNotFound
+		assert.ErrorAs(t, err, &absent, "l'absence se distingue d'une panne")
 		assert.Nil(t, ca)
 		assert.Nil(t, entries)
 	})

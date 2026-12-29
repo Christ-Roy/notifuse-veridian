@@ -301,6 +301,9 @@ func (h *AutomationHandler) handleGetContactNodeExecutions(w http.ResponseWriter
 			WriteJSONError(w, err.Error(), http.StatusForbidden)
 			return
 		}
+		if veridianWriteContactNotInAutomation(w, err) {
+			return
+		}
 		WriteAuthAwareError(w, err, "Failed to get contact node executions", http.StatusInternalServerError)
 		return
 	}

@@ -450,7 +450,7 @@ func (s *AutomationService) GetContactNodeExecutions(ctx context.Context, worksp
 	}
 
 	// Get the contact automation record
-	contactAutomation, err := s.repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email)
+	contactAutomation, err := s.resolveContactAutomation(ctx, workspaceID, automationID, email, "")
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get contact automation: %w", err)
 	}
