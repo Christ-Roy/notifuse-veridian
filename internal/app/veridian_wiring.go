@@ -34,6 +34,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 	"github.com/Notifuse/notifuse/internal/veridian/relaycert"
 	"github.com/Notifuse/notifuse/internal/veridian/relaysettings"
+	"github.com/Notifuse/notifuse/internal/veridian/reveil"
 	"github.com/Notifuse/notifuse/internal/veridian/sceaux"
 	"github.com/Notifuse/notifuse/internal/veridian/smtprelay"
 	"github.com/Notifuse/notifuse/internal/veridian/standing"
@@ -166,6 +167,19 @@ func waitServerCreated(ctx context.Context, a *App) bool {
 			return false
 		case <-t.C:
 		}
+	}
+}
+
+// veridianMigrateWorkspace joue sur la base d'un espace les migrations qu'il n'a pas reçues.
+func (a *App) veridianMigrateWorkspace(migs *veridianmig.Registry) reveil.Migrate {
+	return func(ctx context.Context, id string) error {
+		conn, err := workspaceSource{repo: a.workspaceRepo}.Conn(ctx, id)
+		if err != nil {
+			return err
+		}
+		played, err := migs.ApplyWorkspace(ctx, conn, id)
+		a.logger.WithFields(map[string]interface{}{"workspace_id": id, "played": fmt.Sprint(played)}).Info("veridian migrations: espace réveillé")
+		return err
 	}
 }
 
@@ -450,6 +464,7 @@ func (a *App) veridianInitServices(automationExecutor *service.AutomationExecuto
 	// avant le service (besoin de décorateur messageHistoryRepo), mais
 	// l'emitter est créé ici — on le patch via WithWebhookEmitter.
 	a.veridianPlanRepo = repository.WithWebhookEmitter(a.veridianPlanRepo, a.veridianWebhookEmitter, a.logger)
+	a.veridianPlanRepo = reveil.Wrap(a.veridianPlanRepo, a.veridianMigrateWorkspace(veridianmig.Default)) // un espace restauré : son schéma d'abord
 	a.veridianService = service.NewVeridianService(
 		a.workspaceService,
 		a.workspaceRepo,

@@ -100,3 +100,11 @@ superutilisateur, donc en test ; `/healthz` ne faisait qu'un ping et restait ver
 - Réparer : `relacl` à `{}` dans `pg_class` = ce cas ; `GRANT ALL` sur les tables et séquences du rôle, sur le primaire.
 - Prouvé en prod le 21/12 à 16:12 : espace jetable créé puis supprimé, tables système relues à chaque étape. Le retirer par
   `notifuse-admin wipe --ids <nom>` (l'espace nommé seulement).
+
+## Espace supprimé, puis restauré : le schéma d'abord (29/12/2026)
+
+`workspaceRepository.List` n'énumère plus les espaces supprimés (07/11, connexions gardées ouvertes) : les migrations du démarrage les sautent
+donc aussi. Relevé le 29/12 : dix bases de production restées aux numéros 72 à 96. Restauré, un tel espace tournait sur un vieux schéma
+jusqu'au redémarrage suivant. `internal/veridian/reveil` enrobe le dépôt des plans : `Restore`, `Resume` et `Upsert` (nouveau provisionnement)
+jouent les migrations manquantes AVANT de rendre l'espace actif. Base en échec : l'erreur remonte au Hub, l'espace reste supprimé.
+En vrai, en préproduction : `python3 scripts/e2e/espace-restaure.py`.

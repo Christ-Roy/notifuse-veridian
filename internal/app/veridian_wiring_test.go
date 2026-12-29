@@ -9,9 +9,9 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/bounces"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
-	"strings"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -243,4 +243,32 @@ func TestVeridianHostRequireAuth_EstLAuthentificationDeLApplication(t *testing.T
 	if !strings.Contains(rec.Body.String(), "signing method") {
 		t.Fatalf("la réponse ne vient pas de l'authentification upstream : %s", rec.Body.String())
 	}
+}
+
+// Un espace restauré reçoit les migrations sautées pendant sa suppression ; sa base injoignable, l'erreur remonte et il reste supprimé.
+func TestVeridianMigrateWorkspace(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+	repo := domainmocks.NewMockWorkspaceRepository(ctrl)
+	a := newWiringApp()
+	a.workspaceRepo = repo
+	migs := veridianmig.NewRegistry()
+	require.NoError(t, migs.Register(veridianmig.Spec{Number: 106, Lot: "Lecture", Name: "t", Workspace: []string{"CREATE TABLE IF NOT EXISTS t (id INT)"}}))
+	migrate := a.veridianMigrateWorkspace(migs)
+
+	repo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+	mock.ExpectExec("CREATE TABLE IF NOT EXISTS veridian_migrations").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectBegin()
+	mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery("SELECT EXISTS").WithArgs(106).WillReturnRows(sqlmock.NewRows([]string{"e"}).AddRow(false))
+	mock.ExpectExec("CREATE TABLE IF NOT EXISTS t").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("INSERT INTO veridian_migrations").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	require.NoError(t, migrate(context.Background(), "ws"))
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	repo.EXPECT().GetConnection(gomock.Any(), "ws").Return(nil, errors.New("base injoignable"))
+	require.ErrorContains(t, migrate(context.Background(), "ws"), "base injoignable")
 }
