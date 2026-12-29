@@ -47,6 +47,13 @@ type recordingSyncer struct {
 	mu        sync.Mutex
 	workspace []string
 	boxes     []string
+	refused   []string
+}
+
+func (s *recordingSyncer) BoxRefused(_ context.Context, ws *domain.Workspace, in *domain.Integration, answer string) {
+	s.mu.Lock()
+	s.refused = append(s.refused, ws.ID+"/"+in.ID+" "+answer)
+	s.mu.Unlock()
 }
 
 func (s *recordingSyncer) SyncWorkspace(_ context.Context, ws *domain.Workspace) {

@@ -123,3 +123,27 @@ func TestInboxReading_ReparationAnnonceePuisOubliee(t *testing.T) {
 	box.IMAPSettings.Password = "saisi depuis par le client"
 	require.Nil(t, w.VeridianInboxReadingOf(box, nil, now).RepairedAt, "ce n'est plus celui de l'envoi")
 }
+
+// Un serveur saturé répond NO à un bon mot de passe : le prendre pour un refus condamnerait ce mot de passe et espacerait les relèves.
+func TestVeridianIMAPAuthRefused_SeulementLeMotDePasse(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"authentification IMAP: imap: NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)":   true,
+		"authentification IMAP: imap: NO Invalid login or password":                              true,
+		"authentification IMAP: imap: NO [ALERT] Application-specific password required":         true,
+		"imap login a@exemple.fr: imap: NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)": true,
+		"imap login a@exemple.fr: imap: NO LOGIN failed":                                         true,
+		"authentification IMAP: imap: NO [AUTHENTICATIONFAILED] Too many failed attempts":        true,
+		"authentification IMAP: imap: NO [UNAVAILABLE] Temporary authentication failure":         false,
+		"authentification IMAP: imap: NO [ALERT] Too many simultaneous connections. (Failure)":   false,
+		"imap login a@exemple.fr: imap: NO [LIMIT] Login rate exceeded":                          false,
+		"imap login a@exemple.fr: imap: NO [INUSE] Mailbox in use":                               false,
+		"authentification IMAP: EOF":                                           false,
+		"imap login a@exemple.fr: context deadline exceeded":                   false,
+		"imap dial imap.gmail.com:993: i/o timeout":                            false,
+		`imap select "INBOX": imap: NO [NONEXISTENT] Unknown Mailbox`:          false,
+		`sélection du dossier "INBOX": imap: NO [NONEXISTENT] Unknown Mailbox`: false,
+		"": false,
+	} {
+		require.Equal(t, want, VeridianIMAPAuthRefused(msg), msg)
+	}
+}

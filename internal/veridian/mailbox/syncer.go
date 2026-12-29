@@ -138,8 +138,8 @@ func (s *Syncer) SyncBox(ctx context.Context, ws *domain.Workspace, integ *domai
 	sess, err := s.dialer.Dial(ctx, integ.IMAPSettings)
 	if err != nil {
 		fail(err.Error())
-		if h := refusedHandler.Load(); h != nil && domain.VeridianIMAPAuthRefused(err.Error()) {
-			(*h)(ctx, ws.ID, integ.ID)
+		if domain.VeridianIMAPAuthRefused(err.Error()) {
+			repairRefused(ctx, ws.ID, integ.ID)
 		}
 		return
 	}

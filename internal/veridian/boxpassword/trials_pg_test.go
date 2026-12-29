@@ -14,12 +14,12 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 )
 
-// trialsStore : la vraie table, créée par la vraie migration.
-func trialsStore(t *testing.T) (Store, *sql.DB) {
+// migrated : une base neuve, passée par la vraie migration.
+func migrated(t *testing.T, number int) *sql.DB {
 	t.Helper()
-	db := testpg.System(t, func(db *sql.DB) error {
+	return testpg.System(t, func(db *sql.DB) error {
 		for _, spec := range veridianmig.Default.List() {
-			if spec.Number != 105 {
+			if spec.Number != number {
 				continue
 			}
 			for _, q := range spec.Workspace {
@@ -29,8 +29,14 @@ func trialsStore(t *testing.T) (Store, *sql.DB) {
 			}
 			return nil
 		}
-		return errors.New("migration V105 absente")
+		return errors.New("migration absente")
 	})
+}
+
+// trialsStore : la vraie table, créée par la vraie migration.
+func trialsStore(t *testing.T) (Store, *sql.DB) {
+	t.Helper()
+	db := migrated(t, 105)
 	return Store{DB: func(context.Context, string) (*sql.DB, error) { return db, nil }}, db
 }
 

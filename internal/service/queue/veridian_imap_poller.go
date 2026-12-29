@@ -87,6 +87,9 @@ type VeridianIMAPPollerService struct {
 	// boxLocks[workspaceID|integrationID] => *sync.Mutex : la boucle et la relève à la demande (avant une relance)
 	// ne relèvent jamais la même boîte en même temps.
 	boxLocks sync.Map
+	// Boîte refusée : rythme en base, réglage présenté au dernier passage (veridian_box_gate.go).
+	boxGate        VeridianBoxGate
+	lastCredential map[string][32]byte
 }
 
 // NewVeridianIMAPPollerService crée le poller de production. tickInterval et
@@ -214,20 +217,22 @@ func (s *VeridianIMAPPollerService) runOnce(ctx context.Context) {
 			if settings == nil {
 				continue
 			}
-			if !s.dueForPoll(ws.ID, integ.ID, settings, now) {
+			if !s.dueForPoll(ws.ID, integ.ID, settings, now) && !s.credentialChanged(ws.ID, integ) {
 				continue
 			}
 			l := s.boxLock(ws.ID, integ.ID)
 			l.Lock()
-			s.setLastPolled(ws.ID, integ.ID, now)
-			s.pollBox(ctx, ws.ID, integ.ID, settings)
+			s.markPolled(ws.ID, integ, now)
+			readable := s.pollGated(ctx, ws, integ)
 			l.Unlock()
 			if syncer != nil {
 				if !historyDone {
 					historyDone = true
 					syncer.SyncWorkspace(ctx, ws)
 				}
-				syncer.SyncBox(ctx, ws, integ)
+				if readable {
+					syncer.SyncBox(ctx, ws, integ)
+				}
 			}
 
 			if ctx.Err() != nil {
@@ -265,8 +270,8 @@ func (s *VeridianIMAPPollerService) PollWorkspaceNow(ctx context.Context, worksp
 		last, ok := s.lastPolledAt[boxKey(ws.ID, integ.ID)]
 		s.mu.RUnlock()
 		if !ok || time.Since(last) >= maxAge {
-			s.setLastPolled(ws.ID, integ.ID, time.Now().UTC())
-			s.pollBox(ctx, ws.ID, integ.ID, integ.IMAPSettings)
+			s.markPolled(ws.ID, integ, time.Now().UTC())
+			s.pollGated(ctx, ws, integ)
 		}
 		l.Unlock()
 		if ctx.Err() != nil {
@@ -300,7 +305,8 @@ func (s *VeridianIMAPPollerService) setLastPolled(workspaceID, integrationID str
 
 // pollBox traite UNE boîte : dial -> fetch -> filtre vus -> dispatch -> marque.
 // Best-effort, jamais de panic remontante (chaque erreur est loggée + skip).
-func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspaceID, integrationID string, settings *domain.IMAPSettings) {
+// Rend l'erreur de connexion, et elle seule : nil veut dire que le serveur a accepté le mot de passe.
+func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspaceID, integrationID string, settings *domain.IMAPSettings) error {
 	log := s.logger.WithFields(map[string]interface{}{
 		"workspace_id":   workspaceID,
 		"integration_id": integrationID,
@@ -312,7 +318,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	// skippe (la boîte est mal configurée) sans crasher.
 	if settings.Password == "" {
 		log.Warn("VeridianIMAPPoller: skip box, password not decrypted")
-		return
+		return errBoxNotTried
 	}
 
 	ctx, cancel := context.WithTimeout(parentCtx, imapPerBoxFetchTimeout)
@@ -324,7 +330,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	client, err := s.dialer.Dial(ctx, settings)
 	if err != nil {
 		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: dial failed, skipping box")
-		return
+		return err
 	}
 	defer func() {
 		if cerr := client.Close(); cerr != nil {
@@ -342,10 +348,10 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	uids, err := client.SearchSince(ctx, since)
 	if err != nil {
 		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: fetch failed, skipping box")
-		return
+		return nil
 	}
 	if len(uids) == 0 {
-		return
+		return nil
 	}
 	if len(uids) > maxIMAPSearchUIDs {
 		uids = uids[len(uids)-maxIMAPSearchUIDs:]
@@ -359,10 +365,10 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	if err != nil {
 		// On préfère ne rien dispatcher que risquer un double-traitement.
 		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: filter unseen failed, skipping box")
-		return
+		return nil
 	}
 	if len(unseen) == 0 {
-		return
+		return nil
 	}
 	sort.Slice(unseen, func(i, j int) bool { return unseen[i] < unseen[j] })
 	batch := unseen
@@ -373,7 +379,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	messages, err := client.FetchUIDs(ctx, batch)
 	if err != nil {
 		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: fetch failed, skipping box")
-		return
+		return nil
 	}
 	unseenSet := make(map[uint32]struct{}, len(batch))
 	for _, u := range batch {
@@ -416,10 +422,11 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 				"error": err.Error(),
 				"count": len(processed),
 			}).Warn("VeridianIMAPPoller: mark seen failed, messages may be re-dispatched")
-			return
+			return nil
 		}
 		log.WithField("count", len(processed)).Info("VeridianIMAPPoller: dispatched new messages")
 	}
+	return nil
 }
 
 // dispatch envoie un message à tous les consumers, chacun isolé d'un panic. Il

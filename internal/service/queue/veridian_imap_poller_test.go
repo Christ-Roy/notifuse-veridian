@@ -674,3 +674,22 @@ func TestVeridianIMAPPoller_RattrapeUneBoiteCoupeeSixSemaines(t *testing.T) {
 	}
 	require.Equal(t, pendant, recu.count(), "chaque message de la panne est traité, une seule fois")
 }
+
+// Un réglage enregistré relance la relève au tour suivant, sans attendre l'intervalle de la boîte ; sinon l'intervalle tient.
+func TestPoller_NouveauReglageReleveToutDeSuite(t *testing.T) {
+	b := newGateBench(t)
+	b.p.runOnce(context.Background())
+	b.p.runOnce(context.Background())
+	require.Equal(t, 1, b.dialer.dialCount, "deux minutes entre deux passages")
+	box := &b.ws.Integrations[0]
+	for i, change := range []func(){
+		func() { box.IMAPSettings.Password = "nouveau" },
+		func() { box.IMAPSettings.Host = "imap.autre.com" },
+		func() { box.UpdatedAt = time.Now() }, // enregistré de nouveau, même mot de passe
+	} {
+		change()
+		b.p.runOnce(context.Background())
+		b.p.runOnce(context.Background())
+		require.Equal(t, i+2, b.dialer.dialCount)
+	}
+}

@@ -44,6 +44,8 @@ func veridianObserveSent(workspace *domain.Workspace, entry *domain.EmailQueueEn
 type MailboxSyncer interface {
 	SyncBox(ctx context.Context, ws *domain.Workspace, integ *domain.Integration)
 	SyncWorkspace(ctx context.Context, ws *domain.Workspace)
+	// BoxRefused : le serveur vient de refuser le mot de passe de cette boîte. À écrire et à réparer, sans le présenter une seconde fois.
+	BoxRefused(ctx context.Context, ws *domain.Workspace, integ *domain.Integration, answer string)
 }
 
 // RegisterMailboxSyncer branche le syncer sur le poller (nil retire).

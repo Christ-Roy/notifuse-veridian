@@ -53,10 +53,17 @@ vaut donc pour tous les chemins d'écriture (console, API, CLI, provisionnement)
   passe de lecture y est gardé, chiffré, avant d'être remplacé ;
 - 🔴 seul, ce mot de passe ne part que vers le serveur qui le reçoit déjà à l'envoi, l'hôte officiel d'un grand fournisseur, ou le domaine de
   l'adresse (`VeridianMayReadWithSendingPassword`) : un simple membre peut saisir l'hôte d'une boîte. Ailleurs, l'administrateur clique.
+- **Une boîte refusée est relevée de moins en moins souvent** (29/12) : 2 min, 10 min, 30 min, puis une heure (`boxpassword/pace.go`, table
+  `veridian_box_refusal`, V106). Du 14/11 au 28/12, un mot de passe refusé partait deux fois toutes les deux minutes. Une seule présentation par
+  passage : `queue/veridian_box_gate.go` prévient la boîte de réception (`BoxRefused`), qui écrit le refus sans se reconnecter. Un réglage
+  enregistré, par n'importe quel chemin, relance la relève en 30 secondes et remet à zéro, une lecture réussie aussi ;
+- seul un refus du mot de passe espace. Une coupure, un serveur muet ou saturé (`[UNAVAILABLE]`, « too many connections ») garde deux minutes ;
+- la relève d'avant relance (`PollWorkspaceNow`) suit le même rythme. 🔴 Boîte refusée : la relance part quand même, sans savoir si la
+  personne a répondu. La retenir est une décision de Robert, question posée le 28/12.
 
 **Alerte.** `all-cron notifuse/boites-refusees`, chaque heure : lecture refusée depuis une heure, boîte plus lue depuis 24 h, refusée à l'envoi, ou serveur muet. Critique à la
 première fois, rappel à 7 jours, silence sinon. La règle Grafana `vrd-mail-releve-imap-en-panne` existait, au rang d'avertissement que
-personne ne reçoit, et seulement depuis le 23/12 : du 14/11 au 23/12, rien ne mesurait la lecture. Quoi faire : le client remet un mot de passe d'application ; on ne change rien à sa place (loi 8).
+personne ne reçoit, et seulement depuis le 23/12 (elle ne voit plus que les pannes de réseau : une boîte refusée est relevée trop rarement pour l'atteindre) : du 14/11 au 23/12, rien ne mesurait la lecture. Quoi faire : le client remet un mot de passe d'application ; on ne change rien à sa place (loi 8).
 
 **Preuve.** Tests `MailboxAuth`, `BoiteRefusee`, `AuthHolds` du paquet `queue`, vus rouges par quatre sabotages (refus traité comme avant, essai non rendu, choix de boîte
 aveugle, nouveau mot de passe ignoré). En vrai, en préproduction : `python3 scripts/e2e/boite-refusee.py` ; le puits refuse un

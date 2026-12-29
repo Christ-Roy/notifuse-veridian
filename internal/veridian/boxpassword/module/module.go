@@ -22,5 +22,8 @@ func wire(h platform.Host) error {
 		Auth: mailapi.DomainAuthorizer{Auth: h.AuthService(), Standing: &standing.Store{DB: h.DB()}}}
 	handler.RegisterRoutes(h.Mux())
 	mailbox.SetRefusedHandler(handler.OnRefused)
+	if poller := h.IMAPPoller(); poller != nil {
+		poller.RegisterBoxGate(boxpassword.Pace{DB: h.WorkspaceRepository().GetConnection, Secret: h.Config().Security.SecretKey, Log: h.Logger()})
+	}
 	return nil
 }

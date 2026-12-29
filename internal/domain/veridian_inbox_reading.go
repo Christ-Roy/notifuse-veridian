@@ -51,11 +51,26 @@ type VeridianInboxReading struct {
 	RepairedAt *time.Time `json:"repaired_at,omitempty"`
 }
 
-// VeridianIMAPAuthRefused reconnaît un refus d'identifiant dans l'erreur d'une relève (mailbox.Dial : « authentification IMAP: imap: NO … »).
-// Une coupure pendant la connexion porte le même préfixe sans la réponse NO : ce n'est pas un refus.
+// veridianIMAPNotAPassword : réponses NO d'un serveur occupé ou en panne (RFC 5530, et les phrases de Gmail et de Dovecot).
+var veridianIMAPNotAPassword = []string{"[unavailable]", "[inuse]", "[limit]", "[serverbug]", "too many", "temporar", "try again"}
+
+// VeridianIMAPAuthRefused reconnaît un refus d'identifiant dans l'erreur d'une relève (« authentification IMAP: imap: NO … » pour la boîte
+// de réception, « imap login …: imap: NO … » pour les rebonds et les réponses). Une coupure pendant la connexion porte le même préfixe sans
+// la réponse NO, et un serveur saturé répond NO à un bon mot de passe : ni l'un ni l'autre n'est un refus.
 func VeridianIMAPAuthRefused(lastError string) bool {
 	e := strings.ToLower(lastError)
-	return strings.Contains(e, "authentification imap: imap: no") || strings.Contains(e, "authenticationfailed")
+	if strings.Contains(e, "authenticationfailed") {
+		return true
+	}
+	if !strings.Contains(e, "authentification imap: imap: no") && !(strings.Contains(e, "imap login ") && strings.Contains(e, ": imap: no")) {
+		return false
+	}
+	for _, busy := range veridianIMAPNotAPassword {
+		if strings.Contains(e, busy) {
+			return false
+		}
+	}
+	return true
 }
 
 func veridianMailProvider(host string) string {
