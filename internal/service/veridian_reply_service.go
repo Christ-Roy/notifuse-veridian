@@ -345,12 +345,17 @@ func (s *VeridianReplyService) resolveRepliedAt(date time.Time) time.Time {
 }
 
 // exitActiveAutomations sort le contact de toutes ses automations actives avec
-// exit_reason='replied'. Idempotent : on ne touche que les ContactAutomation en statut
-// 'active' ; un re-passage ne trouve plus rien à exiter. Best-effort sur chaque erreur.
+// exit_reason='replied'. Idempotent : on ne touche que les ContactAutomation en cours
+// ('active', ou 'sending' quand le mail suivant attend déjà en file) ; un re-passage ne trouve
+// plus rien à exiter. Best-effort sur chaque erreur.
+//
+// 29/12/2026 : 'sending' était oublié (12 répondants mesurés en prod dans 5 espaces). La garde
+// finale empêchait bien l'envoi, mais elle ne passe qu'au tour de l'entrée : la personne restait
+// affichée en séquence des heures. L'entrée en file est toujours écartée par cette garde.
 func (s *VeridianReplyService) exitActiveAutomations(ctx context.Context, workspaceID, contactEmail string) {
 	cas, _, err := s.automationRepo.ListContactAutomations(ctx, workspaceID, domain.ContactAutomationFilter{
 		ContactEmail: contactEmail,
-		Status:       []domain.ContactAutomationStatus{domain.ContactAutomationStatusActive},
+		Status:       []domain.ContactAutomationStatus{domain.ContactAutomationStatusActive, domain.ContactAutomationStatusSending},
 		Limit:        1000,
 	})
 	if err != nil {
@@ -364,7 +369,7 @@ func (s *VeridianReplyService) exitActiveAutomations(ctx context.Context, worksp
 
 	reason := domain.ExitReasonReplied
 	for _, ca := range cas {
-		if ca.Status != domain.ContactAutomationStatusActive {
+		if ca.Status != domain.ContactAutomationStatusActive && ca.Status != domain.ContactAutomationStatusSending {
 			continue
 		}
 		ca.Status = domain.ContactAutomationStatusExited

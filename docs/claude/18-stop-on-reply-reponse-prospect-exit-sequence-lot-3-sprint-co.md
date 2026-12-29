@@ -27,8 +27,11 @@ du bounce-loop (Lot 2). Spec : mission Lot 3.
   timeline `email.replied` + **exit ACTIF** des automations actives du contact
   (`Status=Exited`, `ExitReason='replied'`, `IncrementAutomationStat("exited")`,
   timeline `automation.end`). Best-effort, **idempotent** (fast-path `HasReplied`
-  + `ON CONFLICT` + exit borné aux automations `active` → re-dispatch IMAP = 1
-  seul effet).
+  + `ON CONFLICT` + exit borné aux inscriptions `active` et `sending` → re-dispatch
+  IMAP = 1 seul effet). `sending` (mail suivant déjà en file) ajouté le 29/12/2026 :
+  12 répondants restaient affichés en séquence. L'entrée en file n'est pas retirée
+  sur le champ : la garde finale (`contact_replied`) passe après l'étalement et
+  l'écarte à son tour d'envoi, parfois des heures plus tard.
 - 🔌 **CONTRAT exit-on-replied pour le Lot 9** : `VeridianReplyService` implémente
   `service.ColdReplyChecker` (`HasReplied(ctx, workspaceID, email) (bool, error)`,
   défini par le Lot 9 dans `veridian_cold_exit.go`). Branché dans `app.go` via
