@@ -25,6 +25,9 @@ func TestDecodeDSN_Table(t *testing.T) {
 		{"trop gros", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.2.3", DiagnosticCode: "smtp; 552 message size exceeds fixed limit"}, "", CatMessageTropGros, "volumineux", ""},
 		{"limite de debit", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeveritySoft, DSNCode: "4.7.0", DiagnosticCode: "smtp; 421 4.7.0 Too many messages from your IP, rate limit exceeded"}, "", CatLimiteDebit, "limite le débit", ""},
 		{"adresse inexistante code vague", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.0.0", DiagnosticCode: "smtp; 550 User unknown in virtual mailbox table"}, "", CatAdresseInexistante, "Adresse inexistante", ""},
+		{"adresse inexistante sous 5.7.0", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.7.0", DiagnosticCode: "smtp; 550 no such address here"}, "", CatAdresseInexistante, "Adresse inexistante", ""},
+		{"expéditeur refusé sous 5.1.0", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.1.0", DiagnosticCode: "smtp; 501 5.1.0 PESVx9XvNiI7R Emetteur invalide, Veuillez"}, "", CatRefusPolitique, "Refus de politique", ""},
+		{"spf écrit par Orange", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.2.0", DiagnosticCode: "smtp; 501 5.2.0 Mail rejete. Mail rejected. SPF check failed"}, "", CatAuthentification, "authentification", ""},
 		{"livre", veridian_ndr.Result{IsNDR: true, DSNCode: "2.0.0"}, "Action: delivered\n", CatLivre, "Accusé de livraison", ""},
 		{"inconnu dur", veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.0.0", DiagnosticCode: "smtp; 554 non"}, "", CatInconnu, "raison non reconnue", ""},
 	}

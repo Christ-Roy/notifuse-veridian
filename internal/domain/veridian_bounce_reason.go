@@ -25,11 +25,12 @@ const (
 
 var (
 	// Le serveur dit que l'adresse n'existe pas. 5.1.1 et 5.1.10 ne disent rien d'autre (RFC 3463, Exchange Online).
-	veridianNoMailboxRe = regexp.MustCompile(`(?i)\b5\.1\.(?:1|10)\b|user unknown|unknown user|no such (?:user|recipient|mailbox)|user (?:does not|doesn't) exist|mailbox (?:not found|does not exist|doesn't exist)|recipient(?: address)? not found|account (?:that you tried to reach )?does not exist`)
+	veridianNoMailboxCodeRe = regexp.MustCompile(`\b5\.1\.(?:1|10)\b`)
+	veridianNoMailboxRe     = regexp.MustCompile(`(?i)user unknown|unknown user|no such (?:user|recipient|mailbox|address)|(?:user|recipient|address) (?:does not|doesn't) exist|no mailbox here by that name|mailbox (?:not found|does not exist|doesn't exist)|recipient(?: address)? not found|account (?:that you tried to reach )?does not exist`)
 	// Le domaine n'a pas de boîtes là où son MX mène. « relay access denied » n'est pas ici : son origine décide.
 	veridianNoDomainRe = regexp.MustCompile(`(?i)does not accept mail|\bnullmx\b|no such domain|domain (?:name )?not found|host or domain name not found|domain not in ovh system`)
 	// Le serveur parle de NOUS (adresse d'envoi, réputation, authentification) ou du contenu, jamais de l'existence de l'adresse.
-	veridianPolicyTextRe = regexp.MustCompile(`(?i)your ip address\b|\bbad reputation\b|sending ip\b|sender host blacklisted|black ?list|\bspamhaus\b|\bdnsbl\b|\bin an rbl\b|junkmail rejected|mail reject(?:ed|e)\.? .*\bspf\b|\bspf check failed|your access to (?:submit messages|this mail system)|message (?:rejected|refused) as spam`)
+	veridianPolicyTextRe = regexp.MustCompile(`(?i)your ip address\b|\bbad reputation\b|sending ip\b|sender host blacklisted|black ?list|\bspamhaus\b|\bdnsbl\b|\bin an rbl\b|junkmail rejected|mail reject(?:ed|e)\.? .*\bspf\b|\bspf check failed|your access to (?:submit messages|this mail system)|message (?:rejected|refused) as spam|detected your message as spam|\bemetteur (?:invalide|block|bloqu)|\bsender (?:address )?(?:rejected|unknown|not found|does not exist|doesn't exist|verify failed|verification failed)`)
 	// Peut changer : boîte fermée pour inactivité ou pleine, panne de DNS (SERVFAIL). Jamais une adresse morte.
 	veridianMailboxClosedRe = regexp.MustCompile(`(?i)servfail|blocked due to inactivity|mailbox (?:is )?(?:disabled|inactive)|over ?quota|mailbox (?:is )?full`)
 )
@@ -51,7 +52,7 @@ func VeridianBounceReasonOf(code, diagnostic string) VeridianBounceReason {
 		return VeridianBounceReasonPolicy
 	case veridianNoDomainRe.MatchString(text):
 		return VeridianBounceReasonNoDomain
-	case veridianNoMailboxRe.MatchString(text), isRecipientRejected541(code, diagnostic):
+	case veridianNoMailboxCodeRe.MatchString(text), veridianNoMailboxRe.MatchString(text), isRecipientRejected541(code, diagnostic):
 		return VeridianBounceReasonNoMailbox
 	}
 	return VeridianBounceReasonUnknown
@@ -65,3 +66,19 @@ func veridianClassifyPolicyText(subtype, diagnostic string) *BounceClassificatio
 	c := BounceClassificationPolicyRefusal
 	return &c
 }
+
+// veridianClassifyDeadAddressText : le serveur écrit que l'adresse n'existe pas, sous un code qui dit autre chose. Gmail pose « 5.7.0 » quand
+// la réponse du serveur distant n'a pas de code à elle (29/12/2026 : « 550 no such address here » passait pour un refus de politique, et la
+// personne restait envoyable). Les MOTS décident, pas un code cité au passage. Un code ou une réponse 4xx reste temporaire ; un refus qui parle de l'expéditeur est écarté
+// avant (veridianPolicyTextRe), une boîte pleine ou fermée aussi.
+func veridianClassifyDeadAddressText(subtype, diagnostic string) *BounceClassification {
+	if strings.HasPrefix(strings.TrimSpace(subtype), "4.") || veridianTemporaryReplyRe.MatchString(diagnostic) ||
+		!veridianNoMailboxRe.MatchString(diagnostic) || VeridianBounceReasonOf(subtype, diagnostic) != VeridianBounceReasonNoMailbox {
+		return nil
+	}
+	c := BounceClassificationHard
+	return &c
+}
+
+// Réponse SMTP temporaire en tête du diagnostic : « smtp; 450 4.1.1 … ».
+var veridianTemporaryReplyRe = regexp.MustCompile(`^\s*(?:[\w-]+;\s*)?4\d\d\b`)

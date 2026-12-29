@@ -277,6 +277,10 @@ func ClassifyBounce(in BounceInput) BounceClassification {
 		if c := veridianClassifyPolicyText(subtype, in.Diagnostic); c != nil {
 			return *c
 		}
+		// L'inverse : adresse inexistante écrite en toutes lettres sous un code 5.7.x (fiche 124).
+		if c := veridianClassifyDeadAddressText(subtype, in.Diagnostic); c != nil {
+			return *c
+		}
 		if c := classifyDSNCode(subtype); c != nil {
 			return *c
 		}

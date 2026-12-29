@@ -33,3 +33,13 @@ qu'elle n'existe pas, dans un espace, n'est plus écrite dans aucun autre. Seule
 **Au passage** : un refus de politique écrit sans code 5.7.x (« 554 your IP address has a bad reputation », « 501 Mail rejected. SPF »)
 passait pour un rebond dur. 94 personnes écartées à tort (relevé du 28/12, aucune remise). `ClassifyBounce` le reconnaît maintenant à son
 texte. Les refus « SPF » relevés venaient de la redirection du destinataire vers une autre messagerie, pas de nos domaines.
+
+**Le texte décide, dans les deux sens (29/12/2026)**. Gmail pose « 5.7.0 » quand la réponse du serveur distant n'a pas de code à elle :
+« 5.7.0 smtp; 550 no such address here » passait pour un refus de politique, et la personne restait envoyable. Une adresse inexistante
+écrite en toutes lettres est maintenant un rebond dur, quel que soit le code 5.x ; une réponse 4xx reste temporaire, un code cité au passage
+ne suffit pas. À l'inverse, un refus qui vise l'expéditeur ou le contenu (« Emetteur invalide », « Sender address rejected », « detected your
+message as spam ») n'est plus une adresse morte, même sous 5.1.x. L'écran (`mailbox/dsn.go`) suit la même règle. Relevé du 29/12 sur 1 307
+refus : 2 personnes dans le premier cas, 14 refus neufs dans l'autre, 25 textes coupés avant le motif (rapports d'avant le 24/12), donc non
+jugés. **Ne pas y ajouter** « Requested action not taken: mailbox unavailable » d'IONOS : son lien porte `i=ip`, mais sa page dit
+« inexistante, inactive ou bloquée ». Pour le passé : la réparation horaire (fiche 103, `envoye_livre`) rejoue
+les rebonds durs non appliqués, donc ferme d'elle-même les 2 personnes du premier cas ; les 14 de l'autre ne bougent pas seules.

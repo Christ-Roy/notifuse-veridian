@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/veridian_ndr"
 )
 
@@ -112,7 +113,7 @@ func detectProvider(s string) string {
 }
 
 var (
-	reUnknownUser = regexp.MustCompile(`(?i)(user unknown|unknown user|no such user|does not exist|doesn'?t exist|recipient (address )?(rejected|not found|unknown)|invalid (recipient|address|mailbox)|mailbox (not found|unavailable|does not exist|doesn'?t exist)|address (rejected|not found|unknown|does not exist)|no mailbox here|unknown (recipient|address)|n'existe pas|inconnu|account .*(disabled|does not exist)|recipientnotfound|nosuchuser)`)
+	reUnknownUser = regexp.MustCompile(`(?i)(user unknown|unknown user|no such (user|address|recipient|mailbox)|does not exist|doesn'?t exist|recipient (address )?(rejected|not found|unknown)|invalid (recipient|address|mailbox)|mailbox (not found|unavailable|does not exist|doesn'?t exist)|address (rejected|not found|unknown|does not exist)|no mailbox here|unknown (recipient|address)|n'existe pas|inconnu|account .*(disabled|does not exist)|recipientnotfound|nosuchuser)`)
 	reDisabled    = regexp.MustCompile(`(?i)(disabled|deactivated|suspended|inactive|not accepting (mail|messages)|account (has been )?closed|désactiv|suspendu)`)
 	reFull        = regexp.MustCompile(`(?i)(mailbox (is )?full|over ?quota|quota (exceeded|full)|insufficient (system )?storage|storage quota|boîte (pleine|saturée))`)
 	reTooBig      = regexp.MustCompile(`(?i)(message (size|too (large|big))|exceeds .*(size|limit)|too large|taille maximale)`)
@@ -158,6 +159,9 @@ func explain(d *DSN) (cat, reason, advice string) {
 	case reRelay.MatchString(diag):
 		return CatRelaisRefuse, "Le serveur du destinataire refuse de relayer le message" + who + " (adresse ou domaine mal routé).",
 			"Vérifier l'adresse du contact."
+	// Le classement des rebonds dit « politique » (fiche 124) : l'écran ne dit jamais « adresse morte » pour un refus de NOTRE adresse.
+	case hard && domain.VeridianBounceReasonOf(code, diag) == domain.VeridianBounceReasonPolicy && !reAuth.MatchString(diag):
+		return politiqueDure(who)
 	case strings.HasPrefix(code, "5.1.2") || reDomain.MatchString(diag):
 		return CatDomaineInexistant, "Le domaine de l'adresse n'existe pas ou ne reçoit pas de courrier" + who + ".",
 			"Adresse morte : le contact est sorti des séquences, à retirer de la liste."
@@ -178,8 +182,7 @@ func explain(d *DSN) (cat, reason, advice string) {
 			return CatReputation, "Refus temporaire pour cause de politique ou de réputation" + who + ".",
 				"Surveiller : plusieurs refus de ce type justifient de ralentir ce fournisseur."
 		}
-		return CatRefusPolitique, "Refus de politique" + who + " : le serveur du destinataire a rejeté le message comme indésirable ou à cause de la réputation d'envoi.",
-			"Ce n'est pas l'adresse qui est morte : ralentir le fournisseur concerné, vérifier le contenu et la réputation du domaine d'envoi."
+		return politiqueDure(who)
 	case reGrey.MatchString(diag) || strings.HasPrefix(code, "4.7") || strings.HasPrefix(code, "4.2.0"):
 		return CatGreylisting, "Greylisting ou refus temporaire" + who + " : le serveur demande de réessayer plus tard.",
 			"Rien à faire : le relais réessaie tout seul (2 à 15 minutes en général)."
@@ -197,6 +200,11 @@ func explain(d *DSN) (cat, reason, advice string) {
 	}
 	return CatInconnu, "Échec temporaire de remise" + who + " (raison non reconnue, voir le diagnostic).",
 		"Surveiller : le relais réessaie."
+}
+
+func politiqueDure(who string) (cat, reason, advice string) {
+	return CatRefusPolitique, "Refus de politique" + who + " : le serveur du destinataire a rejeté le message comme indésirable ou à cause de la réputation d'envoi.",
+		"Ce n'est pas l'adresse qui est morte : ralentir le fournisseur concerné, vérifier le contenu et la réputation du domaine d'envoi."
 }
 
 func truncate(s string, n int) string {
