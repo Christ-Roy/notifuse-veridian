@@ -134,6 +134,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
 - `123` **échec de notre côté** : essai rendu, boîte refusée (535) retenue ; **lecture refusée** visible, réparable
 - `124` **adresses mortes** communes à tous les espaces, route ODH
+- `125` **réserve de prospects** : avance par client, recharge, alerte
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel
