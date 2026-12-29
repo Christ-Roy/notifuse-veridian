@@ -484,3 +484,24 @@ func TestClassifyBounce_SMTP_PolicyTextBeforeCode(t *testing.T) {
 		t.Errorf("relais refusé par le destinataire : %v, attendu rebond dur", got)
 	}
 }
+
+// 29/12/2026 : l'ordre des règles SMTP. Le texte passe avant le code dans les deux sens ; les fournisseurs qui rendent leur propre verdict
+// ne sont pas concernés.
+func TestClassifyBounce_TexteAvantCode(t *testing.T) {
+	const morte, nous = "smtp; 550 no such address here", "smtp; 501 5.1.0 Emetteur invalide, Veuillez"
+	for _, c := range []struct {
+		nom  string
+		in   BounceInput
+		want BounceClassification
+	}{
+		{"adresse inexistante sous 5.7.0", BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.7.0", Diagnostic: morte}, BounceClassificationHard},
+		{"refus de politique sans adresse en cause", BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.7.1", Diagnostic: "smtp; 554 5.7.1 Spam message rejected"}, BounceClassificationPolicyRefusal},
+		{"expéditeur en cause sous 5.1.0", BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.1.0", Diagnostic: nous}, BounceClassificationPolicyRefusal},
+		{"boîte pleine, même « inconnue »", BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.2.2", Diagnostic: "smtp; 552 5.2.2 user unknown or mailbox full"}, BounceClassificationSoftCount},
+		{"SES garde son verdict", BounceInput{Provider: EmailProviderKindSES, Type: "Transient", Subtype: "General", Diagnostic: morte}, BounceClassificationSoftCount},
+	} {
+		if got := ClassifyBounce(c.in); got != c.want {
+			t.Errorf("%s : %v, attendu %v", c.nom, got, c.want)
+		}
+	}
+}

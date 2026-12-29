@@ -484,6 +484,39 @@ func TestVeridianReply_Process_NotAReply_NoOp(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// 29/12/2026 : la réponse arrive par la relève alors que la relance attend déjà en file (inscription « sending », 12 cas en prod).
+// La personne sort sur-le-champ ; avant, seule une inscription « active » sortait.
+func TestVeridianReply_Process_ExitsEnrollmentWaitingInQueue(t *testing.T) {
+	m, ctrl := newReplyTestMocks(t)
+	defer ctrl.Finish()
+	node := "email-r3"
+	ca := &domain.ContactAutomation{ID: "ca1", AutomationID: "auto1", ContactEmail: "prospect@acme.fr", Status: domain.ContactAutomationStatusSending, CurrentNodeID: &node}
+
+	m.messageRepo.EXPECT().FindContactEmailByMessageID(gomock.Any(), replyWS, "sent-uuid-1").Return("prospect@acme.fr", true, nil)
+	m.replyRepo.EXPECT().HasReplied(gomock.Any(), replyWS, "prospect@acme.fr").Return(false, nil)
+	m.replyRepo.EXPECT().MarkReplied(gomock.Any(), replyWS, gomock.Any()).Return(nil)
+	m.timelineRepo.EXPECT().Create(gomock.Any(), replyWS, gomock.Any()).Return(nil).Times(2)
+	// Le faux dépôt filtre comme le vrai : sans « sending » dans la demande, il ne rend personne.
+	m.autoRepo.EXPECT().ListContactAutomations(gomock.Any(), replyWS, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, f domain.ContactAutomationFilter) ([]*domain.ContactAutomation, int, error) {
+			for _, st := range f.Status {
+				if st == ca.Status {
+					return []*domain.ContactAutomation{ca}, 1, nil
+				}
+			}
+			return nil, 0, nil
+		})
+	m.autoRepo.EXPECT().UpdateContactAutomation(gomock.Any(), replyWS, ca).Return(nil)
+	m.autoRepo.EXPECT().IncrementAutomationStat(gomock.Any(), replyWS, "auto1", "exited").Return(nil)
+
+	require.NoError(t, m.svc.ProcessInboundMessage(context.Background(), &domain.VeridianIMAPMessage{
+		WorkspaceID: replyWS, From: "prospect@acme.fr", Subject: "Re: x", InReplyTo: "<sent-uuid-1@send.veridian.site>",
+	}))
+	assert.Equal(t, domain.ContactAutomationStatusExited, ca.Status)
+	require.NotNil(t, ca.ExitReason)
+	assert.Equal(t, domain.ExitReasonReplied, *ca.ExitReason)
+}
+
 func TestVeridianReply_Process_TwiceSameReply_OneExit(t *testing.T) {
 	// Simule un re-dispatch IMAP (MarkSeen raté) : 2 appels Process sur la même
 	// réponse → au 2e, HasReplied=true coupe tout. Idempotence métier garantie.
