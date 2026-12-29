@@ -1,4 +1,7 @@
 # ============================================================================
+# ARCHIVÉ le 29/12/2026 : l'espace "coldtunnel" n'existe plus en production, sa prospection vit dans "robertbrunon".
+# Gardé pour mémoire. notifuse-iac.sh refuse tout manifeste de iac/archive/ : l'appliquer recréerait l'espace.
+# ============================================================================
 # IAC — Workspace cold "coldtunnel" (prod Notifuse)
 # ============================================================================
 # Manifeste DÉCLARATIF idempotent de la config cold outreach.

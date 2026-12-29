@@ -148,6 +148,13 @@ python3 -c 'import json,sys;assert any(s["is_default"] for s in json.load(sys.st
 python3 -c 'import json,sys;p=json.load(sys.stdin)["provider"];assert p["smtp"]["skip_tls_verify"] is True and p["smtp"]["ehlo_hostname"]=="smtp.example.com"' <<<"$EMAIL_CREATE"; chk "body email create : contrat TLS privé"
 python3 -c 'import json,sys;p=json.load(sys.stdin)["provider"];assert p["veridian_warmup_schedule"]==[1,2,3] and p["veridian_excluded_provider_classes"]==["google","microsoft"] and p["veridian_anti_hash_enabled"] is True' <<<"$EMAIL_CREATE"; chk "body email create : garde-fous cold complets"
 
+# --- Garde : jamais de manifeste par défaut, jamais une archive ---------------
+refuse() { local out; out=$("$SCRIPT_DIR/notifuse-iac.sh" "${@:2}" 2>&1 </dev/null) && return 1; grep -q "$1" <<<"$out"; }
+refuse 'manifeste obligatoire' plan;  chk "plan sans manifeste : refusé"
+refuse 'manifeste obligatoire' apply --env prod --yes;  chk "apply sans manifeste : refusé"
+refuse 'manifeste archivé' apply --yes --manifest "$SCRIPT_DIR/../../iac/archive/coldtunnel.yaml";  chk "manifeste archivé : refusé"
+[ ! -e "$SCRIPT_DIR/../../iac/coldtunnel" ];  chk "coldtunnel n'est plus un manifeste vivant"
+
 echo "----"
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = "0" ]

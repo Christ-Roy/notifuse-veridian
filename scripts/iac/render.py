@@ -5,7 +5,7 @@ But (Robert 2026-06-15) : « tout poser comme IAC idempotent pour avoir d'un
 coup d'œil notre contenu et l'éditer facilement depuis des fichiers ».
 
 Ce module est la BRIQUE de rendu du CLI plan/apply (notifuse-iac.sh) :
-  - lit le YAML déclaratif (iac/coldtunnel/workspace.yaml),
+  - lit le YAML déclaratif (iac/<espace>/workspace.yaml),
   - résout les placeholders ${VAR} depuis l'environnement (chargé par le
     wrapper bash depuis ~/credentials/.all-creds.env),
   - émet un JSON normalisé sur stdout.

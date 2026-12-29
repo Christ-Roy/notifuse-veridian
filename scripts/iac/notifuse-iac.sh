@@ -5,7 +5,7 @@
 # But (Robert 2026-06-15) : « tout poser comme IAC idempotent pour avoir d'un
 # coup d'œil notre contenu et l'éditer facilement depuis des fichiers ».
 #
-# Applique le manifeste DÉCLARATIF iac/coldtunnel/workspace.yaml contre l'API
+# Applique un manifeste DÉCLARATIF (iac/<espace>/workspace.yaml, toujours nommé) contre l'API
 # Notifuse (POST /api/<resource>.<verb>) de façon idempotente :
 #   plan   : montre le diff entre l'état déclaré et l'état réel (read-only).
 #   apply  : converge l'état réel vers le déclaré (upsert, jamais de doublon).
@@ -27,8 +27,8 @@
 # (settings cold) exige aussi une session user, pas un api_key.
 #
 # Usage :
-#   notifuse-iac.sh plan  [--env staging|prod] [--manifest PATH]
-#   notifuse-iac.sh apply [--env staging|prod] [--manifest PATH] [--yes]
+#   notifuse-iac.sh plan  --manifest PATH [--env staging|prod]
+#   notifuse-iac.sh apply --manifest PATH [--env staging|prod] [--yes]
 #
 # Env requis (chargés depuis ~/credentials/.all-creds.env si présent) :
 #   NOTIFUSE_HUB_API_SECRET   secret HMAC Hub→Notifuse (provision + owner login)
@@ -41,11 +41,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DEFAULT_MANIFEST="$REPO_ROOT/iac/coldtunnel/workspace.yaml"
 CREDS_FILE="${CREDS_FILE:-$HOME/credentials/.all-creds.env}"
 
 ENV_NAME="staging"
-MANIFEST="$DEFAULT_MANIFEST"
+MANIFEST=""
 ASSUME_YES=0
 CMD="${1:-}"
 shift || true
@@ -65,8 +64,11 @@ ok()   { printf '%s[iac]%s %s\n' "$c_grn" "$c_off" "$*" >&2; }
 warn() { printf '%s[iac]%s %s\n' "$c_yel" "$c_off" "$*" >&2; }
 fail() { printf '%s[iac] FAIL:%s %s\n' "$c_red" "$c_off" "$*" >&2; exit 1; }
 
-case "$CMD" in plan|apply) ;; *) fail "usage: notifuse-iac.sh {plan|apply} [--env staging|prod] [--manifest PATH] [--yes]";; esac
+case "$CMD" in plan|apply) ;; *) fail "usage: notifuse-iac.sh {plan|apply} --manifest PATH [--env staging|prod] [--yes]";; esac
+# 29/12 : le défaut visait un espace supprimé, un `apply` nu l'aurait recréé. Le manifeste se nomme, une archive se refuse.
+[ -n "$MANIFEST" ] || fail "manifeste obligatoire : --manifest iac/<espace>/workspace.yaml"
 [ -f "$MANIFEST" ] || fail "manifeste introuvable: $MANIFEST"
+case "$(realpath "$MANIFEST")" in "$REPO_ROOT"/iac/archive/*) fail "manifeste archivé, son espace n'existe plus : $MANIFEST";; esac
 
 # --- Cible -------------------------------------------------------------------
 case "$ENV_NAME" in
