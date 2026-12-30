@@ -28,13 +28,13 @@ import {
 describe('Connecter Gmail (fiche 112)', () => {
   it('ouvre le consentement du Hub avec la page de retour encodée', () => {
     const retour = 'https://notifuse.app.veridian.site/console/workspace/ws1/sending-profiles'
-    expect(urlConnexionGmail('https://app.veridian.site/', retour)).toBe(
-      'https://app.veridian.site/api/gmail/connect?return=' + encodeURIComponent(retour)
+    expect(urlConnexionGmail('https://app.veridian.site/', retour, 'fr')).toBe(
+      'https://app.veridian.site/api/gmail/connect?return=' + encodeURIComponent(retour) + '&hl=fr'
     )
   })
 
   it('prend le Hub de prod quand le serveur ne le donne pas', () => {
-    expect(urlConnexionGmail(undefined, 'https://x/y')).toMatch(new RegExp('^' + VERIDIAN_HUB_DEFAUT + '/api/gmail/connect'))
+    expect(urlConnexionGmail(undefined, 'https://x/y', 'en')).toMatch(new RegExp('^' + VERIDIAN_HUB_DEFAUT + '/api/gmail/connect'))
   })
 
   it('le retour est la page sans ses paramètres', () => {
@@ -108,6 +108,22 @@ describe('la carte « Connecter Gmail »', () => {
     act(() => screen.getByRole('button', { name: 'Continue with Google' }).click())
     expect(open).toHaveBeenCalledTimes(1)
     expect(open.mock.calls[0][0]).toMatch(/^https:\/\/hub\.exemple\/api\/gmail\/connect\?return=/)
+  })
+
+  it('l écran Google s ouvre dans la langue de la console', async () => {
+    const open = vi.fn().mockReturnValue({})
+    vi.stubGlobal('open', open)
+    try {
+      for (const langue of ['fr', 'en']) {
+        act(() => i18n.loadAndActivate({ locale: langue, messages: {} }))
+        const { unmount } = rendre(<VeridianConnectGmail workspaceId="ws" onConnected={vi.fn()} />)
+        act(() => screen.getByRole('button', { name: 'Continue with Google' }).click())
+        expect(new URL(open.mock.lastCall?.[0]).searchParams.get('hl')).toBe(langue)
+        unmount()
+      }
+    } finally {
+      act(() => i18n.loadAndActivate({ locale: 'en', messages: {} }))
+    }
   })
 
   it('sur la page, « Connecter Gmail » explique d abord et n ouvre pas Google', async () => {

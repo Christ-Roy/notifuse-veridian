@@ -3495,7 +3495,7 @@ msgstr "Créer un accès"
 
 #: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "Create an app password named “Veridian”."
-msgstr "Créez un mot de passe d'application nommé « Veridian »."
+msgstr "Créez un mot de passe d'application nommé « Veridian »."
 
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Create an email template"
@@ -11012,6 +11012,8 @@ msgid "Recipients are grouped by their mailbox provider. Two independent limits 
 msgstr "Les destinataires sont regroupés par fournisseur de messagerie. Deux limites indépendantes protègent votre réputation : le débit par minute plafonne la VITESSE d'envoi vers chaque groupe, tandis que le plafond quotidien limite le VOLUME TOTAL envoyé à ce groupe en une journée (par exemple « 1 email/jour vers Google », impossible à exprimer en débit par minute). Les deux s'appliquent ensemble et la plus stricte l'emporte. Le plafond quotidien par destinataire (en haut de cette section) limite le nombre d'emails qu'une même adresse peut recevoir par jour, pour ne pas harceler le même contact. Le pixel de suivi d'ouverture est désactivé par défaut chez Google et Microsoft car il peut nuire à votre réputation d'expéditeur ; il reste activé chez les petits fournisseurs. Le suivi des clics sur les liens n'est jamais affecté : il reste activé partout."
 
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
+#: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
 #: src/components/settings/veridian_sending_domains.tsx
 #: src/pages/BroadcastsPage.tsx
 msgid "Recommended"
@@ -11026,8 +11028,8 @@ msgstr "Gagnant recommandé"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 #: src/components/sending_profiles/veridian_sending_setup.tsx
-msgid "Recommended, no password"
-msgstr "Recommandé, sans mot de passe"
+#~ msgid "Recommended, no password"
+#~ msgstr "Recommandé, sans mot de passe"
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Recommended. Start with p=none, then move to p=quarantine once the reports are clean. If one already exists, keep it."

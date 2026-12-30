@@ -70,6 +70,8 @@ try {
   const tel = await ouvrir({ width: 390, height: 844 }, { deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   await tel.getByText(TITRE).waitFor({ timeout: 40000 })
   await tel.waitForTimeout(1200)
+  // 30/12/2026 : l'étiquette « Recommandé, sans mot de passe » coupait le titre en « Connecter G… » sur téléphone.
+  dire(await tel.locator('[data-veridian-choix="connecter-gmail"] .ant-card-head-title').evaluate((e) => e.scrollWidth <= e.clientWidth), 'téléphone : le titre de la carte Gmail est entier')
   dire(await tel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'téléphone : rien ne déborde')
   await capture(tel, 'telephone')
 } catch (e) {

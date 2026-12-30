@@ -255,7 +255,7 @@ export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, 
         size="small"
         data-testid="choice-gmail-hub"
         title={t`Connect Gmail`}
-        extra={<Tag color="green" style={{ marginInlineEnd: 0 }}>{t`Recommended, no password`}</Tag>}
+        extra={<Tag color="green" style={{ marginInlineEnd: 0 }}>{t`Recommended`}</Tag>}
       >
         <VeridianConnectGmail
           workspaceId={workspaceId}

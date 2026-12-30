@@ -11012,6 +11012,8 @@ msgid "Recipients are grouped by their mailbox provider. Two independent limits 
 msgstr "Recipients are grouped by their mailbox provider. Two independent limits protect your reputation: the per-minute rate caps the SPEED of sending toward each group, while the daily cap limits the TOTAL VOLUME sent to that group in a single day (e.g. \"1 email/day toward Google\" — impossible to express as a per-minute rate). Both apply together, and the stricter one wins. The per-recipient daily cap (top of this section) limits how many emails a single address can receive per day to avoid harassing the same contact. The open-tracking pixel is kept OFF on Google/Microsoft by default because it can hurt your sender reputation there; it stays ON for smaller providers. Link click tracking is never affected — it stays ON everywhere."
 
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
+#: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
 #: src/components/settings/veridian_sending_domains.tsx
 #: src/pages/BroadcastsPage.tsx
 msgid "Recommended"
@@ -11026,8 +11028,8 @@ msgstr "Recommended Winner"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 #: src/components/sending_profiles/veridian_sending_setup.tsx
-msgid "Recommended, no password"
-msgstr "Recommended, no password"
+#~ msgid "Recommended, no password"
+#~ msgstr "Recommended, no password"
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Recommended. Start with p=none, then move to p=quarantine once the reports are clean. If one already exists, keep it."

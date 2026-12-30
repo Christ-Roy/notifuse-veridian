@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, Modal, Space, Typography } from 'antd'
 import { InboxOutlined, MailOutlined, SendOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
+import { i18n } from '@lingui/core'
 import { emailProfilesCreateService, type GmailAccounts } from '../../services/api/veridian_email_profiles'
 import { veridianApi } from '../../services/api/veridian'
 import { VeridianGoogleButton } from './veridian_google_button'
@@ -18,10 +19,10 @@ export const MESSAGE_GMAIL = 'veridian-gmail-relie'
 export type MailStatus = 'connected' | 'denied' | 'limit_reached' | 'deja_relie' | 'expired' | 'invalid_state' | 'oauth_failed'
 const STATUTS: MailStatus[] = ['connected', 'denied', 'limit_reached', 'deja_relie', 'expired', 'invalid_state', 'oauth_failed']
 
-/** L'adresse du consentement au Hub, qui revient sur `retour` (https, hôte autorisé par le Hub). */
-export function urlConnexionGmail(hubUrl: string | undefined, retour: string): string {
+/** L'adresse du consentement au Hub, qui revient sur `retour` (https, hôte autorisé par le Hub). `langue` : celle de l'écran Google. */
+export function urlConnexionGmail(hubUrl: string | undefined, retour: string, langue: string): string {
   const base = (hubUrl || VERIDIAN_HUB_DEFAUT).replace(/\/+$/, '')
-  return `${base}/api/gmail/connect?return=${encodeURIComponent(retour)}`
+  return `${base}/api/gmail/connect?return=${encodeURIComponent(retour)}&hl=${encodeURIComponent(langue)}`
 }
 
 /** Réponse du serveur ramenée à une forme sûre : une réponse incomplète (serveur ancien, proxy) ne casse jamais la page. */
@@ -152,7 +153,7 @@ function useConnexionGmail({ workspaceId, onConnected }: Props) {
   }, [conclure])
 
   const ouvrir = () => {
-    const url = urlConnexionGmail(hub.current, urlRetour(window.location))
+    const url = urlConnexionGmail(hub.current, urlRetour(window.location), i18n.locale)
     const fenetre = window.open(url, 'veridian-gmail', 'width=520,height=680')
     if (!fenetre) window.location.assign(url) // fenêtre surgissante bloquée : on y va, le retour conclut
   }
@@ -194,11 +195,11 @@ export function VeridianGmailTerms() {
   const { t } = useLingui()
   return (
     <Space direction="vertical" size={8} data-veridian-gmail-terms>
-      <div style={{ display: 'flex', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
         <SendOutlined style={{ marginTop: 4 }} />
         <Typography.Text strong>{t`Veridian sends in your name and does not read your mailbox.`}</Typography.Text>
       </div>
-      <div style={{ display: 'flex', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
         <InboxOutlined style={{ marginTop: 4 }} />
         <Typography.Text type="secondary">
           {t`Replies arrive in Veridian, not in your Gmail. To receive them in Gmail too, add an app password later.`}

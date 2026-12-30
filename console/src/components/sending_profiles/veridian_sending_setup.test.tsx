@@ -73,7 +73,7 @@ describe('Reliez la boîte qui enverra vos mails', () => {
     )
     expect(cartes).toEqual(['connecter-gmail', 'gmail-mot-de-passe', 'autre-fournisseur'])
     expect(accueil()).toBeInTheDocument()
-    expect(document.querySelector('[data-veridian-choix="connecter-gmail"]')?.textContent).toContain('Recommended, no password')
+    expect(document.querySelector('[data-veridian-choix="connecter-gmail"]')?.textContent).toContain('Recommended')
   })
 
   it('espace avec une boîte reliée : ni bannière, ni étape', async () => {

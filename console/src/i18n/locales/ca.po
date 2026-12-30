@@ -11012,6 +11012,8 @@ msgid "Recipients are grouped by their mailbox provider. Two independent limits 
 msgstr ""
 
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
+#: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
 #: src/components/settings/veridian_sending_domains.tsx
 #: src/pages/BroadcastsPage.tsx
 msgid "Recommended"
@@ -11026,8 +11028,8 @@ msgstr "Guanyador recomanat"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 #: src/components/sending_profiles/veridian_sending_setup.tsx
-msgid "Recommended, no password"
-msgstr ""
+#~ msgid "Recommended, no password"
+#~ msgstr ""
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Recommended. Start with p=none, then move to p=quarantine once the reports are clean. If one already exists, keep it."

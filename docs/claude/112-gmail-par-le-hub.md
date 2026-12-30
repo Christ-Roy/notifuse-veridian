@@ -61,7 +61,7 @@ Robert, 30/12 : « au pire ils ont l'app password pour avoir le read aussi ». L
 ## La carte
 
 `VeridianConnectGmail` (accueil, assistant) et `VeridianConnectGmailButton` (page, dans une fenêtre) : mêmes deux phrases, même bouton
-(`veridian_google_button.tsx`, charte Google : fond blanc, « G » en couleurs, « Continuer avec Google »). L'adresse du Hub est lue d'avance : une attente
+(`veridian_google_button.tsx`, écran Google dans la langue de la console, `&hl=`, charte Google : fond blanc, « G » en couleurs, « Continuer avec Google »). L'adresse du Hub est lue d'avance : une attente
 au clic fait bloquer la fenêtre par Safari. Plusieurs écrans peuvent écouter le retour : un seul profil est demandé.
 
 ## Relier n'est pas prospecter (21/12/2026)

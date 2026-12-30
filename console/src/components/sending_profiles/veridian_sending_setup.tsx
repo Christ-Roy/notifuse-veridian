@@ -94,7 +94,7 @@ export function VeridianSendingSetup({ workspaceId, integrations, onChanged, own
             size="small"
             data-veridian-choix="connecter-gmail"
             title={t`Connect Gmail`}
-            extra={<Tag color="green" style={{ marginInlineEnd: 0 }}>{t`Recommended, no password`}</Tag>}
+            extra={<Tag color="green" style={{ marginInlineEnd: 0 }}>{t`Recommended`}</Tag>}
           >
             <VeridianConnectGmail workspaceId={workspaceId} onConnected={onChanged} />
           </Card>
