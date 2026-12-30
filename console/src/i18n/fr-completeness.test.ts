@@ -94,7 +94,9 @@ describe('complétude du catalogue français (écran Intégrations et sidebar)',
     expect(fr.get('Window closed until {time}')).toBe("Fenêtre fermée jusqu'à {time}")
     expect(fr.get('Sending profiles')).toBe("Profils d'envoi")
     expect(fr.get('Anti-spam gateways')).toBe('Passerelles anti-spam')
-    expect(fr.get('Soon')).toBe('Bientôt')
+    // Gmail par Google est ouvert à tous depuis le 30/12/2026 : ce que la carte promet doit exister en français.
+    expect(fr.get('Veridian sends in your name and does not read your mailbox.')).toBe('Veridian envoie en votre nom et ne lit pas votre boîte.')
+    expect(fr.get('Continue with Google')).toBe('Continuer avec Google')
     // chaque variable {x} du message source existe dans la traduction
     for (const e of entries) {
       if (!e.refs.some((r) => /sending_profiles\//.test(r)) || e.msgstr === '') continue

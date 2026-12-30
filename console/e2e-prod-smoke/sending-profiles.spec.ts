@@ -127,7 +127,7 @@ test.describe('Production build — page Profils d\'envoi', () => {
     // la sidebar porte l'entrée, sélectionnée
     await expect(page.locator('.ant-menu-item-selected').getByText('Sending profiles')).toBeVisible()
 
-    // assistant: trois choix, OAuth grisé
+    // assistant: trois choix
     await page.getByRole('button', { name: /Add a profile/ }).first().click()
     await expect(page.getByTestId('choice-smtp-imap')).toBeVisible()
     await page.getByTestId('choice-gmail-app-password').click()
@@ -158,7 +158,11 @@ test.describe('Production build — page Profils d\'envoi', () => {
 
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/profils-fr.png`, fullPage: true })
     await page.getByRole('button', { name: /Ajouter un profil/ }).first().click()
-    await expect(page.getByText('Bientôt')).toBeVisible()
+    const gmail = page.getByTestId('choice-gmail-hub')
+    await expect(gmail.getByRole('button', { name: 'Continuer avec Google' })).toBeVisible()
+    await expect(gmail).toContainText('Veridian envoie en votre nom et ne lit pas votre boîte.')
+    await expect(gmail).toContainText('Les réponses arrivent dans Veridian, pas dans votre Gmail.')
+    await expect(page.getByText('Bientôt')).toHaveCount(0)
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/assistant-fr.png` })
 
     expect(await findVisibleLinguiHashes(page)).toEqual([])
