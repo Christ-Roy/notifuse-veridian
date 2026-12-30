@@ -7,9 +7,9 @@
 //
 // Le composant reste monté même quand une boîte est reliée : l'assistant peut encore afficher son essai d'envoi.
 import { lazy, Suspense, useState } from 'react'
-import { Alert, Button, Card, Modal, Space, Typography } from 'antd'
+import { Alert, Button, Card, Modal, Space, Tag, Typography } from 'antd'
 import { useLingui } from '@lingui/react/macro'
-import { VeridianConnectGmailButton, statutRetour } from './veridian_connect_gmail'
+import { VeridianConnectGmail, statutRetour } from './veridian_connect_gmail'
 import type { Choice } from './veridian_profile_wizard'
 import {
   accueilFerme,
@@ -90,11 +90,13 @@ export function VeridianSendingSetup({ workspaceId, integrations, onChanged, own
           <Text>
             {t`Your emails leave from a mailbox you link here. Choose yours, in this order. The first option is the simplest.`}
           </Text>
-          <Card size="small" data-veridian-choix="connecter-gmail" title={t`Connect Gmail`}>
-            <Text>{t`Recommended. You authorise Google directly: no password to type.`}</Text>
-            <div style={{ marginTop: 12 }}>
-              <VeridianConnectGmailButton workspaceId={workspaceId} onConnected={onChanged} />
-            </div>
+          <Card
+            size="small"
+            data-veridian-choix="connecter-gmail"
+            title={t`Connect Gmail`}
+            extra={<Tag color="green" style={{ marginInlineEnd: 0 }}>{t`Recommended, no password`}</Tag>}
+          >
+            <VeridianConnectGmail workspaceId={workspaceId} onConnected={onChanged} />
           </Card>
           <Card size="small" data-veridian-choix="gmail-mot-de-passe" title={t`Gmail with an app password`}>
             <Text>{t`Your Gmail address and a 16-character code created in your Google account.`}</Text>

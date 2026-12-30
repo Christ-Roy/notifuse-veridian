@@ -1,4 +1,4 @@
-// Veridian fork — bouton « Connecter Gmail » (19/12/2026, VER-289, fiche 112).
+// Veridian fork — « Connecter Gmail » (19/12/2026, VER-289, fiche 112). Ouvert à tous depuis l'accord de Google (30/12/2026).
 //
 // Le consentement Google se fait AU HUB (scope gmail.send seul), dans une fenêtre surgissante : Google refuse
 // d'être affiché dans un cadre. Le Hub revient sur cette page avec ?mail_status=… ; la fenêtre prévient la page
@@ -6,11 +6,12 @@
 // serveur lit lui-même au Hub le Gmail relié de la personne : aucune adresse, aucun mot de passe ne transite ici.
 // Fenêtre surgissante bloquée : la page part au Hub et revient, le profil est créé au retour, de même.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { App, Button, Space, Typography } from 'antd'
-import { GoogleOutlined } from '@ant-design/icons'
+import { App, Button, Modal, Space, Typography } from 'antd'
+import { InboxOutlined, MailOutlined, SendOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 import { emailProfilesCreateService, type GmailAccounts } from '../../services/api/veridian_email_profiles'
 import { veridianApi } from '../../services/api/veridian'
+import { VeridianGoogleButton } from './veridian_google_button'
 
 export const VERIDIAN_HUB_DEFAUT = 'https://app.veridian.site'
 export const MESSAGE_GMAIL = 'veridian-gmail-relie'
@@ -23,7 +24,6 @@ export function urlConnexionGmail(hubUrl: string | undefined, retour: string): s
   return `${base}/api/gmail/connect?return=${encodeURIComponent(retour)}`
 }
 
-/** « 2 / 5 Gmail connected » (limite du plan au Hub), « 2 Gmail connected » sans limite, rien sans boîte. */
 /** Réponse du serveur ramenée à une forme sûre : une réponse incomplète (serveur ancien, proxy) ne casse jamais la page. */
 export function comptesSurs(r: unknown): GmailAccounts | null {
   if (!r || typeof r !== 'object' || !Array.isArray((r as GmailAccounts).comptes)) return null
@@ -47,7 +47,12 @@ interface Props {
   onConnected: () => void
 }
 
-export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) {
+// L'accueil, l'assistant et la page peuvent écouter ensemble : un seul profil est demandé par connexion, et un seul message s'affiche.
+const creations = new Map<string, Promise<unknown>>()
+const CLE_MESSAGE = 'veridian-gmail'
+
+/** La connexion d'un Gmail par le Hub : ouvre Google, conclut au retour, compte les boîtes reliées. */
+function useConnexionGmail({ workspaceId, onConnected }: Props) {
   const { message } = App.useApp()
   const { t } = useLingui()
 
@@ -70,6 +75,8 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
   const [busy, setBusy] = useState(false)
   const [comptes, setComptes] = useState<GmailAccounts | null>(null)
   const traite = useRef(false)
+  // Lue d'avance : au clic, la fenêtre s'ouvre tout de suite. Après une attente réseau, Safari la bloque.
+  const hub = useRef<string | undefined>(undefined)
 
   const relire = useCallback(async () => {
     try {
@@ -81,17 +88,30 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
 
   useEffect(() => {
     void relire()
+    veridianApi
+      .getMode()
+      .then((mode) => {
+        hub.current = mode?.hub_url
+      })
+      .catch(() => {
+        hub.current = undefined // le Hub de production sert par défaut
+      })
   }, [relire])
 
   const creer = useCallback(async () => {
     setBusy(true)
+    let demande = creations.get(workspaceId)
+    if (!demande) {
+      demande = emailProfilesCreateService.create({ workspace_id: workspaceId, type: 'gmail_hub' }).finally(() => creations.delete(workspaceId))
+      creations.set(workspaceId, demande)
+    }
     try {
-      await emailProfilesCreateService.create({ workspace_id: workspaceId, type: 'gmail_hub' })
-      message.success(t`Gmail connected. No campaign uses it until you add it to the rotation.`)
+      await demande
+      message.success({ key: CLE_MESSAGE, content: t`Gmail connected. No campaign uses it until you add it to the rotation.` })
       onConnected()
       void relire()
     } catch (err) {
-      message.error(err instanceof Error ? err.message : t`The Gmail profile could not be created`)
+      message.error({ key: CLE_MESSAGE, content: err instanceof Error ? err.message : t`The Gmail profile could not be created` })
     } finally {
       setBusy(false)
     }
@@ -100,7 +120,7 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
   const conclure = useCallback(
     (s: MailStatus) => {
       if (s === 'connected') void creer()
-      else message.warning(messageStatut(s))
+      else message.warning({ key: CLE_MESSAGE, content: messageStatut(s) })
     },
     [creer, message, t]
   )
@@ -131,18 +151,18 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
     return () => window.removeEventListener('message', ecoute)
   }, [conclure])
 
-  const ouvrir = async () => {
-    let hubUrl: string | undefined
-    try {
-      hubUrl = (await veridianApi.getMode()).hub_url
-    } catch {
-      hubUrl = undefined
-    }
-    const url = urlConnexionGmail(hubUrl, urlRetour(window.location))
+  const ouvrir = () => {
+    const url = urlConnexionGmail(hub.current, urlRetour(window.location))
     const fenetre = window.open(url, 'veridian-gmail', 'width=520,height=680')
     if (!fenetre) window.location.assign(url) // fenêtre surgissante bloquée : on y va, le retour conclut
   }
 
+  return { busy, comptes, ouvrir }
+}
+
+/** Les boîtes reliées face à la limite du plan, et celles à reconnecter. */
+function VeridianGmailCount({ comptes }: { comptes: GmailAccounts | null }) {
+  const { t } = useLingui()
   const n = comptes?.comptes.length ?? 0
   const limite = comptes?.limite ?? null
   const compteur =
@@ -152,12 +172,9 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
         ? t`${n} Gmail connected`
         : t`${n} / ${limite} Gmail connected`
   const aReconnecter = (comptes?.comptes ?? []).filter((c) => c.needs_reauth).map((c) => c.email)
-  const plein = comptes?.limite != null && comptes.comptes.length >= comptes.limite
+  const plein = limite !== null && n >= limite
   return (
-    <Space direction="vertical" size={0} align="end">
-      <Button icon={<GoogleOutlined />} loading={busy} onClick={ouvrir} data-veridian-connect-gmail>
-        {t`Connect Gmail`}
-      </Button>
+    <>
       {compteur && (
         <Typography.Text type={plein ? 'warning' : 'secondary'} style={{ fontSize: 12 }} data-veridian-gmail-count>
           {compteur}
@@ -168,6 +185,66 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
           {t`To reconnect: ${aReconnecter.join(', ')}`}
         </Typography.Text>
       )}
+    </>
+  )
+}
+
+/** Ce que la personne sait AVANT d'aller chez Google : ce que Veridian fait de sa boîte, et où arrivent les réponses. */
+export function VeridianGmailTerms() {
+  const { t } = useLingui()
+  return (
+    <Space direction="vertical" size={8} data-veridian-gmail-terms>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <SendOutlined style={{ marginTop: 4 }} />
+        <Typography.Text strong>{t`Veridian sends in your name and does not read your mailbox.`}</Typography.Text>
+      </div>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <InboxOutlined style={{ marginTop: 4 }} />
+        <Typography.Text type="secondary">
+          {t`Replies arrive in Veridian, not in your Gmail. To receive them in Gmail too, add an app password later.`}
+        </Typography.Text>
+      </div>
     </Space>
+  )
+}
+
+function VeridianConnectGmailPanel({ busy, comptes, ouvrir }: ReturnType<typeof useConnexionGmail>) {
+  return (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <VeridianGmailTerms />
+      <Space size={12} wrap>
+        <VeridianGoogleButton onClick={ouvrir} loading={busy} />
+        <VeridianGmailCount comptes={comptes} />
+      </Space>
+    </Space>
+  )
+}
+
+/** Les conditions et le bouton Google, à poser dans une carte (accueil, assistant). */
+export function VeridianConnectGmail(props: Props) {
+  return <VeridianConnectGmailPanel {...useConnexionGmail(props)} />
+}
+
+/** Le bouton de la page « Profils d'envoi » : il dit d'abord ce qui va se passer, puis envoie chez Google. */
+export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) {
+  const { t } = useLingui()
+  const [ouvert, setOuvert] = useState(false)
+  const connecte = useCallback(() => {
+    setOuvert(false)
+    onConnected()
+  }, [onConnected])
+  const connexion = useConnexionGmail({ workspaceId, onConnected: connecte })
+  return (
+    <>
+      <Space direction="vertical" size={0} align="end">
+        <Button icon={<MailOutlined />} loading={connexion.busy} onClick={() => setOuvert(true)}>
+          {t`Connect Gmail`}
+        </Button>
+        <VeridianGmailCount comptes={connexion.comptes} />
+      </Space>
+      <Modal open={ouvert} title={t`Connect Gmail`} onCancel={() => setOuvert(false)} footer={null} width={480}>
+        <VeridianConnectGmailPanel {...connexion} />
+      </Modal>
+    </>
   )
 }

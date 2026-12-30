@@ -35,6 +35,7 @@ vi.mock('../services/api/veridian_email_profiles', async () => {
       create: vi.fn(),
       gmailAccounts: vi.fn().mockResolvedValue({ comptes: [], limite: 5 }),
       disconnectGmail: vi.fn().mockResolvedValue({ disconnected: true }),
+      readGmail: vi.fn(),
       useSendingPassword: vi.fn()
     }
   }
@@ -259,6 +260,47 @@ describe('page Profils d\'envoi', () => {
     expect(vi.mocked(emailProfilesCreateService.disconnectGmail).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(deleteProfile).mock.invocationCallOrder[0]
     )
+  })
+
+  describe('un Gmail relié qui est aussi lu', () => {
+    const boite = { integration_id: 'b1', name: 'Gmail', host: 'imap.gmail.com', address: 'r@gmail.com', folder: 'INBOX', linked_profiles: ['gm'] }
+    const montrer = (autre = false) => {
+      vi.mocked(workspaceService.deleteIntegration).mockResolvedValue({} as never)
+      vi.mocked(emailProfilesOverviewService.get).mockResolvedValue({
+        ...overview,
+        profiles: [
+          profile('gm', { name: 'Gmail r@gmail.com', type: 'gmail_hub', return_inbox: boite as never }),
+          ...(autre ? [profile('autre', { return_inbox: boite as never })] : [])
+        ]
+      })
+      renderPage()
+      return screen.findByTestId('profile-card-gm')
+    }
+    const deconnecter = async (card: HTMLElement) => {
+      await user.click(within(card).getByRole('button', { name: 'Disconnect' }))
+      const confirm = await screen.findAllByRole('button', { name: 'Disconnect' })
+      await user.click(confirm[confirm.length - 1])
+      await waitFor(() => expect(deleteProfile).toHaveBeenCalledWith('ws-1', 'gm'))
+    }
+
+    it('arrêter de lire supprime la boîte, jamais le profil', async () => {
+      const card = await montrer()
+      await user.click(within(card).getByRole('button', { name: 'Stop reading this mailbox' }))
+      await user.click(await screen.findByRole('button', { name: 'Stop reading' }))
+      await waitFor(() => expect(workspaceService.deleteIntegration).toHaveBeenCalledWith({ workspace_id: 'ws-1', integration_id: 'b1' }))
+      expect(deleteProfile).not.toHaveBeenCalled()
+    })
+
+    it('déconnecter arrête aussi la lecture', async () => {
+      await deconnecter(await montrer())
+      await waitFor(() => expect(workspaceService.deleteIntegration).toHaveBeenCalledWith({ workspace_id: 'ws-1', integration_id: 'b1' }))
+    })
+
+    it('déconnecter garde la boîte si un autre profil s en sert', async () => {
+      await deconnecter(await montrer(true))
+      expect(await screen.findByText('Gmail disconnected')).toBeInTheDocument()
+      expect(workspaceService.deleteIntegration).not.toHaveBeenCalled()
+    })
   })
 
   it('une réponse incomplète du Hub laisse la page entière (bouton sans compteur)', async () => {

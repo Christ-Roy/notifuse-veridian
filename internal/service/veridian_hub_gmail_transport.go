@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
+
+	"github.com/wneessen/go-mail"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
@@ -63,4 +66,23 @@ func veridianDefaultReplyTo(request domain.SendEmailProviderRequest) string {
 		return request.EmailOptions.ReplyTo
 	}
 	return domain.VeridianReplyAddressFor(request.IntegrationID, request.MessageID, veridianReplyDomainNow())
+}
+
+// veridianSetReplyTo pose le Reply-To. Quand la personne fait AUSSI lire son Gmail (30/12/2026, boîte de lecture liée au profil), la réponse
+// doit y arriver : l'en-tête porte alors son adresse, puis l'adresse à jeton. Le prospect répond aux deux ; la copie du MX garde le
+// rattachement exact à l'envoi même si le mot de passe d'application est révoqué, et les deux copies (même Message-ID) n'en font qu'une.
+func veridianSetReplyTo(msg *mail.Msg, request domain.SendEmailProviderRequest) error {
+	replyTo := request.EmailOptions.ReplyTo
+	if err := msg.ReplyTo(replyTo); err != nil { // valide l'adresse, dans tous les cas
+		return err
+	}
+	p := request.Provider
+	if !p.VeridianIsHubGmailProfile() || p.VeridianReturnIMAPIntegrationID == "" {
+		return nil
+	}
+	own := strings.ToLower(strings.TrimSpace(p.SMTP.Username))
+	if _, _, ours := domain.VeridianParseReplyAddress(replyTo, veridianReplyDomainNow()); !ours || !strings.Contains(own, "@") {
+		return nil // Reply-To choisi par la personne : respecté tel quel
+	}
+	return msg.SetAddrHeader(mail.HeaderReplyTo, "<"+own+">", "<"+replyTo+">")
 }

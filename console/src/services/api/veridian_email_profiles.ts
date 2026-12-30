@@ -314,6 +314,14 @@ export const emailProfilesCreateService = {
       workspace_id: workspaceId,
       integration_id: inboxId
     }),
+  // Fiche 112 : lit aussi les réponses dans le Gmail relié (mot de passe d'application essayé une fois, même profil). Vide : rattache la
+  // boîte que l'espace lit déjà à cette adresse.
+  readGmail: (workspaceId: string, integrationId: string, appPassword: string) =>
+    api.post<{ applied: boolean; imap_integration_id: string }>('/api/veridian/emailProfiles.readGmail', {
+      workspace_id: workspaceId,
+      integration_id: integrationId,
+      app_password: appPassword
+    }),
   disconnectGmail: (workspaceId: string, integrationId: string) =>
     api.post<{ disconnected: boolean }>('/api/veridian/emailProfiles.disconnectGmail', {
       workspace_id: workspaceId,

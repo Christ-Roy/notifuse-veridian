@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	netmail "net/mail"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -112,4 +114,47 @@ func TestVeridianDefaultReplyTo_JetonDeLEnvoi(t *testing.T) {
 	SetVeridianReplyDomain("")
 	assert.Equal(t, "", veridianReplyDomainNow())
 	assert.Equal(t, "", veridianDefaultReplyTo(req), "domaine de réponse éteint : rien n'est imposé")
+}
+
+// 30/12/2026 : le Gmail lu en plus reçoit aussi la réponse ; l'adresse à jeton reste, pour le rattachement exact.
+func TestVeridianReplyTo_GmailAussiQuandIlEstLu(t *testing.T) {
+	SetVeridianReplyDomain("reponses.veridian.site")
+	defer SetVeridianReplyDomain("")
+	const jeton = "f13750fc807a+1b2c3d4e-0000-4000-8000-00000000abcd@reponses.veridian.site"
+	mime := func(t *testing.T, change func(*domain.SendEmailProviderRequest)) *netmail.Message {
+		t.Helper()
+		f := &fauxHubMail{}
+		SetVeridianHubMail(f)
+		defer SetVeridianHubMail(nil)
+		req := domain.SendEmailProviderRequest{WorkspaceID: "ws", IntegrationID: "f13750fc-807a-4ff3-9365-d414db051d19",
+			MessageID: "ws_1b2c3d4e-0000-4000-8000-00000000abcd", FromAddress: "r@gmail.com", FromName: "R", To: "p@exemple.fr",
+			Subject: "Bonjour", Content: "<p>Bonjour</p>", Provider: hubProvider()}
+		if change != nil {
+			change(&req)
+		}
+		require.NoError(t, NewSMTPService(&noopLogger{}).SendEmail(context.Background(), req))
+		require.Len(t, f.envois, 1)
+		m, err := netmail.ReadMessage(strings.NewReader(f.envois[0][2]))
+		require.NoError(t, err)
+		require.Len(t, m.Header["Reply-To"], 1, "un seul en-tête Reply-To")
+		return m
+	}
+	adresses := func(t *testing.T, m *netmail.Message) (out []string) {
+		l, err := m.Header.AddressList("Reply-To")
+		require.NoError(t, err)
+		for _, a := range l {
+			out = append(out, a.Address)
+		}
+		return out
+	}
+	lu := func(r *domain.SendEmailProviderRequest) { r.Provider.VeridianReturnIMAPIntegrationID = "boite" }
+
+	assert.Equal(t, []string{jeton}, adresses(t, mime(t, nil)), "Gmail non lu : notre adresse seule, comme avant")
+	deux := adresses(t, mime(t, lu))
+	assert.Equal(t, []string{"r@gmail.com", jeton}, deux)
+	assert.Equal(t, []string{"1b2c3d4e-0000-4000-8000-00000000abcd"}, domain.VeridianReplyTokensIn(deux), "la copie lue dans Gmail porte aussi le jeton")
+	assert.Equal(t, []string{"moi@client.fr"}, adresses(t, mime(t, func(r *domain.SendEmailProviderRequest) {
+		lu(r)
+		r.EmailOptions.ReplyTo = "moi@client.fr"
+	})), "un Reply-To choisi est respecté")
 }

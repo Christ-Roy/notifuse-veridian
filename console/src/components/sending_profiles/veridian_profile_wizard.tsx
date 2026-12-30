@@ -29,6 +29,8 @@ import {
   gmailAccountTypeMaxDailyCap,
   type GmailAccountType
 } from '../settings/veridian_email_profiles'
+import { VeridianConnectGmail } from './veridian_connect_gmail'
+import { GMAIL_APP_PASSWORDS_URL, GMAIL_TWO_STEP_URL } from './veridian_gmail_links'
 import { setRotation, testProfile } from './veridian_profile_ops'
 import { setUsageWithConfirmation } from './veridian_usage_confirm'
 
@@ -47,8 +49,6 @@ const askUsageConfirmation = (message: string) =>
     })
   })
 
-export const GMAIL_APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords'
-export const GMAIL_TWO_STEP_URL = 'https://myaccount.google.com/signinoptions/two-step-verification'
 
 export type Choice = 'smtp_imap' | 'gmail_app_password'
 type Stage = 'choose' | 'form' | 'testing' | 'result'
@@ -252,6 +252,20 @@ export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, 
   const chooser = (
     <Space direction="vertical" size={12} style={{ width: '100%' }}>
       <Card
+        size="small"
+        data-testid="choice-gmail-hub"
+        title={t`Connect Gmail`}
+        extra={<Tag color="green" style={{ marginInlineEnd: 0 }}>{t`Recommended, no password`}</Tag>}
+      >
+        <VeridianConnectGmail
+          workspaceId={workspaceId}
+          onConnected={() => {
+            onChanged()
+            close()
+          }}
+        />
+      </Card>
+      <Card
         hoverable
         size="small"
         data-testid="choice-smtp-imap"
@@ -268,20 +282,6 @@ export function VeridianProfileWizard({ open, workspaceId, ownerEmail, onClose, 
         title={t`Gmail with an app password`}
       >
         <Text>{t`Your Gmail address and a 16-character app password. SMTP and IMAP are set up together.`}</Text>
-      </Card>
-      <Card
-        size="small"
-        data-testid="choice-gmail-oauth"
-        style={{ opacity: 0.55, cursor: 'not-allowed' }}
-        title={
-          <Space>
-            {t`Gmail with OAuth`}
-            <Tag>{t`Soon`}</Tag>
-          </Space>
-        }
-        aria-disabled="true"
-      >
-        <Text type="secondary">{t`Sign in with Google, without any password. Not available yet.`}</Text>
       </Card>
     </Space>
   )

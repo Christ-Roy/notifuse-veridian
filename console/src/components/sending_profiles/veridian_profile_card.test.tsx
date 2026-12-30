@@ -45,8 +45,22 @@ describe('carte de profil: identité', () => {
   it('Gmail relié au Hub : réponses reçues par Veridian, jamais « aucune boîte liée » (fiche 112)', () => {
     renderCard(profile('a', { name: 'Gmail r@veridian.site', type: 'gmail_hub', return_inbox: null }))
     expect(screen.getByTestId('inbox-hub-replies')).toBeTruthy()
+    expect(screen.getByText('Replies arrive in Veridian, not in this Gmail.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Read replies in this mailbox too' })).toBeEnabled()
     expect(screen.queryByText('No linked inbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeTruthy()
+  })
+
+  it('Gmail relié et lu : les réponses arrivent aux deux endroits, et la lecture s arrête d un geste', () => {
+    renderCard(
+      profile('a', {
+        type: 'gmail_hub',
+        return_inbox: { integration_id: 'b1', name: 'Gmail', host: 'imap.gmail.com', address: 'r@gmail.com', folder: 'INBOX', linked_profiles: ['a'] }
+      } as never)
+    )
+    expect(screen.getByTestId('inbox-hub-read').textContent).toContain('both in this Gmail and in Veridian')
+    expect(screen.getByRole('button', { name: 'Stop reading this mailbox' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Read replies in this mailbox too' })).toBeNull()
   })
 
   it('type SMTP et Gmail OAuth', () => {

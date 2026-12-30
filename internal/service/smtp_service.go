@@ -451,7 +451,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	request.EmailOptions.ReplyTo = veridianDefaultReplyTo(request) // Veridian VER-296 : réponses sur notre domaine, fiche 112
 	// Add Reply-To if specified
 	if request.EmailOptions.ReplyTo != "" {
-		if err := msg.ReplyTo(request.EmailOptions.ReplyTo); err != nil {
+		if err := veridianSetReplyTo(msg, request); err != nil {
 			return fmt.Errorf("invalid reply-to address: %w", err)
 		}
 	}

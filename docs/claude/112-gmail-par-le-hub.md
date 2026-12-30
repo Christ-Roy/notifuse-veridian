@@ -20,7 +20,8 @@ Gmail sont tenus par profil et affichés. Contrat : `veridian-hub/docs/CONTRAT-M
 - **Plusieurs boîtes (VER-297, comme lemlist)** : une personne relie autant de Gmail que son plan le permet (limite du
   Hub : freemium 5, `provisionne_max` illimité ; 6e : `?mail_status=limit_reached`). Une boîte reliée par une autre
   personne : `deja_relie`. Un clic crée un profil par boîte reliée qui n'en a pas encore (rejouable, par `account_id`).
-- **Avant l'approbation Google : 100 utilisateurs à vie** sur le projet ; ne relier que nos boîtes de test.
+- **Ouvert à tous** (30/12/2026) : Google a approuvé `gmail.send` pour le projet `veridian-envoi-gmail`. Plus de limite de 100 personnes ni de boîtes
+  réservées ; aucune condition dans la console. 🔴 Ne toucher ni à l'écran de consentement ni aux portées du projet : cela rouvre une vérification.
 - **Déconnecter** : `emailProfiles.disconnectGmail` révoque au Hub (seule la personne qui a relié), puis la console
   supprime le profil. `emailProfiles.gmailAccounts` : boîtes reliées, limite, profil de l'espace qui emploie chacune.
 - **Auth** : jeton `mcps_` du compte de service de Mail (portée `mail:envoi`), `client_credentials`, en cache jusqu'à une
@@ -40,6 +41,28 @@ Gmail sont tenus par profil et affichés. Contrat : `veridian-hub/docs/CONTRAT-M
 - Le MX (`mxgate.Profiles.WithReplyDomain`) range `<id>@` dans la boîte du profil, quel que soit l'espace ; aucune autre
   adresse du domaine n'est reçue (550, pas d'attrape-tout). Rapprochement par Message-ID cité, sortie de séquence et
   classement (`104`) : inchangés.
+
+- **Le client ne voit pas ces réponses dans son Gmail**, sauf s'il ajoute la lecture ci-dessous. La carte le dit AVANT la connexion. La redirection (`78`)
+  ne remplace pas : elle refuse l'adresse d'envoi du profil.
+
+## Lire aussi les réponses dans ce Gmail (30/12/2026)
+
+Robert, 30/12 : « au pire ils ont l'app password pour avoir le read aussi ». La lecture par Google (CASA) reste pour plus tard.
+
+- Geste sur la carte du profil, `POST /api/veridian/emailProfiles.readGmail` (`internal/veridian/boxpassword/gmailread.go`, CLI `profiles:read-gmail`) :
+  le mot de passe d'application est essayé UNE fois sur `imap.gmail.com`. Accepté, la boîte IMAP et son lien au **même** profil s'écrivent ensemble ;
+  refusé ou muet, rien ne change. Une boîte déjà lue dans l'espace se rattache, jamais une seconde. L'envoi reste par le Hub. Administrateur seulement.
+- **Une boîte liée change le Reply-To** (`veridianSetReplyTo`) : `<son Gmail>, <adresse à jeton>`. Le prospect répond aux deux. La copie du MX garde le
+  rattachement exact même si le mot de passe est révoqué ; la copie Gmail porte le même jeton dans « À » ; même Message-ID, un seul mail affiché (`dedupsql`).
+- Une boîte Gmail ne garde que les réponses et les refus liés à nos envois (`mailbox/scope.go`) : le courrier privé n'est pas rangé.
+- La lecture apporte aussi les **refus d'adresse** : Google les renvoie dans le Gmail de l'expéditeur, que Mail ne voit pas sans elle.
+- « Arrêter de lire » supprime la boîte et son mot de passe ; « Déconnecter » aussi. L'éditeur du profil ne montre ni serveur ni mot de passe.
+
+## La carte
+
+`VeridianConnectGmail` (accueil, assistant) et `VeridianConnectGmailButton` (page, dans une fenêtre) : mêmes deux phrases, même bouton
+(`veridian_google_button.tsx`, charte Google : fond blanc, « G » en couleurs, « Continuer avec Google »). L'adresse du Hub est lue d'avance : une attente
+au clic fait bloquer la fenêtre par Safari. Plusieurs écrans peuvent écouter le retour : un seul profil est demandé.
 
 ## Relier n'est pas prospecter (21/12/2026)
 
@@ -65,4 +88,5 @@ tient aussi 450 / 1 800 sur 24 h glissantes : il reste l'arbitre (429).
 | Transport, Reply-To par défaut | `internal/service/veridian_hub_gmail_transport.go` (2 lignes dans `smtp_service.go`) |
 | Création `gmail_hub` | `internal/service/veridian_email_profile_create_service.go` |
 | Domaine de réponse au MX | `internal/veridian/mxgate/directory.go`, `module/module.go` |
-| Bouton | `console/src/components/sending_profiles/veridian_connect_gmail.tsx` |
+| Carte, bouton Google | `console/src/components/sending_profiles/veridian_connect_gmail.tsx`, `veridian_google_button.tsx` |
+| Lecture en option | `internal/veridian/boxpassword/gmailread.go`, `veridian_read_gmail.tsx` |

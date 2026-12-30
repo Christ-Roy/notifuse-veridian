@@ -70,6 +70,16 @@ describe('tiroir Modifier', () => {
     expect(screen.getByLabelText('smtp-host')).toHaveValue('smtp.exemple.fr')
   })
 
+  it('Gmail relié au Hub : ni serveur, ni mot de passe, ni adresse à changer (fiche 112)', async () => {
+    renderDrawer(profile('a', { type: 'gmail_hub' }))
+    expect(await screen.findByLabelText('sender-email-0')).toBeDisabled()
+    expect(screen.queryByLabelText('smtp-host')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('smtp-password')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('return-inbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add a sender' })).not.toBeInTheDocument()
+    expect(screen.getByText(/sends through the Gmail you authorised at Google/)).toBeInTheDocument()
+  })
+
   it('les réglages avancés sont repliés', async () => {
     renderDrawer()
     await screen.findByLabelText('profile-name')

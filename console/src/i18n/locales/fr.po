@@ -64,8 +64,8 @@ msgid "(original: {0})"
 msgstr "(original : {0})"
 
 #: src/components/sending_profiles/veridian_profile_card.tsx
-msgid "(reply address on our domain, filed in the inbox and classified)"
-msgstr "(adresse de réponse sur notre domaine, rangées dans la boîte de réception et classées)"
+#~ msgid "(reply address on our domain, filed in the inbox and classified)"
+#~ msgstr "(adresse de réponse sur notre domaine, rangées dans la boîte de réception et classées)"
 
 #: src/components/veridian_soft_delete_banner.tsx
 #: src/components/veridian_soft_delete_banner.tsx
@@ -370,7 +370,7 @@ msgstr "{minutes}m {remainingSeconds}s"
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
 msgid "{n} / {limite} Gmail connected"
-msgstr "{n} / {limite} Gmail connectés"
+msgstr "Gmail connectés : {n} sur {limite}"
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "{n} contacts"
@@ -378,7 +378,7 @@ msgstr "{n} contacts"
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
 msgid "{n} Gmail connected"
-msgstr "{n} Gmail connectés"
+msgstr "Gmail connectés : {n}"
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "{name}: rate ÷{factor}, {reason}"
@@ -1370,6 +1370,10 @@ msgstr "Toujours fournir des polices de secours pour une meilleure compatibilit�
 msgid "Amazon SES"
 msgstr "Amazon SES"
 
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "An app password opens the whole mailbox. Veridian only keeps your contacts' replies and undelivered notices, never the rest of your mail."
+msgstr "Un mot de passe d'application ouvre toute la boîte. Veridian n'en garde que les réponses de vos contacts et les avis de non-remise, jamais le reste de votre courrier."
+
 #: src/components/contacts/ExportContactsModal.tsx
 msgid "An error occurred during export"
 msgstr "Une erreur est survenue pendant l'exportation"
@@ -1527,6 +1531,7 @@ msgid "API Token"
 msgstr "Jeton API"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "App password (16 characters)"
 msgstr "Mot de passe d'application (16 caractères)"
 
@@ -2340,6 +2345,7 @@ msgstr "Performance des campagnes"
 #: src/components/sending_profiles/veridian_profile_card.tsx
 #: src/components/sending_profiles/veridian_profile_card.tsx
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 #: src/components/settings/ApiAgentsSettings.tsx
 #: src/components/settings/ApiAgentsSettings.tsx
 #: src/components/settings/CustomFieldsConfiguration.tsx
@@ -2369,6 +2375,7 @@ msgstr "Performance des campagnes"
 #: src/pages/BroadcastsPage.tsx
 #: src/pages/BroadcastsPage.tsx
 #: src/pages/ListsPage.tsx
+#: src/pages/SendingProfilesPage.tsx
 #: src/pages/SendingProfilesPage.tsx
 #: src/pages/TemplatesPage.tsx
 #: src/pages/TransactionalNotificationsPage.tsx
@@ -3026,6 +3033,8 @@ msgid "Connect each output to the next node using the handles on the block."
 msgstr "Reliez chaque sortie au nœud suivant avec les poignées du bloc."
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+#: src/components/sending_profiles/veridian_profile_wizard.tsx
 #: src/components/sending_profiles/veridian_sending_setup.tsx
 msgid "Connect Gmail"
 msgstr "Connecter Gmail"
@@ -3260,9 +3269,9 @@ msgstr "Arborescence de la structure du contenu"
 msgid "Continue"
 msgstr "Continuer"
 
-#: src/components/veridian_oauth_buttons.tsx
-#~ msgid "Continue with Google"
-#~ msgstr "Continuer avec Google"
+#: src/components/sending_profiles/veridian_google_button.tsx
+msgid "Continue with Google"
+msgstr "Continuer avec Google"
 
 #: src/components/veridian_oauth_buttons.tsx
 #~ msgid "Continue with Microsoft"
@@ -3483,6 +3492,10 @@ msgstr "Créez d'abord un profil d'envoi : c'est la boîte mail depuis laquelle 
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "Create an access"
 msgstr "Créer un accès"
+
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Create an app password named “Veridian”."
+msgstr "Créez un mot de passe d'application nommé « Veridian »."
 
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "Create an email template"
@@ -6530,8 +6543,8 @@ msgid "Gmail with an app password"
 msgstr "Gmail avec un mot de passe d'application"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
-msgid "Gmail with OAuth"
-msgstr "Gmail avec OAuth"
+#~ msgid "Gmail with OAuth"
+#~ msgstr "Gmail avec OAuth"
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Gmail, app password"
@@ -6576,8 +6589,12 @@ msgid "Google (Gmail / Workspace)"
 msgstr "Google (Gmail / Workspace)"
 
 #: src/components/sending_profiles/veridian_profile_card.tsx
-msgid "Google access is revoked, then the profile is deleted. Refused while messages are still queued."
-msgstr "L'accès Google est révoqué, puis le profil est supprimé. Refusé tant que des messages sont en file."
+msgid "Google access is revoked, then the profile and its reading are deleted. Refused while messages are still queued."
+msgstr "L'accès Google est révoqué, puis le profil et sa lecture sont supprimés. Refusé tant que des messages sont en file."
+
+#: src/components/sending_profiles/veridian_profile_card.tsx
+#~ msgid "Google access is revoked, then the profile is deleted. Refused while messages are still queued."
+#~ msgstr "L'accès Google est révoqué, puis le profil est supprimé. Refusé tant que des messages sont en file."
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
 msgid "Google access was not granted: nothing was connected."
@@ -6589,9 +6606,17 @@ msgstr "L'accès Google n'a pas été accordé : rien n'a été connecté."
 #~ msgid "Google app password is required"
 #~ msgstr "Le mot de passe d'application Google est requis"
 
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Google did not answer. Nothing was changed: try again in a moment."
+msgstr "Google n'a pas répondu. Rien n'a changé : réessayez dans un instant."
+
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
 msgid "Google refused the connection: try again in a moment."
 msgstr "Google a refusé la connexion : réessayez dans un instant."
+
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Google refuses this app password. Check the 16 characters and that it belongs to {address}. Nothing was changed."
+msgstr "Google refuse ce mot de passe d'application. Vérifiez les 16 caractères et qu'il appartient bien à {address}. Rien n'a changé."
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Google Workspace"
@@ -9530,6 +9555,7 @@ msgid "Only the workspace owner can create a shared access."
 msgstr "Seul le propriétaire de l'espace de travail peut créer un accès partagé."
 
 #: src/components/sending_profiles/veridian_profile_card.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "Only the workspace owner or an admin can change profiles"
 msgstr "Seul le propriétaire de l'espace ou un admin peut modifier les profils"
 
@@ -9541,6 +9567,7 @@ msgid "Only the workspace owner or an admin can modify integrations"
 msgstr "Seuls le propriétaire de l'espace ou un admin peuvent modifier les intégrations"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "Open 2-step verification"
 msgstr "Ouvrir la validation en 2 étapes"
 
@@ -9562,6 +9589,7 @@ msgid "Open Gmail > your picture > Add another account > Other. Do not pick Goog
 msgstr "Ouvrez Gmail > votre photo > Ajouter un autre compte > Autre. Ne choisissez pas Google."
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "Open Google app passwords"
 msgstr "Ouvrir les mots de passe d'application Google"
 
@@ -9883,10 +9911,15 @@ msgstr "Mot de passe"
 #~ msgid "Password: the one shown when this access was created. It cannot be shown again. If you lost it, create a new access."
 #~ msgstr "Mot de passe : celui qui a été affiché à la création de cet accès. Il ne peut pas être affiché de nouveau. Si vous l'avez perdu, créez un nouvel accès."
 
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Paste its 16 characters here. Your usual Gmail password does not work."
+msgstr "Collez ici ses 16 caractères. Votre mot de passe Gmail habituel ne fonctionne pas."
+
 #~ msgid "Paste the 16-character password generated by Google. Spaces are removed automatically."
 #~ msgstr "Collez le mot de passe de 16 caractères généré par Google. Les espaces sont supprimés automatiquement."
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "Paste the app password"
 msgstr "Collez le mot de passe d'application"
 
@@ -10844,9 +10877,18 @@ msgstr "Lecture et envoi, jusqu'à {cap} par jour"
 msgid "Read only"
 msgstr "Lecture seule"
 
+#: src/components/sending_profiles/veridian_profile_card.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Read replies in this mailbox too"
+msgstr "Lire aussi les réponses dans cette boîte"
+
 #: src/components/sending_profiles/veridian_inbox_reading.tsx
 msgid "Read this inbox with the sending password?"
 msgstr "Lire cette boîte avec le mot de passe d'envoi ?"
+
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Read this mailbox"
+msgstr "Lire cette boîte"
 
 #: src/components/sending_profiles/veridian_inbox_reading.tsx
 msgid "Read with the sending password since {since}: the server refused the previous reading password."
@@ -10982,13 +11024,18 @@ msgstr "Recommandé"
 msgid "Recommended Winner"
 msgstr "Gagnant recommandé"
 
+#: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_sending_setup.tsx
+msgid "Recommended, no password"
+msgstr "Recommandé, sans mot de passe"
+
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Recommended. Start with p=none, then move to p=quarantine once the reports are clean. If one already exists, keep it."
 msgstr "Recommandé. Commencez en p=none, passez à p=quarantine quand les rapports sont propres. S'il en existe déjà un, gardez-le."
 
 #: src/components/sending_profiles/veridian_sending_setup.tsx
-msgid "Recommended. You authorise Google directly: no password to type."
-msgstr "Recommandé. Vous autorisez Google directement : aucun mot de passe à saisir."
+#~ msgid "Recommended. You authorise Google directly: no password to type."
+#~ msgstr "Recommandé. Vous autorisez Google directement : aucun mot de passe à saisir."
 
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
@@ -11294,6 +11341,18 @@ msgstr "Les réponses et les rejets ne sont plus vus : une personne qui vous a r
 msgid "Replies and bounces will no longer be read from {0}."
 msgstr "Les réponses et les rejets ne seront plus lus depuis {0}."
 
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Replies arrive both in this Gmail and in Veridian."
+msgstr "Les réponses arrivent dans ce Gmail et dans Veridian."
+
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Replies arrive in Veridian, not in this Gmail."
+msgstr "Les réponses arrivent dans Veridian, pas dans ce Gmail."
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Replies arrive in Veridian, not in your Gmail. To receive them in Gmail too, add an app password later."
+msgstr "Les réponses arrivent dans Veridian, pas dans votre Gmail. Pour les recevoir aussi dans Gmail, vous pourrez ajouter un mot de passe d'application."
+
 #: src/components/prospection/veridian_prospection_replies.tsx
 msgid "Replies by sequence"
 msgstr "Réponses par séquence"
@@ -11303,8 +11362,8 @@ msgid "Replies counted in the total that no live sequence carries (contacts of d
 msgstr "Réponses comptées dans le total qu'aucune séquence vivante ne porte (contacts de séquences supprimées, rattachement par expéditeur)."
 
 #: src/components/sending_profiles/veridian_profile_card.tsx
-msgid "Replies received by Veridian"
-msgstr "Réponses reçues par Veridian"
+#~ msgid "Replies received by Veridian"
+#~ msgstr "Réponses reçues par Veridian"
 
 #: src/components/mail/veridian_inbox_tile.tsx
 msgid "Replies to handle"
@@ -11317,6 +11376,10 @@ msgstr "Réponses à traiter : {count}. Ouvrir la boîte de réception."
 #: src/components/mail/veridian_inbox_tile.tsx
 msgid "Replies to handle: 1. Open the inbox."
 msgstr "Réponses à traiter : 1. Ouvrir la boîte de réception."
+
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Replies to your next emails will arrive both in {address} and in Veridian, without duplicates."
+msgstr "Les réponses à vos prochains mails arriveront dans {address} et dans Veridian, sans doublon."
 
 #: src/components/mail/veridian_mail_reply.tsx
 #: src/components/mail/veridian_mail_reply.tsx
@@ -12445,6 +12508,10 @@ msgstr "API d'envoi"
 msgid "Sending API / SMTP Bridge"
 msgstr "API d'envoi / SMTP Bridge"
 
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Sending does not change. You can stop this at any time from the profile."
+msgstr "L'envoi ne change pas. Vous pourrez arrêter cette lecture à tout moment depuis le profil."
+
 #: src/components/settings/SettingsSidebar.tsx
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Sending domains"
@@ -12929,8 +12996,8 @@ msgid "Sign in with a code sent by email (account without Veridian)"
 msgstr "Se connecter avec un code reçu par mail (compte sans Veridian)"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
-msgid "Sign in with Google, without any password. Not available yet."
-msgstr "Connexion avec Google, sans mot de passe. Pas encore disponible."
+#~ msgid "Sign in with Google, without any password. Not available yet."
+#~ msgstr "Connexion avec Google, sans mot de passe. Pas encore disponible."
 
 #: src/pages/CreateWorkspacePage.tsx
 msgid "Sign in with magic link"
@@ -13183,8 +13250,8 @@ msgid "Something went wrong. Try again."
 msgstr "Une erreur est survenue. Réessayez."
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
-msgid "Soon"
-msgstr "Bientôt"
+#~ msgid "Soon"
+#~ msgstr "Bientôt"
 
 #: src/components/mail/veridian_mail_filters.tsx
 msgid "Sort"
@@ -13362,6 +13429,18 @@ msgstr "Encore à envoyer"
 #: src/components/prospection/veridian_prospection_stock.tsx
 msgid "Stock by recipient provider"
 msgstr "Stock par fournisseur destinataire"
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "Stop reading"
+msgstr "Arrêter la lecture"
+
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Stop reading this mailbox"
+msgstr "Ne plus lire cette boîte"
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "Stop reading this mailbox?"
+msgstr "Ne plus lire cette boîte ?"
 
 #: src/components/prospection/veridian_prospection_reputation.tsx
 msgid "Stopped"
@@ -13874,6 +13953,7 @@ msgstr "Le"
 #: src/components/reconcile/veridian_reconcile_page.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 #: src/pages/SendingProfilesPage.tsx
 #: src/pages/SendingProfilesPage.tsx
 #: src/pages/SendQueuePage.tsx
@@ -13889,8 +13969,13 @@ msgid "The API endpoint has changed. After restart, the console will be availabl
 msgstr "Le point d'accès de l'API a changé. Après le redémarrage, la console sera disponible à :"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "The app password has exactly 16 characters"
 msgstr "Le mot de passe d'application fait exactement 16 caractères"
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "The app password is erased. Replies to your next emails will arrive in Veridian only. Sending does not change."
+msgstr "Le mot de passe d'application est effacé. Les réponses à vos prochains mails arriveront dans Veridian seulement. L'envoi ne change pas."
 
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "The assistant writes drafts in the reply composer. A draft is never sent without your reading. These settings are its writing instructions."
@@ -14521,6 +14606,14 @@ msgstr "Ce mail part tout de suite, comme depuis n'importe quelle messagerie."
 #~ msgid "This mail will leave with the same limits as the sequences."
 #~ msgstr "Ce mail partira avec les mêmes plafonds que les séquences."
 
+#: src/pages/SendingProfilesPage.tsx
+msgid "This mailbox is no longer read"
+msgstr "Cette boîte n'est plus lue"
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "This mailbox is now read. Its replies appear within a few minutes."
+msgstr "Cette boîte est maintenant lue. Ses réponses apparaissent en quelques minutes."
+
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "This mailbox uses the workspace settings."
 msgstr "Cette boîte utilise les réglages de l'espace."
@@ -14555,6 +14648,10 @@ msgstr "Ce mot de passe est refusé à l'envoi. Les mails de cette adresse atten
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "This password is shown only once."
 msgstr "Ce mot de passe n'est affiché qu'une seule fois."
+
+#: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
+msgid "This profile sends through the Gmail you authorised at Google: no server and no password to set here."
+msgstr "Ce profil envoie par le Gmail que vous avez autorisé chez Google : ni serveur ni mot de passe à régler ici."
 
 #: src/components/email_builder/blocks/MjSectionBlock.tsx
 msgid "This section is empty. Add columns or groups to display content."
@@ -14611,6 +14708,10 @@ msgstr "Cela remplacera tout le contenu par le modèle de la langue par défaut.
 #: src/components/contacts/InlineEditableField.tsx
 msgid "This will set the value to NULL. Are you sure?"
 msgstr "Cela définira la valeur à NULL. Êtes-vous sûr ?"
+
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "This workspace already reads this address: no password to type."
+msgstr "Cet espace lit déjà cette adresse : aucun mot de passe à saisir."
 
 #: src/components/email_builder/blocks/MjWrapperBlock.tsx
 msgid "This wrapper has no sections. Add a section to display content."
@@ -15021,6 +15122,7 @@ msgid "Tuesday"
 msgstr "mardi"
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
+#: src/components/sending_profiles/veridian_read_gmail.tsx
 msgid "Turn on 2-step verification on the Google account."
 msgstr "Activez la validation en 2 étapes sur le compte Google."
 
@@ -15623,6 +15725,10 @@ msgstr "Tableau de bord Veridian"
 msgid "Veridian Hub is unreachable. The app is in read-only mode — please try again in {retryHours}h."
 msgstr "Veridian Hub est injoignable. L'application est en lecture seule — réessayez dans {retryHours}h."
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Veridian sends in your name and does not read your mailbox."
+msgstr "Veridian envoie en votre nom et ne lit pas votre boîte."
+
 #: src/components/sending_profiles/veridian_profile_card.tsx
 msgid "Verified {verifiedAt}"
 msgstr "Vérifié le {verifiedAt}"
@@ -15725,6 +15831,10 @@ msgstr "Délai"
 #: src/components/automations/config/DelayConfigForm.tsx
 msgid "Wait Duration"
 msgstr "Durée d'attente"
+
+#: src/components/sending_profiles/veridian_read_gmail.tsx
+msgid "Wait ten seconds, then try again."
+msgstr "Attendez dix secondes, puis réessayez."
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Waiting for DNS"

@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 299 routes `/api/*`, 315 commandes (201 client, 114 admin), 12 exemptions motivées, 153 outils MCP.
+Chiffres : 300 routes `/api/*`, 316 commandes (202 client, 114 admin), 12 exemptions motivées, 154 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -278,6 +278,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | `profiles:link-imap` | lie un profil d'envoi à sa boîte IMAP de retour (owner) | `/api/workspaces.updateIntegration` |
 | `profiles:overview` | vérité des profils d'envoi : plafond du jour et porte limitante, reste, fusible, fenêtre, pause, IMAP lié | `/api/veridian/emailProfiles.overview` |
 | `profiles:pause` | met un profil commercial en pause : le worker bascule sur le reste du pool (refusé sur un transactionnel) | `/api/veridian/emailProfiles.pause` |
+| `profiles:read-gmail` | lit aussi les réponses dans un Gmail relié au Hub, sur le même profil : mot de passe d'application essayé une fois ; sans secret, rattache la boîte déjà lue (owner, fiche 112) | `/api/veridian/emailProfiles.readGmail` |
 | `profiles:resume` | relance un profil en pause | `/api/veridian/emailProfiles.resume` |
 | `profiles:set-usage` | usage exclusif d'un profil : commercial (rotation) / transactional (profil réservé) / unassigned (hors service) | `/api/veridian/emailProfiles.setUsage` |
 | `profiles:use-sending-password` | lit une boîte de retour refusée avec le mot de passe d'envoi du même compte (essayé une fois, owner) | `/api/veridian/emailProfiles.useSendingPassword` |
@@ -533,6 +534,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET | `/api/veridian/emailProfiles.gmailAccounts` | `internal/http/veridian_email_profile_create_handler.go` | `notifuse profiles:gmail-accounts` | `email_profiles_gmail_accounts` |
 | GET POST | `/api/veridian/emailProfiles.overview` | `internal/http/veridian_email_profile_overview_handler.go` | `notifuse profiles:gaps`, `notifuse profiles:overview` | `sending_quota` |
 | POST | `/api/veridian/emailProfiles.pause` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:pause` | — |
+| POST | `/api/veridian/emailProfiles.readGmail` | `internal/veridian/boxpassword/boxpassword.go` | `notifuse profiles:read-gmail` | `email_profiles_read_gmail` |
 | POST | `/api/veridian/emailProfiles.resume` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:resume` | — |
 | POST | `/api/veridian/emailProfiles.setUsage` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:set-usage` | — |
 | GET POST | `/api/veridian/emailProfiles.usage` | `internal/http/veridian_email_profile_usage_handler.go` | `notifuse veridian:email-profile-usage` | `email_profiles_usage` |
@@ -651,7 +653,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-192 routes sont ouvertes au client par `notifuse` (clé API) ; 152 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
+193 routes sont ouvertes au client par `notifuse` (clé API) ; 153 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
 `/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
@@ -727,6 +729,7 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `delivery_events` | non | `GET /api/inboundWebhookEvents.list` | Evenements de livraison recus des fournisseurs : livre, rebond, plainte. |
 | `email_profiles_disconnect_gmail` | oui | `POST /api/veridian/emailProfiles.disconnectGmail` | Révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite. |
 | `email_profiles_gmail_accounts` | non | `GET /api/veridian/emailProfiles.gmailAccounts` | Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112) |
+| `email_profiles_read_gmail` | oui | `POST /api/veridian/emailProfiles.readGmail` | Lit aussi les réponses dans un Gmail relié au Hub, sur le même profil, quand l'espace lit DÉJÀ cette adresse (la boîte existante est rattachée). Sinon la réponse est password_required : la personne saisit elle-même son mot de passe d'application dans Profils d'envoi, jamais dans la conversation. Administrateur de l'espace seulement. |
 | `email_profiles_usage` | non | `GET /api/veridian/emailProfiles.usage` | Usage de chaque profil d'envoi de l'espace (commercial, transactionnel, hors service). |
 | `email_profiles_use_sending_password` | oui | `POST /api/veridian/emailProfiles.useSendingPassword` | Lit une boîte de retour refusée avec le mot de passe d'envoi du même compte : essayé une fois, enregistré seulement si le serveur l'accepte. Administrateur de l'espace seulement ; demander à la personne avant. |
 | `engagement_by_provider` | non | `GET /api/veridian/messages.engagementByClass` | Ouvertures, clics, rebonds et plaintes par fournisseur destinataire. |

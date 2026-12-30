@@ -952,6 +952,32 @@ func TestSMTPService_SendEmail_WithReplyTo(t *testing.T) {
 	assert.Contains(t, string(messages[0].data), "Reply-To:")
 }
 
+// Fiche 112 (30/12/2026) : seul un Gmail relié au Hub reçoit une seconde adresse de réponse. Un profil SMTP qui lit sa boîte garde la sienne,
+// et une adresse invalide arrête l'envoi avant tout serveur.
+func TestSMTPService_SendEmail_VeridianReplyToOrdinaire(t *testing.T) {
+	SetVeridianReplyDomain("reponses.veridian.site")
+	defer SetVeridianReplyDomain("")
+	envoi := func(server *mockSMTPServer, replyTo string) error {
+		return NewSMTPService(&noopLogger{}).SendEmail(context.Background(), domain.SendEmailProviderRequest{
+			WorkspaceID: "workspace-123", IntegrationID: "integration-123", MessageID: "message-123",
+			FromAddress: "sender@example.com", FromName: "Test Sender", To: "recipient@example.com", Subject: "Test", Content: "<p>Bonjour</p>",
+			Provider: &domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, VeridianReturnIMAPIntegrationID: "boite",
+				SMTP: &domain.SMTPSettings{Host: "127.0.0.1", Port: server.Port(), Username: ""}},
+			EmailOptions: domain.EmailOptions{ReplyTo: replyTo},
+		})
+	}
+	server := newMockSMTPServer(t, true)
+	defer server.Close()
+	require.NoError(t, envoi(server, "reply@example.com"))
+	require.Len(t, server.GetMessages(), 1)
+	corps := string(server.GetMessages()[0].data)
+	assert.Contains(t, corps, "Reply-To: <reply@example.com>\r\n")
+	assert.NotContains(t, corps, "reponses.veridian.site")
+
+	require.ErrorContains(t, envoi(server, "pas une adresse"), "invalid reply-to address")
+	assert.Len(t, server.GetMessages(), 1, "rien n'est parti")
+}
+
 func TestSMTPService_SendEmail_WithListUnsubscribe(t *testing.T) {
 	server := newMockSMTPServer(t, true)
 	defer server.Close()

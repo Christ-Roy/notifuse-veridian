@@ -19,6 +19,7 @@ import { VeridianProfileCard, type ProfileAction } from '../components/sending_p
 import { VeridianProfileEditDrawer } from '../components/sending_profiles/veridian_profile_edit_drawer'
 import { VeridianProfileWizard } from '../components/sending_profiles/veridian_profile_wizard'
 import { VeridianConnectGmailButton } from '../components/sending_profiles/veridian_connect_gmail'
+import { VeridianReadGmail } from '../components/sending_profiles/veridian_read_gmail'
 import { VeridianInboxDrawer } from '../components/sending_profiles/veridian_inbox_drawer'
 import { VeridianInboxReading } from '../components/sending_profiles/veridian_inbox_reading'
 import { formatNumber } from '../components/sending_profiles/veridian_profile_labels'
@@ -45,6 +46,7 @@ export function SendingProfilesPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<{ id: string; action: ProfileAction } | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [readingGmail, setReadingGmail] = useState<EmailProfileOverview | null>(null)
   const [editing, setEditing] = useState<EmailProfileOverview | null>(null)
   const [inboxDrawer, setInboxDrawer] = useState<{ open: boolean; inbox: Integration | null }>({
     open: false,
@@ -158,11 +160,22 @@ export function SendingProfilesPage() {
       case 'reading':
         if (profile.return_inbox) void repairReading(profile.return_inbox, profile)
         break
+      case 'read-gmail':
+        setReadingGmail(profile)
+        break
+      case 'stop-reading':
+        if (profile.return_inbox) confirmStopReading(profile, profile.return_inbox)
+        break
       case 'delete':
         void run(profile, action, async () => {
           // Gmail relié au Hub : le jeton Google est révoqué d'abord, puis le profil supprimé (fiche 112).
           if (profile.type === 'gmail_hub') await emailProfilesCreateService.disconnectGmail(workspaceId, id)
           await deleteProfile(workspaceId, id)
+          // Déconnecter, c'est aussi ne plus lire : la boîte part avec le profil, sauf si un autre profil s'en sert.
+          const inbox = profile.type === 'gmail_hub' ? profile.return_inbox : null
+          if (inbox && !(overview?.profiles ?? []).some((p) => p.integration_id !== id && p.return_inbox?.integration_id === inbox.integration_id)) {
+            await workspaceService.deleteIntegration({ workspace_id: workspaceId, integration_id: inbox.integration_id })
+          }
           return profile.type === 'gmail_hub' ? t`Gmail disconnected` : t`Profile deleted`
         })
         break
@@ -174,6 +187,27 @@ export function SendingProfilesPage() {
   const allProfiles = overview?.profiles ?? []
   const imapIntegration = (inbox: EmailProfileInbox): Integration | null =>
     (workspace?.integrations || []).find((i) => i.id === inbox.integration_id) ?? null
+
+  const gmailAddress = (profile: EmailProfileOverview | null) =>
+    (profile?.senders.find((s) => s.is_default) ?? profile?.senders[0])?.email ?? ''
+  const isRead = (address: string) =>
+    [...(overview?.global_inboxes ?? []), ...allProfiles.map((p) => p.return_inbox)].some(
+      (inbox) => inbox?.host === 'imap.gmail.com' && inbox.address.toLowerCase() === address.toLowerCase()
+    )
+
+  const confirmStopReading = (profile: EmailProfileOverview, inbox: EmailProfileInbox) => {
+    modal.confirm({
+      title: t`Stop reading this mailbox?`,
+      content: t`The app password is erased. Replies to your next emails will arrive in Veridian only. Sending does not change.`,
+      okText: t`Stop reading`,
+      cancelText: t`Cancel`,
+      onOk: () =>
+        run(profile, 'stop-reading', async () => {
+          await workspaceService.deleteIntegration({ workspace_id: workspaceId, integration_id: inbox.integration_id })
+          return t`This mailbox is no longer read`
+        })
+    })
+  }
 
   const confirmDeleteInbox = (inbox: EmailProfileInbox) => {
     modal.confirm({
@@ -225,7 +259,7 @@ export function SendingProfilesPage() {
 
   return (
     <div className="p-6" style={{ maxWidth: 980 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
         <div>
           <div className="text-2xl font-medium">{t`Sending profiles`}</div>
           <Text type="secondary">
@@ -233,7 +267,7 @@ export function SendingProfilesPage() {
           </Text>
         </div>
         {isOwner && (
-          <Space>
+          <Space align="start" wrap>
             <VeridianConnectGmailButton workspaceId={workspaceId} onConnected={reload} />
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
               {t`Add a profile`}
@@ -372,6 +406,17 @@ export function SendingProfilesPage() {
         </>
       )}
 
+      <VeridianReadGmail
+        workspaceId={workspaceId}
+        profile={readingGmail && { id: readingGmail.integration_id, address: gmailAddress(readingGmail) }}
+        alreadyRead={!readingGmail?.return_inbox && isRead(gmailAddress(readingGmail))}
+        onClose={() => setReadingGmail(null)}
+        onDone={() => {
+          setReadingGmail(null)
+          message.success(t`This mailbox is now read. Its replies appear within a few minutes.`)
+          void reload()
+        }}
+      />
       <VeridianProfileWizard
         open={wizardOpen}
         workspaceId={workspaceId}

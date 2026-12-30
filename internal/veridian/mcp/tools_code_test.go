@@ -38,7 +38,7 @@ func TestCatalog_CeQuiResteDehors(t *testing.T) {
 
 // readOnlyHint dit vrai : un outil de lecture n'appelle jamais une route qui écrit, et un outil qui écrit ne se dit pas lecture.
 func TestCatalog_AnnotationsVraies(t *testing.T) {
-	writes := regexp.MustCompile(`(?i)\.(create|update|updateStatus|delete|removeContact|upsert|import|intake|send|activate|pause|rebuild|exitContact|move|rename|reorder|subscribe|publish|unpublish|cancel|verify|set|setDailyCap|recompute|run|resolve|disconnectGmail|useSendingPassword|testTemplate)$|reservoir\.activate$`)
+	writes := regexp.MustCompile(`(?i)\.(create|update|updateStatus|delete|removeContact|upsert|import|intake|send|activate|pause|rebuild|exitContact|move|rename|reorder|subscribe|publish|unpublish|cancel|verify|set|setDailyCap|recompute|run|resolve|disconnectGmail|useSendingPassword|readGmail|testTemplate)$|reservoir\.activate$`)
 	for _, tl := range catalog {
 		assert.Equal(t, tl.Write, writes.MatchString(tl.Path), "%s : %s", tl.Name, tl.Path)
 		if !tl.Write {

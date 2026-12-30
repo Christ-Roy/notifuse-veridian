@@ -80,6 +80,7 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
   notifuse profiles:create <ws> --type smtp|gmail-app-password --name N --from-email E (--secret-stdin | --secret-file F) ...
   notifuse profiles:gmail-accounts <ws>   Gmail reliés au Hub (« Connecter Gmail »), limite du plan, profil lié
   notifuse profiles:use-sending-password <ws> --imap I   lit une boîte de retour refusée avec le mot de passe d'envoi du même compte (essayé une fois, enregistré s'il est accepté)
+  notifuse profiles:read-gmail <ws> --id P [--secret-stdin | --secret-file F]   lit AUSSI les réponses dans un Gmail relié au Hub (mot de passe d'application essayé une fois, même profil)
   notifuse profiles:disconnect-gmail <ws> --id P   révoque au Hub le jeton Google du profil (puis le supprimer)
                                                               crée un profil d'envoi (+ boîte IMAP liée), atomique, owner. Le secret se lit sur stdin ou dans un
                                                               fichier, JAMAIS en argument, jamais affiché ni loggé. Gmail : https://myaccount.google.com/apppasswords
@@ -407,7 +408,7 @@ WORKSPACE_COMMANDS = frozenset({
     # sur stdin ou fichier) et agrégats du tableau de bord de prospection (lecture).
     "profiles:create", "prospection:stats",
     # 19/12/2026 (VER-289, VER-297, fiche 112 de Mail) : Gmail reliés au Hub, limite du plan, déconnexion.
-    "profiles:gmail-accounts", "profiles:disconnect-gmail", "profiles:use-sending-password",
+    "profiles:gmail-accounts", "profiles:disconnect-gmail", "profiles:use-sending-password", "profiles:read-gmail",
     # L3 (29/10/2026) : politique d'envoi par classe et priorité des campagnes (clé scopée, permissions vérifiées côté serveur).
     "policy:show", "policy:set", "policy:reset", "policy:priority",
     "mx:pause-list", "mx:pause-set", "mx:pause-delete",
@@ -3159,6 +3160,15 @@ def cmd_profiles_use_sending_password(a):
     body = {"workspace_id": a.workspace, "integration_id": a.imap}
     status, payload = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.useSendingPassword", owner_jwt(a.env, a.workspace), body=body)
     out(status, payload)
+
+
+def cmd_profiles_read_gmail(a):
+    """Lit aussi les réponses dans un Gmail relié au Hub, sur le MÊME profil (fiche 112). Sans secret : rattache la boîte que l'espace lit déjà."""
+    secret = read_secret_input(a.secret_file, a.secret_stdin, "mot de passe d'application") if (a.secret_file or a.secret_stdin) else ""
+    password = "".join(secret.split())
+    body = {"workspace_id": a.workspace, "integration_id": a.id, "app_password": password}
+    status, payload = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.readGmail", owner_jwt(a.env, a.workspace), body=body)
+    out(status, redact_secrets(payload, [secret, password]))
 
 
 def format_inbox_reading(ib):
@@ -6211,6 +6221,14 @@ def build_parser(extra=None):
     sp.add_argument("workspace")
     sp.add_argument("--imap", required=True, help="id de l'intégration IMAP (la boîte)")
     sp.set_defaults(func=cmd_profiles_use_sending_password, _routes=["/api/veridian/emailProfiles.useSendingPassword"])
+
+    sp = sub.add_parser("profiles:read-gmail",
+                        help="lit aussi les réponses dans un Gmail relié au Hub, sur le même profil : mot de passe d'application essayé une fois ; sans secret, rattache la boîte déjà lue (owner, fiche 112)")
+    sp.add_argument("workspace")
+    sp.add_argument("--id", required=True, help="id du profil Gmail (integration_id)")
+    sp.add_argument("--secret-stdin", action="store_true", help="lit le mot de passe d'application sur stdin (masqué sur un terminal)")
+    sp.add_argument("--secret-file", help="lit le mot de passe d'application dans ce fichier (chmod 600)")
+    sp.set_defaults(func=cmd_profiles_read_gmail, _routes=["/api/veridian/emailProfiles.readGmail"])
 
     sp = sub.add_parser("profiles:disconnect-gmail",
                         help="révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite")

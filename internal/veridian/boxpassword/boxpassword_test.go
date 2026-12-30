@@ -200,3 +200,16 @@ func TestUseSendingPassword_UnEssaiParMinute(t *testing.T) {
 	require.Equal(t, "refused", code)
 	require.Len(t, d.tried, 2)
 }
+
+// Deux gestes, deux attentes : une minute pour un essai sans personne au clavier, dix secondes pour un mot de passe tapé (fiche 112).
+func TestAllow_ChaqueGesteASonAttente(t *testing.T) {
+	at := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	h := &Handler{Now: func() time.Time { return at }}
+	require.True(t, h.allow("boite", cooldown))
+	require.True(t, h.allow("gmail", typedCooldown))
+	at = at.Add(typedCooldown)
+	require.False(t, h.allow("boite", cooldown))
+	require.True(t, h.allow("gmail", typedCooldown))
+	at = at.Add(cooldown - typedCooldown)
+	require.True(t, h.allow("boite", cooldown))
+}

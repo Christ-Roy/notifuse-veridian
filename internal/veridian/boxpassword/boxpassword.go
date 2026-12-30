@@ -55,6 +55,7 @@ type Handler struct {
 // RegisterRoutes branche la route.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/veridian/emailProfiles.useSendingPassword", h.RequireAuth(http.HandlerFunc(h.handle)))
+	mux.Handle("POST /api/veridian/emailProfiles.readGmail", h.RequireAuth(http.HandlerFunc(h.handleReadGmail)))
 }
 
 type refusal struct {
@@ -71,22 +72,23 @@ func (h *Handler) now() time.Time {
 	return time.Now().UTC()
 }
 
-func (h *Handler) allow(key string) bool {
+// allow réserve un essai ; tried garde l'heure à laquelle le suivant est permis.
+func (h *Handler) allow(key string, every time.Duration) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.now()
 	if h.tried == nil {
 		h.tried = map[string]time.Time{}
 	}
-	for k, at := range h.tried {
-		if now.Sub(at) >= cooldown {
+	for k, next := range h.tried {
+		if !now.Before(next) {
 			delete(h.tried, k)
 		}
 	}
 	if _, busy := h.tried[key]; busy {
 		return false
 	}
-	h.tried[key] = now
+	h.tried[key] = now.Add(every)
 	return true
 }
 
@@ -115,7 +117,7 @@ func (h *Handler) Repair(ctx context.Context, ws, boxID string) error {
 	if err != nil {
 		return err
 	}
-	if !h.allow(ws + "|" + boxID) {
+	if !h.allow(ws+"|"+boxID, cooldown) {
 		return &refusal{http.StatusTooManyRequests, "too_soon", "one attempt per minute for this inbox"}
 	}
 	return h.apply(ctx, ws, box, twin, nil)
@@ -236,6 +238,22 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 	writeJSON(w, r.status, map[string]string{"error": r.msg, "code": r.code})
 }
 
+// administrator : la personne authentifiée, si elle administre l'espace.
+func (h *Handler) administrator(ctx context.Context, ws string) (context.Context, mailapi.Actor, error) {
+	ctx, actor, err := h.Auth.Authorize(ctx, ws, domain.PermissionResourceWorkspace, domain.PermissionTypeWrite)
+	if err != nil {
+		var pe *domain.PermissionError
+		if !errors.As(err, &pe) {
+			err = &refusal{http.StatusUnauthorized, "unauthorized", "authentication refused for this workspace"}
+		}
+		return ctx, actor, err
+	}
+	if !actor.Owner {
+		return ctx, actor, &refusal{http.StatusForbidden, "forbidden", "only a workspace administrator can do this"}
+	}
+	return ctx, actor, nil
+}
+
 func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		WorkspaceID   string `json:"workspace_id"`
@@ -247,17 +265,9 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, &refusal{http.StatusBadRequest, "invalid", "workspace_id and integration_id are required"})
 		return
 	}
-	ctx, actor, err := h.Auth.Authorize(r.Context(), q.WorkspaceID, domain.PermissionResourceWorkspace, domain.PermissionTypeWrite)
+	ctx, actor, err := h.administrator(r.Context(), q.WorkspaceID)
 	if err != nil {
-		var pe *domain.PermissionError
-		if !errors.As(err, &pe) {
-			err = &refusal{http.StatusUnauthorized, "unauthorized", "authentication refused for this workspace"}
-		}
 		h.fail(w, err)
-		return
-	}
-	if !actor.Owner {
-		h.fail(w, &refusal{http.StatusForbidden, "forbidden", "only a workspace administrator can do this"})
 		return
 	}
 	if err := h.Repair(ctx, q.WorkspaceID, q.IntegrationID); err != nil {

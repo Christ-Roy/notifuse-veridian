@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
@@ -14,9 +14,10 @@ vi.mock('../../services/api/veridian_email_profiles', async () => {
   const actual = await vi.importActual<typeof import('../../services/api/veridian_email_profiles')>(
     '../../services/api/veridian_email_profiles'
   )
-  return { ...actual, emailProfilesCreateService: { create: vi.fn() } }
+  return { ...actual, emailProfilesCreateService: { create: vi.fn(), gmailAccounts: vi.fn().mockResolvedValue({ comptes: [], limite: 5 }) } }
 })
 
+vi.mock('../../services/api/veridian', () => ({ veridianApi: { getMode: vi.fn().mockResolvedValue({ hub_url: 'https://hub.exemple' }) } }))
 vi.mock('./veridian_profile_ops', () => ({
   testProfile: vi.fn(),
   setRotation: vi.fn(),
@@ -25,11 +26,8 @@ vi.mock('./veridian_profile_ops', () => ({
 
 import { emailProfilesCreateService } from '../../services/api/veridian_email_profiles'
 import { setRotation, setUsage, testProfile } from './veridian_profile_ops'
-import {
-  GMAIL_APP_PASSWORDS_URL,
-  GMAIL_TWO_STEP_URL,
-  VeridianProfileWizard
-} from './veridian_profile_wizard'
+import { GMAIL_APP_PASSWORDS_URL, GMAIL_TWO_STEP_URL } from './veridian_gmail_links'
+import { VeridianProfileWizard } from './veridian_profile_wizard'
 
 const SECRET = 'abcd efgh ijkl mnop'
 const SECRET_COMPACT = 'abcdefghijklmnop'
@@ -66,17 +64,15 @@ describe('assistant Ajouter un profil: les trois choix', () => {
     vi.mocked(setUsage).mockResolvedValue(undefined)
   })
 
-  it('propose SMTP + IMAP, Gmail mot de passe d\'application et Gmail OAuth grisé « Bientôt »', async () => {
+  it('propose Gmail par Google en premier, puis SMTP + IMAP et le mot de passe d\'application', async () => {
     renderWizard()
-    expect(screen.getByTestId('choice-smtp-imap')).toBeInTheDocument()
+    const hub = screen.getByTestId('choice-gmail-hub')
+    expect(within(hub).getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
+    expect(hub.textContent).toContain('does not read your mailbox')
+    expect(hub.compareDocumentPosition(screen.getByTestId('choice-smtp-imap')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByTestId('choice-gmail-app-password')).toBeInTheDocument()
-    const oauth = screen.getByTestId('choice-gmail-oauth')
-    expect(oauth).toHaveAttribute('aria-disabled', 'true')
-    expect(oauth.textContent).toContain('Soon')
-    await user.click(oauth)
-    // aucun faux bouton: on reste sur le choix
-    expect(screen.getByTestId('choice-smtp-imap')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Create and test' })).not.toBeInTheDocument()
+    // Google a donné son accord le 30/12/2026 : plus jamais « Bientôt ».
+    expect(screen.queryByText('Soon')).not.toBeInTheDocument()
     expect(emailProfilesCreateService.create).not.toHaveBeenCalled()
   })
 

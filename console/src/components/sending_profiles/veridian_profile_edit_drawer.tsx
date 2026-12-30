@@ -98,10 +98,12 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
   const profileName = profile.name
   const original = integration.email_provider as EmailProvider
   const mode = inferEmailProfileMode(draft)
-  const isSMTP = draft.kind === 'smtp'
+  // Gmail relié au Hub (fiche 112) : ni serveur ni mot de passe ici, et l'expéditeur est l'adresse reliée.
+  const isHubGmail = profile.type === 'gmail_hub'
+  const isSMTP = draft.kind === 'smtp' && !isHubGmail
   const inboxes = (workspace.integrations || []).filter((i) => i.type === 'imap')
   const linkedInbox = inboxes.find((i) => i.id === inboxId) ?? null
-  const gmailMax = mode === 'gmail_app_password' ? gmailAccountTypeMaxDailyCap(draft.veridian_gmail_account_type) : undefined
+  const gmailMax = mode === 'gmail_app_password' || isHubGmail ? gmailAccountTypeMaxDailyCap(draft.veridian_gmail_account_type) : undefined
 
   const transportChanged =
     isSMTP &&
@@ -214,6 +216,13 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
         />
       )}
     </>
+  ) : isHubGmail ? (
+    <Alert
+      type="info"
+      showIcon
+      style={{ marginBottom: 16 }}
+      message={t`This profile sends through the Gmail you authorised at Google: no server and no password to set here.`}
+    />
   ) : (
     <Alert
       type="info"
@@ -260,6 +269,7 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
                 <Input
                   placeholder={t`Address`}
                   value={sender.email}
+                  disabled={isHubGmail}
                   style={{ width: 230 }}
                   onChange={(event) =>
                     setSenders(draft.senders.map((s, i) => (i === index ? { ...s, email: event.target.value } : s)))
@@ -289,35 +299,42 @@ export function VeridianProfileEditDrawer({ open, workspace, profile, onClose, o
                 </Button>
               </Space>
             ))}
-            <Button size="small" onClick={() => setSenders([...draft.senders, newSender()])}>
-              {t`Add a sender`}
-            </Button>
+            {!isHubGmail && (
+              <Button size="small" onClick={() => setSenders([...draft.senders, newSender()])}>
+                {t`Add a sender`}
+              </Button>
+            )}
           </div>
 
           {transport}
 
-          <Text strong>{t`Return inbox`}</Text>
-          <div style={{ margin: '8px 0 16px' }}>
-            <Space wrap>
-              <Select
-                style={{ width: 300, maxWidth: '100%' }}
-                value={inboxId}
-                onChange={setInboxId}
-                options={[
-                  { value: '', label: t`No linked inbox` },
-                  ...inboxes.map((i) => ({
-                    value: i.id,
-                    label: `${i.imap_settings?.username ?? i.name} (${i.imap_settings?.host ?? ''})`
-                  }))
-                ]}
-                aria-label="return-inbox"
-              />
-              {linkedInbox && (
-                <Button onClick={() => setInboxDrawer({ open: true, inbox: linkedInbox })}>{t`Edit this inbox`}</Button>
-              )}
-              <Button onClick={() => setInboxDrawer({ open: true, inbox: null })}>{t`New inbox`}</Button>
-            </Space>
-          </div>
+          {/* Un Gmail relié règle sa lecture depuis sa carte : « Lire aussi les réponses dans cette boîte ». */}
+          {!isHubGmail && (
+            <>
+              <Text strong>{t`Return inbox`}</Text>
+              <div style={{ margin: '8px 0 16px' }}>
+                <Space wrap>
+                  <Select
+                    style={{ width: 300, maxWidth: '100%' }}
+                    value={inboxId}
+                    onChange={setInboxId}
+                    options={[
+                      { value: '', label: t`No linked inbox` },
+                      ...inboxes.map((i) => ({
+                        value: i.id,
+                        label: `${i.imap_settings?.username ?? i.name} (${i.imap_settings?.host ?? ''})`
+                      }))
+                    ]}
+                    aria-label="return-inbox"
+                  />
+                  {linkedInbox && (
+                    <Button onClick={() => setInboxDrawer({ open: true, inbox: linkedInbox })}>{t`Edit this inbox`}</Button>
+                  )}
+                  <Button onClick={() => setInboxDrawer({ open: true, inbox: null })}>{t`New inbox`}</Button>
+                </Space>
+              </div>
+            </>
+          )}
 
           <Collapse
             ghost

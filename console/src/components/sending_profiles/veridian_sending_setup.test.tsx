@@ -25,7 +25,7 @@ vi.mock('./veridian_connect_gmail', async () => {
   const actual = await vi.importActual<typeof import('./veridian_connect_gmail')>('./veridian_connect_gmail')
   return {
     ...actual,
-    VeridianConnectGmailButton: () => React.createElement('button', { type: 'button' }, 'Connect Gmail')
+    VeridianConnectGmail: () => React.createElement('button', { type: 'button' }, 'Continue with Google')
   }
 })
 
@@ -73,6 +73,7 @@ describe('Reliez la boîte qui enverra vos mails', () => {
     )
     expect(cartes).toEqual(['connecter-gmail', 'gmail-mot-de-passe', 'autre-fournisseur'])
     expect(accueil()).toBeInTheDocument()
+    expect(document.querySelector('[data-veridian-choix="connecter-gmail"]')?.textContent).toContain('Recommended, no password')
   })
 
   it('espace avec une boîte reliée : ni bannière, ni étape', async () => {

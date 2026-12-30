@@ -18,7 +18,7 @@ import {
 
 const { Text } = Typography
 
-export type ProfileAction = 'reading' | 'test' | 'pause' | 'resume' | 'rotation' | 'edit' | 'delete'
+export type ProfileAction = 'read-gmail' | 'stop-reading' | 'reading' | 'test' | 'pause' | 'resume' | 'rotation' | 'edit' | 'delete'
 
 interface Props {
   profile: EmailProfileOverview
@@ -208,15 +208,33 @@ export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, onE
               isOwner={isOwner}
               busy={busy === 'reading'}
               onUseSendingPassword={() => onAction('reading', profile)}
-              onEdit={onEditInbox && (() => onEditInbox(inbox))}
+              onEdit={
+                profile.type === 'gmail_hub' ? () => onAction('read-gmail', profile) : onEditInbox && (() => onEditInbox(inbox))
+              }
             />
+            {profile.type === 'gmail_hub' && (
+              <div data-testid="inbox-hub-read" style={{ marginTop: 4 }}>
+                <Text type="secondary">{t`Replies arrive both in this Gmail and in Veridian.`}</Text>{' '}
+                {isOwner && (
+                  <Button type="link" size="small" style={{ padding: 0 }} disabled={!!busy} onClick={() => onAction('stop-reading', profile)}>
+                    {t`Stop reading this mailbox`}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         ) : profile.type === 'gmail_hub' ? (
           // Fiche 112 : un Gmail relié au Hub n'a pas de boîte IMAP ; ses réponses arrivent par le domaine de réponse
           // de Veridian, rangées et classées dans la boîte de réception, rattachées à leur envoi.
           <div data-testid="inbox-hub-replies">
-            <Text>{t`Replies received by Veridian`}</Text>
-            <Text type="secondary"> {t`(reply address on our domain, filed in the inbox and classified)`}</Text>
+            <Text>{t`Replies arrive in Veridian, not in this Gmail.`}</Text>
+            {isOwner && (
+              <div style={{ marginTop: 4 }}>
+                <Button size="small" disabled={!!busy} loading={busy === 'read-gmail'} onClick={() => onAction('read-gmail', profile)}>
+                  {t`Read replies in this mailbox too`}
+                </Button>
+              </div>
+            )}
           </div>
         ) : (
           <div>
@@ -271,7 +289,7 @@ export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, onE
             title={profile.type === 'gmail_hub' ? t`Disconnect this Gmail?` : t`Delete this profile?`}
             description={
               profile.type === 'gmail_hub'
-                ? t`Google access is revoked, then the profile is deleted. Refused while messages are still queued.`
+                ? t`Google access is revoked, then the profile and its reading are deleted. Refused while messages are still queued.`
                 : t`Credentials are erased. Refused while messages are still queued.`
             }
             okText={profile.type === 'gmail_hub' ? t`Disconnect` : t`Delete`}
