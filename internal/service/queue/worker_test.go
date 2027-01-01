@@ -1290,6 +1290,42 @@ func TestEmailQueueWorker_ProcessAllWorkspaces(t *testing.T) {
 	})
 }
 
+// Start : une lecture ratée de la liste des espaces n'arrête pas la boucle. Base système coupée quelques secondes, les envois reprennent seuls.
+func TestEmailQueueWorker_StartSurvivesWorkspaceListError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockQueueRepo := mocks.NewMockEmailQueueRepository(ctrl)
+	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockLogger := pkgmocks.NewMockLogger(ctrl)
+	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
+	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
+	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
+	mockLogger.EXPECT().Error("Failed to list workspaces").Times(1)
+
+	gomock.InOrder(
+		mockWorkspaceRepo.EXPECT().List(gomock.Any()).Return(nil, errors.New("connection refused")),
+		mockWorkspaceRepo.EXPECT().List(gomock.Any()).Return([]*domain.Workspace{{ID: "workspace-1"}}, nil).MinTimes(1),
+	)
+	served := make(chan struct{}, 1)
+	mockQueueRepo.EXPECT().FetchPending(gomock.Any(), "workspace-1", gomock.Any()).DoAndReturn(
+		func(context.Context, string, int) ([]*domain.EmailQueueEntry, error) {
+			select {
+			case served <- struct{}{}:
+			default:
+			}
+			return nil, nil
+		}).MinTimes(1)
+
+	worker := NewEmailQueueWorker(mockQueueRepo, mockWorkspaceRepo, mocks.NewMockEmailServiceInterface(ctrl), mocks.NewMockMessageHistoryRepository(ctrl),
+		&EmailQueueWorkerConfig{WorkerCount: 1, PollInterval: 10 * time.Millisecond, BatchSize: 10, MaxRetries: 3}, mockLogger)
+	require.NoError(t, worker.Start(context.Background()))
+	defer worker.Stop()
+	select {
+	case <-served:
+	case <-time.After(5 * time.Second):
+		t.Fatal("la boucle s'est arrêtée sur une erreur de lecture")
+	}
+}
+
 func TestEmailQueueWorker_ProcessWithoutCallbacks(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

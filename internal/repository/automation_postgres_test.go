@@ -541,6 +541,16 @@ func TestAutomationRepository_CreateAutomationTriggerTx(t *testing.T) {
 }
 
 func TestAutomationRepository_DropAutomationTriggerTx(t *testing.T) {
+	t.Run("refuses an identifier outside the allowed format before any query", func(t *testing.T) {
+		db, mock, repo := setupAutomationMock(t)
+		defer func() { _ = db.Close() }()
+		mock.ExpectBegin()
+		tx, err := db.BeginTx(context.Background(), nil)
+		require.NoError(t, err)
+		require.ErrorIs(t, repo.DropAutomationTriggerTx(context.Background(), tx, "workspace-123", "auto 123"), domain.ErrVeridianIDFormat)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
 	t.Run("uses sanitized trigger names inside the caller transaction", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()

@@ -5,7 +5,7 @@ environnement: prod
 domaine: saas
 image:
   # Plancher : jamais une image plus ancienne que ad1ffe2ba (fiche 119, scripts/ci/check-plancher-version.py).
-  tag: "v62.0-veridian.090355e3"   # image servie par la prod Nomad le 23/12 00:30Z
+  tag: "v62.0-veridian.fb709f01"   # image servie par la prod Nomad le 23/12 00:30Z
 
 composants:
   notifuse:
@@ -104,6 +104,8 @@ composants:
       VERIDIAN_VERIFICATION_WORKSPACES: robertbrunon
       VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
       VERIDIAN_VERIFICATION_CH_USER: adresses_ro
+      # Ancienne boucle d'envoi, le temps de regarder une version à la fois (parente, 01/01/2027). Retirer la ligne allume la file équitable (fiche 119).
+      VERIDIAN_QUEUE_ROUNDS: lot
     envSecret:
       # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
       SECRET_KEY: { secret: notifuse-app, cle: NOTIFUSE_SECRET_KEY }

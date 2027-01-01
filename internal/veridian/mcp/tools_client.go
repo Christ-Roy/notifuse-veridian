@@ -115,6 +115,8 @@ var clientTools = []tool{
 		Method: http.MethodPost, Path: "/api/veridian/lists.move", Props: map[string]any{"id": str("id"), "ids": strs("ids"), "folder_id": str("folder_id"), "folder_path": str("folder_path"), "position": num("position"), "before_id": str("before_id"), "name": str("name")}},
 	{Name: "mail_drafts_delete", Description: "Supprime un brouillon (définitif ; n'efface ni le message reçu ni l'envoi)", Resource: domain.PermissionResourceMessageHistory, Write: true, Destructive: true,
 		Method: http.MethodPost, Path: "/api/veridian/mail.drafts.delete", Props: map[string]any{"id": str("id")}},
+	{Name: "apercu_espace", Description: "Aperçu de l'espace : réponses à traiter, réponses reçues et mails envoyés sur 30 jours, dernières réponses, et ce qui attend un geste de la personne avec son lien.", Resource: domain.PermissionResourceMessageHistory,
+		Method: http.MethodGet, Path: "/api/veridian/espace.apercu", Props: map[string]any{}, TenantRequis: true},
 	{Name: "mail_events", Description: "Flux des nouveaux messages.", Resource: domain.PermissionResourceMessageHistory,
 		Method: http.MethodGet, Path: "/api/veridian/mail.events", Props: map[string]any{"direction": str("direction"), "since_seq": str("since_seq")}},
 	{Name: "policy_get", Description: "Règles d'envoi par classe de fournisseur destinataire : plafond, cadence, chauffe, seuil de ralentissement.", Resource: domain.PermissionResourceWorkspace,

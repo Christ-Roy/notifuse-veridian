@@ -1291,6 +1291,7 @@ func (a *App) Start() error {
 		Addr:    addr,
 		Handler: handler,
 	}
+	veridianDurcirServeur(a.server) // === Veridian patch === taille des corps, délai des en-têtes (fiche 44)
 
 	// Get a reference to the channel before unlocking
 	serverStarted := a.serverStarted

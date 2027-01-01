@@ -30,6 +30,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--n", type=int, default=200)
 ap.add_argument("--contacts", type=int, default=100000)
 ap.add_argument("--keep", action="store_true")
+ap.add_argument("--passages", type=int, default=6)
 a = ap.parse_args()
 BASE = "https://notifuse.staging.veridian.site"
 STAMP = str(int(time.time()))[-7:]
@@ -165,60 +166,171 @@ def mesurer(petits, secondes):
     return d
 
 
+def machine():
+    """Attente (PSI) du pod de la base et de sa machine, cumulée en µs, et mémoire du pod en octets. rise est partagée : sans ces chiffres, un
+    ralentissement dû aux voisins passerait pour un défaut de la base (demande de l'infra, 01/01/2027)."""
+    cmd = ("for f in cpu io; do for d in /sys/fs/cgroup/$f.pressure /proc/pressure/$f; do grep some $d | sed 's/.*total=//'; done; done; "
+           "grep full /proc/pressure/io | sed 's/.*avg10=//; s/ .*//'; cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max")
+    p = subprocess.run(base_espace.KUBECTL[:base_espace.KUBECTL.index("--") + 1] + ["sh", "-c", cmd], capture_output=True, text=True, timeout=30)
+    v = p.stdout.split()
+    if p.returncode or len(v) != 7 or v[6] == "max":
+        raise NonAbouti(f"attente de la machine illisible : {p.stdout[-120:]} {p.stderr[-120:]}")
+    return {"t": time.monotonic(), "cpu_pod": int(v[0]), "cpu_machine": int(v[1]), "disque_pod": int(v[2]), "disque_machine": int(v[3]),
+            "disque_10s": float(v[4]), "memoire": int(v[5]), "limite": int(v[6])}
+
+
+def attente(x, y):
+    """Part du temps passée à attendre entre deux relevés, en %."""
+    d = (y["t"] - x["t"]) * 1e6
+    return ", ".join(f"{n} {100 * (y[k] - x[k]) / d:.0f} %" for n, k in
+                     (("processeur pod", "cpu_pod"), ("machine", "cpu_machine"), ("disque pod", "disque_pod"), ("machine", "disque_machine")))
+
+
+DISQUE_MAX = 25.0  # % du temps où TOUT attend le disque de la machine, sur 10 s : on s'arrête, la production d'Analytics est à côté
+
+
 def voisin(gros, petits):
-    log(f"{a.contacts} contacts dans {gros}")
+    m = machine()
+    libre = (m["limite"] - m["memoire"]) / 2**20
+    if libre < 700:
+        raise NonAbouti(f"{libre:.0f} Mo libres sous la limite du pod : il serait tué, et l'échec ne dirait rien de la base")
+    log(f"{a.contacts} contacts dans {gros}, {libre:.0f} Mo libres sous la limite du pod")
     t = time.monotonic()
     for debut in range(0, a.contacts, 10000):
         espace_sql(gros, f"""INSERT INTO contacts (email, first_name, last_name, created_at, updated_at)
             SELECT 'c' || g || '@example.com', 'Prénom' || g % 500, 'Nom' || g % 5000, now(), now() FROM generate_series({debut + 1}, {min(debut + 10000, a.contacts)}) g""")
+        if machine()["disque_10s"] > DISQUE_MAX:
+            raise NonAbouti("disque de la machine saturé pendant le remplissage : arrêté")
     n = int(espace_sql(gros, "SELECT count(*) FROM contacts WHERE email LIKE 'c%@example.com'"))
     if n != a.contacts:
         raise NonAbouti(f"{n} contacts écrits sur {a.contacts}")
     log(f"rempli en {time.monotonic() - t:.0f} s")
-    avant = mesurer(petits, 60)
 
-    stop, charge, pics, pannes = threading.Event(), [], [], []
+    charge, pics, pannes = [], [], []
 
-    def par_api():
-        # 4 fils, un appel toutes les 1,5 s chacun : 160 par minute, plus 60 pour la mesure, sous les 300 permis.
-        while not stop.is_set():
-            try:
-                charge.append(api(gros, "GET", "/api/contacts.list", workspace_id=gros, limit=100, last_name="Nom42", with_contact_lists="true")[0])
-            except NonAbouti as e:
-                pannes.append(str(e))
-                return
-            stop.wait(1.5)
+    def charger(stop):
+        def par_api():
+            # 4 fils, un appel toutes les 1,5 s chacun : 160 par minute, plus 60 pour la mesure, sous les 300 permis.
+            while not stop.is_set():
+                try:
+                    charge.append(api(gros, "GET", "/api/contacts.list", workspace_id=gros, limit=100, last_name="Nom42", with_contact_lists="true")[0])
+                except NonAbouti as e:
+                    pannes.append(str(e))
+                    return
+                stop.wait(1.5)
 
-    def par_sql():
-        while not stop.is_set():
-            try:
-                espace_sql(gros, "SELECT count(*), count(DISTINCT last_name), max(length(first_name)) FROM contacts WHERE last_name LIKE '%9%' OR first_name LIKE '%7%'")
-            except NonAbouti as e:
-                pannes.append(str(e))
-                return
+        def par_sql():
+            while not stop.is_set():
+                try:
+                    espace_sql(gros, "SELECT count(*), count(DISTINCT last_name), max(length(first_name)) FROM contacts WHERE last_name LIKE '%9%' OR first_name LIKE '%7%'")
+                except NonAbouti as e:
+                    pannes.append(str(e))
+                    return
 
-    def compter():
-        while not stop.is_set():
-            pics.append(int(admin("postgres", "SELECT count(*) FROM pg_stat_activity WHERE usename = 'notifuse_app' AND application_name <> 'psql'")))
-            stop.wait(5)
+        def compter():
+            while not stop.is_set():
+                try:
+                    pics.append(int(admin("postgres", "SELECT count(*) FROM pg_stat_activity WHERE usename = 'notifuse_app' AND application_name <> 'psql'")))
+                    if machine()["disque_10s"] > DISQUE_MAX:
+                        pannes.append("disque de la machine saturé : charge arrêtée")
+                        stop.set()
+                except NonAbouti as e:
+                    pannes.append(str(e))
+                stop.wait(5)
 
-    fils = [threading.Thread(target=f, daemon=True) for f in [par_api] * 4 + [par_sql] * 3 + [compter]]
-    for f in fils:
-        f.start()
-    try:
-        pendant = mesurer(petits, 120)
-    finally:
-        stop.set()
+        fils = [threading.Thread(target=f, daemon=True) for f in [par_api] * 4 + [par_sql] * 3 + [compter]]
         for f in fils:
-            f.join(90)
-    if pannes or len(charge) < 40:
-        raise NonAbouti(f"charge insuffisante ou en panne : {len(charge)} appels, {pannes[:2]}")
-    p = {k: (centile(v, .5), centile(v, .95)) for k, v in (("avant", avant), ("pendant", pendant), ("gros", charge))}
-    # Tolérance : le triple, ou 300 ms de plus (le trajet réseau depuis ici pèse déjà plusieurs dizaines de ms).
-    case("voisin", p["pendant"][1] <= max(3 * p["avant"][1], p["avant"][1] + 300),
-         f"petits espaces p50 {p['avant'][0]:.0f} → {p['pendant'][0]:.0f} ms, p95 {p['avant'][1]:.0f} → {p['pendant'][1]:.0f} ms ; "
-         f"le gros : {len(charge)} appels, p95 {p['gros'][1]:.0f} ms")
+            f.start()
+        return fils
+
+    # Six passages de chaque, alternés (demande de l'infra, 01/01/2027) : on juge les ÉCARTS entre deux passages voisins, pas des valeurs prises à
+    # dix minutes d'intervalle. Le premier essai variait de 322 à 955 ms sans le gros : plus que l'écart cherché, il ne prouvait rien.
+    releves = {"seuls": [], "avec": []}
+    for passage in range(1, a.passages + 1):
+        for cote in ("seuls", "avec"):
+            stop, fils, avant, debut = threading.Event(), [], len(charge), horloge()
+            if cote == "avec":
+                fils = charger(stop)
+            try:
+                x = machine()
+                base = [None]
+                f = threading.Thread(target=lambda: base.__setitem__(0, temps_base(petits[0])), daemon=True)
+                f.start()
+                d = mesurer(petits, 60)
+                f.join(90)
+                y = machine()
+            finally:
+                stop.set()
+                for f in fils:
+                    f.join(90)
+            if pannes or base[0] is None:
+                raise NonAbouti(f"passage {passage}, {cote} : {pannes[:2] or 'temps de la base illisible'}")
+            n, moy = attentes(debut)
+            r = {"p50": centile(d, .5), "p95": centile(d, .95), "base": centile(base[0], .5), "base95": centile(base[0], .95), "attentes": n}
+            releves[cote].append(r)
+            print(f"    passage {passage} {cote:5} : API p50 {r['p50']:.0f} ms, p95 {r['p95']:.0f} ms ; requête seule p50 {r['base']:.1f} ms, p95 {r['base95']:.1f} ms ; "
+                  f"emprunts qui ont attendu {n} (moyenne {moy:.0f} ms) ; le gros {len(charge) - avant} appels ; attente {attente(x, y)} ; "
+                  f"mémoire du pod {y['memoire'] / 2**20:.0f} Mo", flush=True)
+    if len(charge) < 20 * a.passages:
+        raise NonAbouti(f"charge insuffisante : {len(charge)} appels")
     case("connexions", 0 < max(pics) <= 2 * EXEMPLAIRES_MAX, f"pic du rôle applicatif {max(pics)}, plafond {EXEMPLAIRES_MAX} par exemplaire")
+    print(f"    le gros : {len(charge)} appels, p50 {centile(charge, .5):.0f} ms, p95 {centile(charge, .95):.0f} ms", flush=True)
+    juger(releves)
+
+
+def horloge():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def temps_base(ws):
+    """Durée de la requête dans la base, sans réseau ni attente d'une connexion : ce qui sépare une base lente d'un pool trop petit."""
+    q = "SELECT extract(epoch FROM clock_timestamp() - statement_timestamp()) * 1000 FROM (SELECT count(*) FROM (SELECT * FROM contacts ORDER BY created_at DESC LIMIT 20) x) y;"
+    v = []
+    for _ in range(5):
+        v += [float(x) for x in espace_sql(ws, q * 20).splitlines()]
+        time.sleep(10)
+    return v
+
+
+def attentes(debut):
+    """(emprunts qui ont attendu, attente moyenne en ms) depuis debut, lus au journal de chaque exemplaire (sharedspace.Waits, chaque minute)."""
+    time.sleep(62)  # la ligne de la dernière minute
+    k = base_espace.KUBECTL[:base_espace.KUBECTL.index("exec")]
+    p = subprocess.run(k + ["logs", "-l", "app.kubernetes.io/component=notifuse", "--all-containers", "--prefix=false", "--tail=-1", "--since-time", debut],
+                       capture_output=True, text=True, timeout=120)
+    if p.returncode or not p.stdout.strip():
+        raise NonAbouti(f"journal de l'application illisible : {p.stderr.strip()[-160:]}")
+    if "attente des connexions mesurée" not in subprocess.run(k + ["logs", "-l", "app.kubernetes.io/component=notifuse", "--all-containers", "--tail=-1"],
+                                                              capture_output=True, text=True, timeout=120).stdout:
+        raise NonAbouti("la version servie ne mesure pas l'attente des connexions : un zéro ne voudrait rien dire")
+    n = total = 0
+    for ligne in p.stdout.splitlines():
+        if '"attentes"' in ligne:
+            x = json.loads(ligne)
+            n += x["attentes"]
+            total += x["attentes"] * x["attente_moyenne_ms"]
+    return n, total / n if n else 0
+
+
+# Fixés AVANT l'essai : ce qu'un petit client peut perdre à côté d'un gros, sur la médiane des écarts entre passages voisins.
+ECART_P50, ECART_P95 = 50, 150
+
+
+def juger(releves):
+    e = {q: sorted(y[q] - x[q] for x, y in zip(releves["seuls"], releves["avec"])) for q in ("p50", "p95")}
+    bruit = {q: max(r[q] for r in releves["seuls"]) - min(r[q] for r in releves["seuls"]) for q in ("p50", "p95")}
+    m50, m95 = centile(e["p50"], .5), centile(e["p95"], .5)
+    detail = (f"écarts p50 {[round(v) for v in e['p50']]} ms, p95 {[round(v) for v in e['p95']]} ms ; médianes {m50:.0f} et {m95:.0f} ms, "
+              f"acceptés {ECART_P50} et {ECART_P95} ; les petits seuls varient de {bruit['p50']:.0f} et {bruit['p95']:.0f} ms")
+    if bruit["p50"] > 2 * ECART_P50 or bruit["p95"] > 2 * ECART_P95:
+        global BRUIT
+        BRUIT = detail  # jugé à la fin : l'effacement reste à prouver
+        print(f"??  voisin : mesure trop bruitée pour conclure, {detail}", flush=True)
+        return
+    case("voisin", m50 <= ECART_P50 and m95 <= ECART_P95, detail)
+
+
+BRUIT = None
 
 
 def disparition(partants, temoins):
@@ -256,6 +368,8 @@ def main():
             for i in range(0, len(ids), 25):
                 cli("wipe", "--ids", ",".join(ids[i:i + 25]), check=False)
             log("espaces effacés")
+    if all(RESULT) and BRUIT:
+        raise NonAbouti("effet du gros voisin non mesurable, les machines étaient trop occupées : à rejouer")
     return 0 if all(RESULT) else 1
 
 

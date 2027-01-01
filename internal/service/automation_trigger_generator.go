@@ -69,6 +69,9 @@ func (g *AutomationTriggerGenerator) Generate(automation *domain.Automation) (*T
 	if automation.RootNodeID == "" {
 		return nil, fmt.Errorf("automation must have a root node ID")
 	}
+	if err := domain.VeridianCheckIDs(automation.ID, automation.RootNodeID); err != nil { // === Veridian patch : ils entrent dans du DDL ===
+		return nil, err
+	}
 
 	// Build WHEN clause (values already embedded, no args returned)
 	whenClause, err := g.buildWHENClause(automation)

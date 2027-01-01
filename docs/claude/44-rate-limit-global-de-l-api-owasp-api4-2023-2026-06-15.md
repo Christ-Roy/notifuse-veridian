@@ -58,3 +58,9 @@ peuplé en prod. Fermé par un middleware GLOBAL en defense-in-depth.
   l'HMAC : même appelant qu'admet `AdminOrHMAC`, autre preuve. Sans cela l'e2e staging au jeton prenait 429 (300/min par IP),
   et le rapprochement du Hub en prendrait autant à sa bascule. Branché par `veridian_rate_limit_config.go` ; route de données,
   compte d'organisation, personne, jeton altéré ou HS256 restent comptés (tests hubapi et middleware, mutant vu rouge).
+
+## Taille des corps et délai des en-têtes (01/01/2027)
+
+`internal/veridian/bodylimit`, posé sur le serveur lui-même (une ligne d'`app.go`), donc pour toute route présente ou à venir : 10 Mo sans en-tête
+`Authorization`, 64 Mo avec (un import de 100 000 contacts fait une trentaine de Mo). Au-delà : 413 `VERIDIAN_CORPS_TROP_GRAND`, avant lecture si la taille est
+annoncée, sinon à la borne. En-têtes : 20 s. Aucun délai sur le corps ni la réponse : un import peut être lent, un flux dure.

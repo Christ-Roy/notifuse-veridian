@@ -154,6 +154,19 @@ func TestNewAutomationTriggerGenerator(t *testing.T) {
 	assert.NotNil(t, gen.queryBuilder)
 }
 
+func TestAutomationTriggerGenerator_IdentifierFormat(t *testing.T) {
+	g := NewAutomationTriggerGenerator(NewQueryBuilder())
+	auto := func(id, root string) *domain.Automation {
+		return &domain.Automation{ID: id, RootNodeID: root, Trigger: &domain.TimelineTriggerConfig{EventKind: "contact.created", Frequency: domain.TriggerFrequencyOnce}}
+	}
+	_, err := g.Generate(auto("seq-1", "node_1"))
+	require.NoError(t, err)
+	for _, a := range []*domain.Automation{auto("seq 1", "node_1"), auto("seq-1", "node$$1"), auto("seq-1", "node'1")} {
+		_, err := g.Generate(a)
+		require.ErrorIs(t, err, domain.ErrVeridianIDFormat)
+	}
+}
+
 func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 	qb := NewQueryBuilder()
 	gen := NewAutomationTriggerGenerator(qb)
@@ -302,7 +315,7 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		assert.Contains(t, result.WHENClause, "'premium_members'") // Embedded value
 	})
 
-	t.Run("escapes SQL injection in automation ID", func(t *testing.T) {
+	t.Run("refuses an automation ID outside the allowed format", func(t *testing.T) {
 		automation := &domain.Automation{
 			ID:         "test'; DROP TABLE--",
 			ListID:     "list1",
@@ -314,11 +327,8 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		}
 
 		result, err := gen.Generate(automation)
-		require.NoError(t, err)
-		require.NotNil(t, result)
-
-		// Single quotes should be escaped
-		assert.Contains(t, result.FunctionBody, "test''; DROP TABLE--")
+		require.ErrorIs(t, err, domain.ErrVeridianIDFormat)
+		require.Nil(t, result)
 	})
 
 	t.Run("escapes SQL injection in event kind", func(t *testing.T) {

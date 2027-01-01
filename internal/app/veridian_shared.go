@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -17,7 +18,21 @@ import (
 // Base partagée (fiche 119, étape 4) : préparation au démarrage, puis entretien par le chef. Éteinte sans VERIDIAN_SHARED_DB.
 
 func init() {
-	platform.Register(platform.Capability{Name: "base-partagee", Wire: func(platform.Host) error { return nil }, Start: veridianSharedUpkeep})
+	platform.Register(platform.Capability{Name: "base-partagee", Wire: veridianSharedConfigured, Start: veridianSharedUpkeep})
+}
+
+// veridianSharedConfigured : si des espaces vivent dans la base partagée et que le réglage manque, l'application ne démarre pas. L'exemplaire
+// en place continue donc de servir, au lieu d'être remplacé par un autre qui montrerait des espaces vides.
+func veridianSharedConfigured(h platform.Host) error {
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	err := pkgDatabase.VeridianRequireDedicated(ctx, h.DB(), "")
+	if err != nil && !errors.Is(err, pkgDatabase.ErrSharedNotConfigured) {
+		// Lecture ratée : on ne sait pas. Le démarrage continue, chaque connexion refait ce contrôle et, elle, refuse si elle ne sait pas lire.
+		h.Logger().WithField("error", err.Error()).Warn("base partagée : placement des espaces illisible au démarrage")
+		return nil
+	}
+	return err
 }
 
 // veridianIsShared : l'espace vit-il dans la base partagée ? Un dépôt qui ne sait pas répondre (mocks) n'a que des bases dédiées.
@@ -76,11 +91,18 @@ func veridianSharedUpkeep(ctx context.Context, h platform.Host) error {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	var maintained time.Time
+	var attente sharedspace.Waits
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+		}
+		// Chaque exemplaire a ses connexions : la mesure se fait partout, pas seulement chez le chef.
+		if p, ok := cm.(interface{ VeridianSharedStats() (sql.DBStats, bool) }); ok {
+			if st, ouvert := p.VeridianSharedStats(); ouvert {
+				attente.Report(st, h.Logger())
+			}
 		}
 		if !h.IsLeader() {
 			continue

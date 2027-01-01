@@ -1,8 +1,20 @@
 # Sync upstream
 
+## Licence : l'amont s'arrête pour nous à la v39.x (parente, 01/01/2027)
+
+- **Jusqu'à la v39.x : AGPL**, comme nous : le code se reprend. **Depuis la v40 (commit amont `50565f3c8`, 5 septembre 2026) : Business Source License 1.1.** Jamais de
+  `git merge upstream/main`, jamais de code v40+ ouvert pour écrire le nôtre. Le journal des versions et les avis de sécurité publics se lisent.
+- **Un défaut qu'ils ont corrigé après la v39 se réécrit** : une phrase sur ce qui ne va pas chez nous, l'essai qui le montre, puis la correction à partir de NOTRE code,
+  sans reprendre leurs noms ni leur structure.
+- **Leurs fonctions payantes** (plus de trois espaces, droits fins, SSO, journal d'audit, conservation, marque, traductions, tenants SES) ne nous concernent pas tant que les
+  nôtres sont écrites par nous.
+- Le format des identifiants de séquence (`9a5c52721`, 01/01/2027 18:14) a été écrit avant d'ouvrir l'amont (18:20). Origine et numérotation : `NOTICE.md`.
+
+## Commandes (jusqu'à la v39.x seulement)
+
 ```bash
-git checkout main && git pull upstream main
-git checkout veridian && git merge main
+git log --oneline veridian..v39.1      # ce qui reste portable
+git cherry-pick -x <commit antérieur à 50565f3c8>
 ```
 
 Pre-push hook détecte les commits dont l'auteur est `@notifuse.com` et bypasse

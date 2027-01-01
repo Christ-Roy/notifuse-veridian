@@ -221,6 +221,10 @@ func (h *Handler) call(ctx context.Context, m *Member, claims *Claims, req *rpcR
 		outcome = "forbidden"
 		return toolResult(req.ID, "droit insuffisant pour cet outil sur ton espace", true)
 	}
+	if t.TenantRequis && claims.TenantID == "" {
+		outcome = "sans_organisation"
+		return toolResult(req.ID, "organisation requise : le jeton doit porter tenant_id pour cet outil", true)
+	}
 	query, body, err := t.request(p.Arguments, m.Workspace.WorkspaceID)
 	if err != nil {
 		outcome = "bad_args"

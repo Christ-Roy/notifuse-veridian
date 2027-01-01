@@ -1057,16 +1057,18 @@ var reIndexName = regexp.MustCompile(`(?i)index(?: only)? scan(?: backward)? usi
 func (s *suite) indexProbe(t *table) {
 	q := qualified(t.name)
 	var plan []string
-	db := s.door(s.e.appPool, "app|"+wsA, wsA)
-	tx, err := db.BeginTx(s.ctx, nil)
+	// Hors de la porte, qui refuse EXPLAIN et ce réglage : même rôle, même espace, donc même plan, séparation comprise.
+	tx, err := s.e.admin.BeginTx(s.ctx, nil)
 	if err != nil {
 		s.leak(t.name, "plan : %v", err)
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(s.ctx, `SET LOCAL enable_seqscan = off`); err != nil {
-		s.leak(t.name, "plan : %v", err)
-		return
+	for _, reglage := range []string{`SET LOCAL ROLE ` + pq.QuoteIdentifier(s.e.appRole), `SET LOCAL ` + SettingName + ` = '` + wsA + `'`, `SET LOCAL enable_seqscan = off`} {
+		if _, err := tx.ExecContext(s.ctx, reglage); err != nil {
+			s.leak(t.name, "plan : %v", err)
+			return
+		}
 	}
 	rows, err := tx.QueryContext(s.ctx, `EXPLAIN SELECT 1 FROM `+q+` WHERE `+WorkspaceColumn+` = '`+wsA+`'`)
 	if err != nil {

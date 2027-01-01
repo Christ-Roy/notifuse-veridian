@@ -972,7 +972,7 @@ func (r *DeleteAutomationRequest) Validate() error {
 	if r.AutomationID == "" {
 		return fmt.Errorf("automation_id is required")
 	}
-	return nil
+	return VeridianCheckIDs(r.AutomationID) // === Veridian patch : il entre dans du DDL ===
 }
 
 // ActivateAutomationRequest represents the request to activate an automation
