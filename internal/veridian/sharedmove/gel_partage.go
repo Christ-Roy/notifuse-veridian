@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
@@ -100,4 +101,22 @@ func LeverGelShared(ctx context.Context, admin *sql.DB, ws string) error {
 func EstGele(err error) bool {
 	var pe *pq.Error
 	return errors.As(err, &pe) && pe.Code == "25006"
+}
+
+// LeverGelEffacement : le propriétaire lève le gel d'un espace SUPPRIMÉ (marqué « efface » dans la base système), pour que
+// l'effacement puisse passer. Refuse un espace non marqué : un gel de retour ou de déplacement ne se lève pas ainsi.
+// owner : propriétaire de la base partagée ; sys : base système (marque de l'espace).
+func LeverGelEffacement(ctx context.Context, owner, sys *sql.DB, ws string) error {
+	var etat string
+	err := sys.QueryRowContext(ctx, `SELECT etat FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&etat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("espace %s inconnu : rien à lever", ws)
+	}
+	if err != nil {
+		return err
+	}
+	if etat != "efface" {
+		return fmt.Errorf("espace %s non marqué supprimé (%s) : gel gardé", ws, etat)
+	}
+	return LeverGelShared(ctx, owner, ws)
 }

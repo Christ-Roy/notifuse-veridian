@@ -16,6 +16,7 @@ import (
 	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedmove"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace/boot"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
@@ -278,8 +279,7 @@ func TestEffacementGeleParLaPorte(t *testing.T) {
 	require.NotEmpty(t, lignes(t, m.admin, "gamma"), "rien n'est effacé sous gel")
 
 	// Le propriétaire lève le gel (la fonction de l'entretien, avant l'effacement) : l'espace part entièrement.
-	_, err = m.admin.ExecContext(ctx, `DELETE FROM veridian_espace_gel WHERE workspace_id = 'gamma'`)
-	require.NoError(t, err)
+	require.NoError(t, sharedmove.LeverGelEffacement(ctx, m.admin, m.sys, "gamma"))
 	for i := 0; i < 2; i++ {
 		vieillir()
 		_, err = sharedspace.Sweep(ctx, m.sys, effacer)

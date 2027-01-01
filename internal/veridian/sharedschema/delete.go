@@ -2,7 +2,7 @@ package sharedschema
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 )
@@ -26,8 +26,9 @@ func Delete(ctx context.Context, db querier, ws string) (int64, error) {
 	if cur != ws {
 		return 0, fmt.Errorf("contexte d'espace %q posé, %q attendu : refus", cur, ws)
 	}
-	// Un espace gelé se supprime entièrement : sa ligne de gel part d'abord, sous le verrou exclusif de l'espace.
-	if err := retirerGel(ctx, db, ws); err != nil {
+	// Un espace gelé ne s'efface pas : la ligne de gel se lit (le rôle applicatif en a le droit), et le retrait appartient
+	// au propriétaire (LeverGelEffacement), après marquage de l'espace supprimé.
+	if err := refuserSiGele(ctx, db, ws); err != nil {
 		return 0, err
 	}
 	rels, err := listRelations(ctx, db)
@@ -142,37 +143,18 @@ func deletePlan(ctx context.Context, db querier, rels []relation) ([]string, map
 	return order, leaves, nil
 }
 
-// retirerGel : retire la ligne de gel de l'espace s'il en a une. Le verrou exclusif de l'espace attend les écritures en
-// cours ; il est pris dans la transaction de l'appelant, ou dans une transaction propre si on lui donne une base.
-func retirerGel(ctx context.Context, db querier, ws string) error {
+// ErrEspaceGele : l'espace a une ligne de gel. L'effacement ne la retire pas ; le propriétaire la lève après marquage.
+var ErrEspaceGele = errors.New("espace gelé : effacement refusé tant que le gel n'est pas levé par le propriétaire")
+
+// refuserSiGele lit la ligne de gel de l'espace. Lecture seule : le rôle applicatif a ce droit, et la politique le limite à
+// son espace.
+func refuserSiGele(ctx context.Context, db querier, ws string) error {
 	var existe bool
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+GelTable+` WHERE workspace_id = $1)`, ws).Scan(&existe); err != nil {
-		return err
+		return fmt.Errorf("lecture du gel : %w", err)
 	}
-	if !existe {
-		return nil
-	}
-	d, ok := db.(*sql.DB)
-	if !ok {
-		return retirerGelDans(ctx, db, ws)
-	}
-	tx, err := d.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := retirerGelDans(ctx, tx, ws); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func retirerGelDans(ctx context.Context, db querier, ws string) error {
-	if _, err := db.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('veridian_espace_gel:' || $1, 0))`, ws); err != nil {
-		return fmt.Errorf("gel : verrou : %w", err)
-	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM `+GelTable+` WHERE workspace_id = $1`, ws); err != nil {
-		return fmt.Errorf("gel : retrait : %w", err)
+	if existe {
+		return ErrEspaceGele
 	}
 	return nil
 }
