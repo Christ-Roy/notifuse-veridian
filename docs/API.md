@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 302 routes `/api/*`, 316 commandes (202 client, 114 admin), 14 exemptions motivées, 154 outils MCP.
+Chiffres : 303 routes `/api/*`, 316 commandes (202 client, 114 admin), 15 exemptions motivées, 155 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -541,6 +541,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET POST | `/api/veridian/emailProfiles.usage` | `internal/http/veridian_email_profile_usage_handler.go` | `notifuse veridian:email-profile-usage` | `email_profiles_usage` |
 | POST | `/api/veridian/emailProfiles.useSendingPassword` | `internal/veridian/boxpassword/boxpassword.go` | `notifuse profiles:use-sending-password` | `email_profiles_use_sending_password` |
 | POST | `/api/veridian/emailProfiles.verify` | `internal/http/veridian_email_profile_verify_handler.go` | `notifuse integrations:verify` | — |
+| GET | `/api/veridian/espace.apercu` | `internal/veridian/apercu/apercu.go` | exemption : Carte de Mail sur le tableau de bord du Hub (fiche 130) : même donnée par l'outil MCP apercu_espace (`veridian notifuse apercu_espace`). | `apercu_espace` |
 | POST | `/api/veridian/folders.create` | `internal/veridian/folders/api/handler.go` | `notifuse folders:create` | `folders_create` |
 | POST | `/api/veridian/folders.delete` | `internal/veridian/folders/api/handler.go` | `notifuse folders:delete` | `folders_delete` |
 | GET POST | `/api/veridian/folders.list` | `internal/veridian/folders/api/handler.go` | `notifuse folders:list` | `folders_list` |
@@ -667,6 +668,7 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 |---|---|---|---|
 | `analytics_query` | non | `POST /api/analytics.query` | Mesure en masse : envois, ouvertures, clics, rebonds, contacts, par jour ou par dimension. |
 | `analytics_schemas` | non | `POST /api/analytics.schemas` | Ce qu'analytics_query sait mesurer : schemas, mesures, dimensions. |
+| `apercu_espace` | non | `GET /api/veridian/espace.apercu` | Aperçu de l'espace : réponses à traiter, réponses reçues et mails envoyés sur 30 jours, dernières réponses, et ce qui attend un geste de la personne avec son lien. |
 | `automation_contact_steps` | non | `GET /api/automations.nodeExecutions` | Le parcours d'un contact dans une sequence, etape par etape. |
 | `automations_activate` | oui | `POST /api/automations.activate` | Active ou reprend une sequence : elle ENVOIE des mails reels. |
 | `automations_create` | oui | `POST /api/automations.create` | Prepare une sequence en BROUILLON : personne n'y entre, rien ne part. |
