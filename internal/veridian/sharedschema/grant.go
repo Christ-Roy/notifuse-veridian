@@ -65,7 +65,7 @@ func GrantAppRole(ctx context.Context, db *sql.DB, role string) error {
 	return tx.Commit()
 }
 
-func textList(ctx context.Context, db *sql.DB, query string, args ...any) ([]string, error) {
+func textList(ctx context.Context, db querier, query string, args ...any) ([]string, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
