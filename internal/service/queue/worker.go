@@ -187,7 +187,7 @@ func (w *EmailQueueWorker) Start(ctx context.Context) error {
 
 	// Start the main processing loop
 	w.wg.Add(1)
-	go w.processLoop()
+	go w.veridianLoop() // === Veridian patch (fiche 119) === chaque espace à son pas
 
 	return nil
 }
