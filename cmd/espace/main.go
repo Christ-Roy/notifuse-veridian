@@ -5,6 +5,8 @@
 //	espace comparer  <espace> [--archive-partagee]     par clé ; 0 identique, 1 différent, 2 non abouti
 //	espace deplacer  <espace> <archive>                enchaînement complet : gel réel, retour arrière si écart
 //	espace degeler   <espace>                          retour arrière seulement : lève le gel de la base dédiée
+//	espace ramener   <espace> <archive>                retour vers la base dédiée (temporaire, archive, renommage, bascule)
+//	espace nettoyer  <espace>                          retire les lignes partagées d'un espace ramené (refuse si placé)
 //
 // Connexions par variables d'environnement, jamais par argument, jamais affichées :
 //
@@ -13,6 +15,8 @@
 //	ESPACE_PARTAGEE_DSN    base partagée, rôle de déplacement notifuse_deplace (jamais notifuse_app)
 //	ESPACE_ADMIN_DSN       base partagée, propriétaire (registre des versions)
 //	ESPACE_SYSTEME_DSN  base système (table veridian_espace_partage)
+//	ESPACE_CLUSTER_DSN  maintenance du cluster (postgres, droit CREATEDB) : créer, renommer, supprimer les bases du retour
+//	ESPACE_BASE_CANONIQUE  nom canonique de la base dédiée de l'espace, ex. notifuse_ws_<espace> (ramener)
 package main
 
 import (
@@ -21,9 +25,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/Notifuse/notifuse/config"
+	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedmove"
 	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 	"github.com/lib/pq"
@@ -238,6 +247,75 @@ func executer(args []string) error {
 		}
 		return nil
 	}
+	case "nettoyer":
+		if len(rest) != 0 {
+			return errors.New("usage : espace nettoyer <espace>")
+		}
+		admin, err := ouvrir(os.Getenv("ESPACE_ADMIN_DSN"))
+		if err != nil {
+			return err
+		}
+		defer admin.Close()
+		sys, err := ouvrir(os.Getenv("ESPACE_SYSTEME_DSN"))
+		if err != nil {
+			return err
+		}
+		defer sys.Close()
+		if err := sharedmove.NettoyerResidu(ctx, sys, admin, ws); err != nil {
+			return err
+		}
+		fmt.Printf("nettoyé : lignes partagées de %s retirées (espace non placé, sans bail ni retour)\n", ws)
+		return nil
+
+	case "ramener":
+		chemin, err := argChemin(flag.NewFlagSet(cmd, flag.ContinueOnError), rest)
+		if err != nil {
+			return err
+		}
+		canon := os.Getenv("ESPACE_BASE_CANONIQUE")
+		if canon == "" || !strings.HasSuffix(canon, "_ws_"+strings.ReplaceAll(ws, "-", "_")) {
+			return errors.New("ESPACE_BASE_CANONIQUE doit être le nom canonique de l'espace (…_ws_<espace>)")
+		}
+		cfg, err := configCluster(os.Getenv("ESPACE_CLUSTER_DSN"))
+		if err != nil {
+			return err
+		}
+		cluster, err := ouvrir(os.Getenv("ESPACE_CLUSTER_DSN"))
+		if err != nil {
+			return err
+		}
+		defer cluster.Close()
+		pool, err := poolPartage()
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		sys, err := ouvrir(os.Getenv("ESPACE_SYSTEME_DSN"))
+		if err != nil {
+			return err
+		}
+		defer sys.Close()
+		admin, err := ouvrir(os.Getenv("ESPACE_ADMIN_DSN"))
+		if err != nil {
+			return err
+		}
+		defer admin.Close()
+		creer := func(ctx context.Context, nom string) (*sql.DB, error) {
+			// Le chemin normal de création : CREATE DATABASE, fermeture à PUBLIC, schéma et migrations.
+			if err := database.CreerBaseNommee(cfg, nom, ws); err != nil {
+				return nil, err
+			}
+			return sql.Open("postgres", database.DSNBase(cfg, nom))
+		}
+		res, err := sharedmove.Ramener(ctx, sharedmove.Retour{Ws: ws, Canonique: canon, Partagee: pool, Admin: admin,
+			Systeme: sys, Cluster: cluster, Creer: creer, Archive: chemin})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ramené : base %s ; ancienne base conservée : %q (%d octets). Aucune archive n'est supprimée par l'outil.\n",
+			canon, res.Archive, res.Taille)
+		return nil
+	}
 	return fmt.Errorf("commande inconnue %q", cmd)
 }
 
@@ -280,4 +358,27 @@ func versionAdmin(ctx context.Context, admin *sql.DB) (int64, error) {
 	var v int64
 	err := admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&v)
 	return v, err
+}
+
+// configCluster lit la connexion maintenance (ESPACE_CLUSTER_DSN) au format attendu par le chemin normal de création.
+func configCluster(dsn string) (*config.DatabaseConfig, error) {
+	if dsn == "" {
+		return nil, errors.New("variable d'environnement de connexion vide")
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return nil, errors.New("ESPACE_CLUSTER_DSN illisible")
+	}
+	port := 5432
+	if p := u.Port(); p != "" {
+		if port, err = strconv.Atoi(p); err != nil {
+			return nil, errors.New("ESPACE_CLUSTER_DSN : port illisible")
+		}
+	}
+	pw, _ := u.User.Password()
+	ssl := u.Query().Get("sslmode")
+	if ssl == "" {
+		return nil, errors.New("ESPACE_CLUSTER_DSN : sslmode requis")
+	}
+	return &config.DatabaseConfig{Host: u.Hostname(), Port: port, User: u.User.Username(), Password: pw, SSLMode: ssl, Prefix: "notifuse"}, nil
 }
