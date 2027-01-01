@@ -66,7 +66,7 @@ composants:
       VERIDIAN_ADRESSES_MORTES_PIEGES_SHA256: 78436201f40b5c407a6162ddc5ca4c7d81bd473c14714175c5aaacb9a65aa27b
       VERIDIAN_MX_HOST: mx.veridian.site
       # Domaines d'envoi achetés (fiche 121) : chacun déclaré à son espace, sinon l'attrape-tout ne les range pas.
-      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon,obrilune.com=robertbrunon,harnwick.com=robertbrunon
+      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon,obrilune.com=robertbrunon,harnwick.com=robertbrunon,casterfen.com=robertbrunon
       # Réponses des profils Gmail (fiche 112).
       VERIDIAN_REPLY_DOMAIN: reponses.veridian.site
       # Boîtes louées : TLS terminé par Traefik (443 par nom), PROXY v2 exigé (la vraie IP du client).
@@ -157,7 +157,7 @@ composants:
     commande: [python3, /veille/domaines-veille.py]
     fichiers: { /veille/domaines-veille.py: domaines-veille.py }
     env:
-      DOMAINES_SURVEILLES: obrilune.com:vd20261269be8f,harnwick.com:vd202612f0827f
+      DOMAINES_SURVEILLES: obrilune.com:vd20261269be8f,harnwick.com:vd202612f0827f,casterfen.com:vd20270104fba7
     ressources: { cpu: 10m, memoire: 32Mi, memoireMax: 64Mi }
     dureeMax: 300
     essais: 0
