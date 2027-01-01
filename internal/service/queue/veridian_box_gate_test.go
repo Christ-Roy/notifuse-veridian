@@ -117,3 +117,22 @@ func TestRegisterBoxGate_SansModule(t *testing.T) {
 	b.p.runOnce(context.Background())
 	require.Len(t, b.syncer.refused, 1)
 }
+
+// Fiche 134 : un refus constaté au tour de la boîte pose l'attente de rattrapage ; sans refus, rien n'est posé.
+func TestVeridianBoxGate_RefusPoseLAttenteDeRattrapage(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+
+	refused := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
+	refused.dialer = &fakeIMAPDialer{dialErr: errors.New("coupure")}
+	refused.RegisterBoxGate(&fakeGate{due: true, wasRefused: true})
+	refused.pollGated(context.Background(), ws, &ws.Integrations[0])
+	require.True(t, refused.ReplyBoxCatchUpPending("ws1", "int1"))
+
+	sain := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
+	sain.dialer = &fakeIMAPDialer{dialErr: errors.New("coupure")}
+	sain.RegisterBoxGate(&fakeGate{due: true})
+	sain.pollGated(context.Background(), ws, &ws.Integrations[0])
+	require.False(t, sain.ReplyBoxCatchUpPending("ws1", "int1"))
+}

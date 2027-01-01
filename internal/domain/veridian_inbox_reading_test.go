@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -146,4 +147,16 @@ func TestVeridianIMAPAuthRefused_SeulementLeMotDePasse(t *testing.T) {
 	} {
 		require.Equal(t, want, VeridianIMAPAuthRefused(msg), msg)
 	}
+}
+
+// Fiche 134 : le lecteur des dates de refus est un contrat d'interface ; un double le respecte.
+type rdrFakeBoxRefusal map[string]time.Time
+
+func (f rdrFakeBoxRefusal) BoxRefusedSince(context.Context, string) (map[string]time.Time, error) { return f, nil }
+
+func TestVeridianBoxRefusalReader_Contrat(t *testing.T) {
+	var r VeridianBoxRefusalReader = rdrFakeBoxRefusal{"boite": time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)}
+	got, err := r.BoxRefusedSince(context.Background(), "ws")
+	require.NoError(t, err)
+	require.Contains(t, got, "boite")
 }

@@ -366,3 +366,17 @@ func TestPreSend_SequencePlaceGivenBackOnlyWhenNothingLeft(t *testing.T) {
 		})
 	}
 }
+
+// La retenue de la boîte illisible est BRANCHÉE dans Pre (fiche 134) : une relance dont la boîte refuse depuis 8 jours est reportée
+// avec sa raison, sans essai usé ; la boîte saine ne retient rien.
+func TestVeridianSendPipeline_PreRunsRetenueIllisible(t *testing.T) {
+	env := rnSetup(t, true, rnRefusals{"box-1": rnNow.Add(-8 * 24 * time.Hour)}, rnSyncs{"box-1": rnRefusedSync(8 * 24 * time.Hour)}, false)
+	ws := rnWorkspace(true)
+	env.queue.EXPECT().SetNextRetry(gomock.Any(), "ws-1", "q-1", gomock.Any()).Return(nil).Times(1)
+
+	ok := (&veridianSendPipeline{w: env.worker}).Pre(&SendContext{Workspace: ws, Entry: fmEntry("j4", "tpl-relance")})
+	assert.False(t, ok, "relance retenue : pas d'envoi, pas de sélection d'expéditeur")
+	require.Len(t, env.journal.rows, 1)
+	assert.Equal(t, domain.VeridianReasonReplyBoxUnreadable, env.journal.rows[0].Reason)
+	assert.Empty(t, env.exits)
+}
