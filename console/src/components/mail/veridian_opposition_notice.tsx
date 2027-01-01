@@ -36,7 +36,7 @@ export const VeridianOppositionNotice: React.FC<Props> = ({ workspaceId, email, 
         data-testid="opposition-error"
         message={t`The opt-out status could not be read. Check it before you write.`}
         action={
-          <Button size="small" onClick={() => void q.refetch()}>
+          <Button size="small" onClick={() => void q.refetch()} aria-label={t`Retry the opt-out status`}>
             {t`Retry`}
           </Button>
         }

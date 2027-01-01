@@ -107,7 +107,7 @@ describe('VeridianOppositionNotice : statut illisible', () => {
     rendre('fil')
     expect(await screen.findByTestId('opposition-error')).toHaveTextContent('The opt-out status could not be read. Check it before you write.')
     expect(screen.queryByTestId('opposition-fil')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await user.click(screen.getByRole('button', { name: 'Retry the opt-out status' }))
     expect(await screen.findByTestId('opposition-fil')).toBeInTheDocument()
   })
 })
