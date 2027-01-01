@@ -86,6 +86,49 @@ func longueur(typ string) int {
 	return n
 }
 
+// valeursAutorisees lit les contraintes CHECK de la table (pg_get_constraintdef) et rend, pour chaque colonne qu'une
+// liste « ARRAY[...] » contraint, sa première valeur autorisée. Le remplissage prend cette valeur au lieu d'une valeur libre.
+func valeursAutorisees(t *testing.T, q Querier, tb Table) map[string]string {
+	t.Helper()
+	rows, err := q.QueryContext(context.Background(), `SELECT pg_get_constraintdef(con.oid) FROM pg_constraint con
+		WHERE con.contype = 'c' AND con.conrelid = $1::regclass`, quoteTable(tb.Name))
+	require.NoError(t, err)
+	var defs []string
+	for rows.Next() {
+		var d string
+		require.NoError(t, rows.Scan(&d))
+		defs = append(defs, d)
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	out := map[string]string{}
+	for _, d := range defs {
+		i := strings.Index(d, "ARRAY[")
+		if i < 0 {
+			continue
+		}
+		lit := d[i+len("ARRAY["):]
+		j := strings.Index(lit, "'")
+		if j < 0 {
+			continue
+		}
+		lit = lit[j+1:]
+		k := strings.Index(lit, "'")
+		if k < 0 {
+			continue
+		}
+		val := lit[:k]
+		for _, c := range tb.Columns {
+			if strings.Contains(d, c.Name) {
+				if _, dejaVu := out[c.Name]; !dejaVu {
+					out[c.Name] = val
+				}
+			}
+		}
+	}
+	return out
+}
+
 // remplir insère n lignes dans chaque table de q, parents d'abord. La ligne k d'un enfant référence la ligne k du parent.
 // Une table qui porte workspace_id reçoit ws. Renvoie le nombre de lignes insérées par table.
 func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
@@ -97,6 +140,7 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 	vals := map[string][]map[string]any{}
 	inseres := map[string]int{}
 	for _, tb := range tables {
+		autorisees := valeursAutorisees(t, q, tb)
 		fkCol := map[string]FK{}
 		for _, f := range tb.FKs {
 			for _, c := range f.Cols {
@@ -125,6 +169,8 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 					}
 				} else if !c.NotNull && k == 1 && !contient(tb.PK, c.Name) {
 					v = nil
+				} else if lit, ok := autorisees[c.Name]; ok {
+					v = lit // contrainte CHECK ... IN (...) : une valeur autorisée
 				} else if !c.NotNull && k == 0 && isTexte(c.Type) && !contient(tb.PK, c.Name) {
 					v = "" // chaîne vide, distincte de NULL
 				} else {
