@@ -273,8 +273,8 @@ var ouvreurs = map[string]string{
 	"internal/veridian/testpg/system.go":     "outil de test",
 	"internal/veridian/folders/foldertest/":  "outil de test",
 	"internal/veridian/mailbox/mailboxtest/": "outil de test",
-	"internal/database/creer_base.go": "création d'une base dédiée par le chemin normal (ramener) : base neuve, fermée à PUBLIC",
-	"cmd/espace/main.go": "outil d'exploitation espace : connexions du propriétaire, de la maintenance et du rôle de déplacement",
+	"internal/database/creer_base.go":        "création d'une base dédiée par le chemin normal (ramener) : base neuve, fermée à PUBLIC",
+	"cmd/espace/main.go":                     "outil d'exploitation espace : connexions du propriétaire, de la maintenance et du rôle de déplacement",
 }
 
 func TestPortes_TouteConnexionEstConnue(t *testing.T) {
@@ -353,7 +353,7 @@ func TestVerrousDeTable_TousConnus(t *testing.T) {
 	verrou := regexp.MustCompile("(?i)`\\s*LOCK (TABLE )?[a-z_]+")
 	connus := map[string]string{
 		"internal/repository/veridian_queue_lock.go": "bases dédiées seulement ; verrou par espace dans la base partagée",
-		"internal/veridian/sharedmove/deplacer.go": "gel d'une base dédiée : la file (email_queue) seulement, jamais la partagée",
+		"internal/veridian/sharedmove/deplacer.go":   "gel d'une base dédiée : la file (email_queue) seulement, jamais la partagée",
 	}
 	require.NoError(t, filepath.WalkDir(filepath.Join(racine, "internal"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {

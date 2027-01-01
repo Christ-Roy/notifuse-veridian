@@ -31,8 +31,8 @@ type Deplacement struct {
 	Admin     *sql.DB        // base partagée, propriétaire : registre des versions, gel, lectures de l'outil
 	// Ecriture : rôle de déplacement (sans la porte) : écrit les lignes de la restauration dans la partagée. Nil : le propriétaire.
 	Ecriture *sql.DB
-	Archive   string         // chemin absolu de l'archive, créée en 0600
-	Duree     time.Duration  // durée du bail (0 : DureeBail)
+	Archive  string        // chemin absolu de l'archive, créée en 0600
+	Duree    time.Duration // durée du bail (0 : DureeBail)
 
 	// etape, pour les tests : appelé à chaque point d'arrêt. Rend true : l'outil « meurt » ici (aucun nettoyage, le
 	// bail et l'échéance font le travail). Un point « avant_bascule » peut aussi dormir pour simuler un outil lent.

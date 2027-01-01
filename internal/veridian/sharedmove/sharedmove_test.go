@@ -91,8 +91,6 @@ func TestSequenceNeRecullePas(t *testing.T) {
 	var buf bytes.Buffer
 	man, err := Exporter(ctx, src, "beta", SourceDediee, &buf)
 	require.NoError(t, err)
-	beta, err := m.pool.Workspace("beta")
-	require.NoError(t, err)
 	_, err = Restaurer(ctx, m.proprio, "beta", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
 	var suivant int64
