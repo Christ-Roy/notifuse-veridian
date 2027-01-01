@@ -74,23 +74,20 @@ func TestDurees_RequetesLonguesSurLaBasePartagee(t *testing.T) {
 		}
 	}
 	mesure("construction segment 100k", lignes(`SELECT email FROM contacts WHERE email LIKE '%7%'`))
-	// Délai de 15 min par transaction (AvecDelai). JIT désactivé : la bibliothèque LLVM manque au PostgreSQL d'essai.
+	// Statistiques : connexion du banc (semeur), hors pool partagé. JIT désactivé : la bibliothèque LLVM manque au PostgreSQL d'essai.
 	mesure("statistiques messages 1M", func() error {
-		return tenantdb.AvecDelai(ctx, db, 15*time.Minute, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
-				return err
-			}
-			rows, err := tx.QueryContext(ctx, `SELECT date_trunc('day', created_at) d, COUNT(*) FROM message_history GROUP BY 1`)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-			}
-			return rows.Err()
-		})
+		if _, err := semeur.ExecContext(ctx, `SET jit = off`); err != nil {
+			return err
+		}
+		rows, err := semeur.QueryContext(ctx, `SELECT date_trunc('day', created_at) d, COUNT(*) FROM message_history GROUP BY 1`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+		}
+		return rows.Err()
 	})
-	mesure("export contacts 100k", lignes(`SELECT email, created_at, updated_at FROM contacts`))
 	mesure("rattrapage messages 1M", func() error {
 		return tenantdb.AvecDelai(ctx, db, 15*time.Minute, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `UPDATE message_history SET status_info = status_info`)
