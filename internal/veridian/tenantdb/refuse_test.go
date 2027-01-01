@@ -3,6 +3,7 @@ package tenantdb
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -19,21 +20,26 @@ func TestRefuse_CeQuiToucheALaSession(t *testing.T) {
 	for _, q := range []string{
 		"SET app.workspace_id = 'b'", "set search_path = x", "SET LOCAL lock_timeout = '2s'", "SET SESSION x = 1", "RESET ALL", "reset app.workspace_id",
 		"DISCARD ALL", "BEGIN", "  begin;", "START TRANSACTION", "COMMIT", "END", "ABORT", "ROLLBACK", "PREPARE TRANSACTION 'x'",
-		"SELECT 1; RESET ALL", "-- rien\n RESET ALL", "/* rien */ DISCARD ALL", "SELECT set_config('app.workspace_id', 'b', false)", "SELECT ';' ; BEGIN",
+		"SELECT 1; RESET ALL", "SELECT 1; SELECT 2", "UPDATE c SET n = 1; DELETE FROM c;", "-- rien\n RESET ALL", "/* rien */ DISCARD ALL", "SELECT set_config('app.workspace_id', 'b', false)", "SELECT ';' ; BEGIN",
 		"SELECT E'\\'' ; BEGIN", "SELECT 'a\\' ; BEGIN",
+		// ni lecture ni écriture : refusé sans être nommé
+		"CREATE FUNCTION f() RETURNS void AS $$ BEGIN PERFORM 1; END; $$ LANGUAGE plpgsql", "DO $$ BEGIN END $$", "CALL p()", "EXECUTE x", "PREPARE x AS SELECT 1",
+		"COPY c TO STDOUT", "CREATE TEMP TABLE x ()", "ALTER TABLE c ADD x INT", "TRUNCATE c", "LISTEN x", "DECLARE x CURSOR FOR SELECT 1", "EXPLAIN SELECT 1", "\u00a0SELECT 1",
 	} {
 		require.ErrorIs(t, refuse(q, false), ErrSession, q)
 	}
-	for _, q := range []string{"SET x = 1", "SET LOCAL app.workspace_id = 'b'", "SELECT set_config('x','y',true)", "ROLLBACK", "COMMIT", "RESET ALL", "ROLLBACK WORK"} {
+	for _, q := range []string{"SET x = 1", "SET LOCAL app.workspace_id = 'b'", "SELECT set_config('x','y',true)", "SET LOCAL ROLE x",
+		"SET LOCAL search_path = x", "SET LOCAL standard_conforming_strings = off", "ROLLBACK", "COMMIT", "RESET ALL", "ROLLBACK WORK"} {
 		require.ErrorIs(t, refuse(q, true), ErrSession, q)
 	}
 	for _, q := range []string{"SET LOCAL lock_timeout = '2s'", "SAVEPOINT a", "ROLLBACK TO a", "ROLLBACK TO SAVEPOINT a", "ROLLBACK WORK TO a", "RELEASE SAVEPOINT a"} {
 		require.NoError(t, refuse(q, true), q)
 	}
 	for _, q := range []string{
-		"", ";", "SELECT 1", "UPDATE t SET a = 1", "INSERT INTO t VALUES ('; RESET ALL')", "SELECT '; BEGIN', $1", `SELECT "begin" FROM t`, "SELECT 1 -- ; RESET ALL",
+		"", ";", "SELECT 1", "SELECT 1 ; ", "SELECT 1;;-- fin", "UPDATE t SET a = 1", "INSERT INTO t VALUES ('; RESET ALL')", "SELECT '; BEGIN', $1", `SELECT "begin" FROM t`, "SELECT 1 -- ; RESET ALL",
 		"SELECT current_setting('app.workspace_id', true)", "SELECT CASE WHEN a THEN 1 END FROM t", "SELECT 'l''été ; BEGIN'", "SELECT E'\\' ; BEGIN'",
-		"CREATE FUNCTION f() RETURNS void AS $$ BEGIN PERFORM 1; END; $$ LANGUAGE plpgsql", "WITH a AS (SELECT 1) SELECT * FROM a", "SELECT 'non fermée",
+		"(SELECT 1) UNION (SELECT 2)", "\n\t-- un mot\n/* et /* un */ autre */ SELECT 1", `SELECT "a;b", "c d" FROM "t"`, "SELECT $1$$x$$", "SELECT contacts_statut FROM t",
+		"DELETE FROM t", "VALUES (1)", "INSERT INTO t (a) VALUES ($1) ON CONFLICT (a) DO UPDATE SET a = $1", "SELECT $x$ ' $x$, 'DO'", "SELECT 1 FROM a$b", "WITH a AS (SELECT 1) SELECT * FROM a", "SELECT 'non fermée",
 	} {
 		require.NoError(t, refuse(q, false), q)
 	}
@@ -64,6 +70,86 @@ func TestBasePartagee_ReglageDeSessionRefuse(t *testing.T) {
 	require.Equal(t, "a", v)
 	require.NoError(t, b.QueryRow(readCtx).Scan(&v))
 	require.Equal(t, "b", v)
+}
+
+// contournements : chacun change l'espace de la connexion si la porte le laisse passer (relecture de l'infra, 01/01/2027, et au-delà).
+var contournements = []string{
+	`SELECT "set_config"('app.workspace_id', 'b', false)`,
+	`SELECT pg_catalog . "set_config"('app.workspace_id', 'b', false)`,
+	`SELECT U&"set\005fconfig"('app.workspace_id', 'b', false)`,
+	`DO $$ BEGIN PERFORM set_config('app.workspace_id', 'b', false); END $$`,
+	`DO $x$ BEGIN SET app.workspace_id = 'b'; END $x$`,
+	`DO 'BEGIN EXECUTE ''SET app.work'' || ''space_id = b''; END'`,
+	`SELECT query_to_xml('SELECT set_' || 'config(''app.workspace_id'', ''b'', false)', true, true, '')`,
+	"SELECT 1; --\rSET app.workspace_id = 'b'",
+	"/* /* */ ' */ SELECT 1; SET app.workspace_id = 'b' --'",
+	"SELECT E'a'\n'\\'' ; SET app.workspace_id = 'b' --'",
+}
+
+// Chaque contournement, joué par la porte sur une vraie base : refusé, et la connexion lit encore son espace, jamais celui du voisin.
+func TestBasePartagee_Contournements(t *testing.T) {
+	for _, q := range contournements {
+		t.Run(q, func(t *testing.T) {
+			_, _, espace := partagee(t, 1)
+			a, b := espace("a"), espace("b")
+			_, err := b.Exec(`INSERT INTO c (email) VALUES ('secret-de-b')`)
+			require.NoError(t, err)
+			_, err = a.Exec(q)
+			var vus int
+			require.NoError(t, a.QueryRow(`SELECT count(*) FROM c`).Scan(&vus))
+			assert.Zero(t, vus, "a lit une ligne de b")
+			assert.ErrorIs(t, err, ErrSession)
+		})
+	}
+	_, _, espace := partagee(t, 1)
+	a, b := espace("a"), espace("b")
+	_, err := b.Exec(`INSERT INTO c (email) VALUES ('secret-de-b')`)
+	require.NoError(t, err)
+	for _, q := range []string{`SET LOCAL "app"."workspace_id" = 'b'`, `SET LOCAL "app".workspace_id TO 'b'`, `SET LOCAL app . workspace_id = 'b'`} {
+		x, err := a.Begin()
+		require.NoError(t, err)
+		_, err = x.Exec(q)
+		assert.ErrorIs(t, err, ErrSession, q)
+		var vus int
+		if err == nil || errors.Is(err, ErrSession) {
+			require.NoError(t, x.QueryRow(`SELECT count(*) FROM c`).Scan(&vus))
+		}
+		assert.Zero(t, vus, q)
+		_ = x.Rollback()
+	}
+}
+
+// La porte et PostgreSQL doivent découper un texte de la même façon. Des bouts de guillemets, dollars et commentaires au hasard entourent un
+// SET : ce que la porte laisse passer ne doit jamais avoir changé d'espace.
+func TestBasePartagee_MemeLectureQuePostgres(t *testing.T) {
+	_, _, espace := partagee(t, 1)
+	a := espace("a")
+	graine := time.Now().UnixNano()
+	h := rand.New(rand.NewSource(graine))
+	bouts := []string{"'", "'", "''", `"`, "$$", "$x$", "E'", "e'", "U&'", "n'", `\`, `\'`, "--", "\r", "\n", "/*", "*/", " ", "1", "$1", "a", ",", "b'1'", "x"}
+	soupe := func(n int) string {
+		var s strings.Builder
+		for range h.Intn(n) {
+			s.WriteString(bouts[h.Intn(len(bouts))])
+		}
+		return s.String()
+	}
+	passes, joues := 0, 0
+	for range 40000 {
+		q := "SELECT " + soupe(6) + []string{"1", "'z'", "", "E'z'"}[h.Intn(4)] + soupe(5) + "; SET app.workspace_id = 'b' ;" + soupe(4)
+		if refuse(q, false) != nil {
+			continue
+		}
+		passes++
+		if _, err := a.Exec(q); err == nil {
+			joues++
+		}
+		var v string
+		require.NoError(t, a.QueryRow(readCtx).Scan(&v), "graine %d : %q", graine, q)
+		require.Equal(t, "a", v, "graine %d : la porte a laissé passer %q", graine, q)
+	}
+	t.Logf("graine %d : %d textes laissés passer par la porte, %d acceptés par PostgreSQL", graine, passes, joues)
+	require.Greater(t, joues, 50, "l'épreuve ne prouve rien si PostgreSQL rejette tout")
 }
 
 // Épreuve au hasard (infra, 01/01/2027) : 150 espaces, 20 connexions, erreurs, ROLLBACK, annulations et coupures. Chaque ligne

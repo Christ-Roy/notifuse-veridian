@@ -127,7 +127,22 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
   pour TOUS les espaces vivants (elle dirait « illisible ») ; `doublons-*`, `pieges.py`, `reserve-prospects.py`, `reclasser-refus.py` à relire aussi.
 - Scripts morts depuis la sortie de Nomad et de Docker (à retirer) : `cold-cap-par-infra.sh`, `cold-warmup-total.sh`, `gmail-multi-profile-sink.sh`, `reponse-recue-staging.py`.
 
+## La garde des requêtes, et le rôle fermé (01/01/2027, relecture de l'infra)
+
+- **La porte n'accepte que ce qui est permis** (`tenantdb/refuse.go`) : une seule instruction par appel, qui commence par SELECT, INSERT, UPDATE, DELETE, WITH ou
+  VALUES ; en transaction, les points de sauvegarde et `SET LOCAL lock_timeout | statement_timeout`. Tout le reste est refusé avant l'envoi. Un besoin neuf
+  s'ajoute à la liste, avec son essai : jamais un contournement par le propriétaire.
+- **Second verrou dans PostgreSQL** (`scripts/base-partagee/creer.sql`, rejouable, en administrateur) : `notifuse_app` perd `set_config`, les fonctions qui exécutent
+  un texte SQL, l'usage de plpgsql (`DO`) et les tables temporaires. Retiré à PUBLIC, rendu au propriétaire. Mail refuse de préparer la base tant que ces
+  droits restent (`sharedschema.RoleFerme`) : **condition de l'allumage**, outillée.
+- **Limite connue** : PostgreSQL ne sait pas interdire à un rôle un `SET app.workspace_id`. Seule la porte l'arrête, d'où une instruction par appel.
+- **Contrôle** : `scripts/base-partagee/controler.sh <commande psql>`, lecture seule, sortie 0 / 1 / 2. À jouer après `creer.sql` et après TOUTE restauration.
+  Vu rouge (11 écarts) puis vert en préproduction le 01/01.
+
 ## Épreuve en préproduction
+
+`python3 scripts/e2e/file-equitable.py` : six gros espaces lents et un petit ; l'attente de chaque mail du petit, le débit exact des gros, aucun doublon. 01/01 :
+0,7 s en médiane, 2,3 s au pire. En production, `VERIDIAN_QUEUE_ROUNDS: lot` garde l'ancienne boucle tant que la ligne est là.
 
 `python3 scripts/e2e/base-partagee.py` : 200 naissances sans base neuve, isolement par l'API, gros voisin (100 000 contacts), pic de connexions, disparition sans reste. Sortie 0 / 1 / 2. Aucun mail. Jamais contre la production.
 

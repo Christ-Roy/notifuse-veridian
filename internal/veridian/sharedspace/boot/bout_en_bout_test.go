@@ -60,6 +60,7 @@ func monter(t *testing.T) *monde {
 		_, err := admin.Exec(q)
 		require.NoError(t, err, q)
 	}
+	fermerRole(t, admin, owner)
 	t.Cleanup(func() {
 		_, _ = admin.Exec(`REASSIGN OWNED BY ` + owner + ` TO CURRENT_USER`)
 		_, _ = admin.Exec(`DROP OWNED BY ` + owner + `, ` + app)
