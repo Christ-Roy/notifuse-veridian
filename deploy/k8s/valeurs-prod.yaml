@@ -58,6 +58,11 @@ composants:
       DB_CONNECTION_MAX_LIFETIME: 5m
       # Fiche 119, étape 2 : chaque connexion à la base d'un espace porte app.workspace_id. Retirer la ligne = retour en arrière.
       VERIDIAN_TENANT_CONTEXT: "on"
+      # Base partagée (fiche 119, étape 4) : branchée le 02/01/2027, tables posées, AUCUNE naissance tant que VERIDIAN_SHARED_NEW est absent.
+      # Ne plus retirer ces lignes dès qu'un espace y vit : l'application refuserait de démarrer. Rôle notifuse_app limité à 90 (20 par exemplaire).
+      VERIDIAN_SHARED_DB: notifuse_partagee
+      VERIDIAN_SHARED_DB_USER: notifuse_app
+      VERIDIAN_SHARED_MAX_CONNECTIONS: "20"
       # Activité Mail vers le Hub : liste blanche d'espaces (fiche 98). Vider = ouvrir à tous (décision).
       VERIDIAN_ACTIVITE_ENABLED: true
       VERIDIAN_ACTIVITE_WORKSPACES: robertbrunon
@@ -118,6 +123,7 @@ composants:
       SMTP_FROM_EMAIL: { secret: notifuse-app, cle: SMTP_ADMIN_EMAIL }
       SMTP_FROM_NAME: { secret: notifuse-app, cle: SMTP_SENDER_NAME }
       DB_PASSWORD: { secret: notifuse-pg, cle: PG_SAAS_PASSWORD }
+      VERIDIAN_SHARED_DB_PASSWORD: { secret: notifuse-partagee, cle: PG_PARTAGEE_PASSWORD }
       HUB_API_SECRET_COURANT: { secret: notifuse-app, cle: HUB_API_SECRET_COURANT, facultatif: true }
       HUB_API_SECRET_NEXT: { secret: notifuse-app, cle: HUB_API_SECRET_NEXT, facultatif: true }
       HUB_INVITATION_SECRET_NOTIFUSE: { secret: notifuse-app, cle: HUB_INVITATION_SECRET_NOTIFUSE, facultatif: true }
