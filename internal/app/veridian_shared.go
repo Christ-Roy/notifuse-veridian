@@ -1,0 +1,114 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
+	"github.com/Notifuse/notifuse/internal/veridian/platform"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedspace/boot"
+	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
+)
+
+// Base partagée (fiche 119, étape 4) : préparation au démarrage, puis entretien par le chef. Éteinte sans VERIDIAN_SHARED_DB.
+
+func init() {
+	platform.Register(platform.Capability{Name: "base-partagee", Wire: func(platform.Host) error { return nil }, Start: veridianSharedUpkeep})
+}
+
+// veridianIsShared : l'espace vit-il dans la base partagée ? Un dépôt qui ne sait pas répondre (mocks) n'a que des bases dédiées.
+func veridianIsShared(ctx context.Context, repo domain.WorkspaceRepository, id string) (bool, error) {
+	p, ok := repo.(interface {
+		VeridianIsShared(ctx context.Context, workspaceID string) (bool, error)
+	})
+	if !ok {
+		return false, nil
+	}
+	return p.VeridianIsShared(ctx, id)
+}
+
+// veridianPrepareShared met la base partagée à jour. Un échec est journalisé, le démarrage continue : les espaces qui ont leur
+// base ne doivent rien à celle-ci. Une naissance y vérifie elle-même que les tables répondent.
+func (a *App) veridianPrepareShared(migs *veridianmig.Registry) {
+	if !pkgDatabase.VeridianSharedEnabled() {
+		return
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer stop()
+	res, err := func() (boot.Result, error) {
+		ids, err := sharedspace.Living(ctx, a.db)
+		if err != nil {
+			return boot.Result{}, err
+		}
+		owner, err := pkgDatabase.VeridianSharedOwner(&a.config.Database)
+		if err != nil {
+			return boot.Result{}, err
+		}
+		defer func() { _ = owner.Close() }()
+		return boot.Prepare(ctx, owner, pkgDatabase.VeridianSharedAppRole(), migs, ids)
+	}()
+	if err != nil {
+		a.logger.WithField("error", err.Error()).Error("base partagée : préparation échouée, les espaces qui y vivent sont touchés")
+		return
+	}
+	a.logger.Info(fmt.Sprintf("base partagée prête (créée : %t, migrations jouées : %v)", res.Created, res.Played))
+}
+
+// veridianSharedUpkeep : chaque minute, le chef efface les espaces supprimés ; toutes les six heures, il entretient les partitions.
+func veridianSharedUpkeep(ctx context.Context, h platform.Host) error {
+	if !pkgDatabase.VeridianSharedEnabled() || h.DB() == nil || h.Config() == nil {
+		return nil
+	}
+	cm, err := pkgDatabase.GetConnectionManager()
+	if err != nil {
+		return err
+	}
+	eraser, ok := cm.(interface {
+		VeridianSharedEraseRows(ctx context.Context, workspaceID string) (int64, error)
+	})
+	if !ok {
+		return nil
+	}
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	var maintained time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+		if !h.IsLeader() {
+			continue
+		}
+		freed, err := sharedspace.Sweep(ctx, h.DB(), eraser.VeridianSharedEraseRows)
+		if err != nil {
+			h.Logger().WithField("error", err.Error()).Error("base partagée : effacement d'un espace supprimé à reprendre")
+		}
+		if len(freed) > 0 {
+			h.Logger().WithField("workspaces", fmt.Sprint(freed)).Info("base partagée : espaces supprimés, plus aucune ligne")
+		}
+		if time.Since(maintained) < 6*time.Hour {
+			continue
+		}
+		if err := veridianSharedMaintain(ctx, h); err != nil {
+			h.Logger().WithField("error", err.Error()).Error("base partagée : entretien des partitions échoué, nouvel essai dans une minute")
+			continue
+		}
+		maintained = time.Now()
+	}
+}
+
+func veridianSharedMaintain(ctx context.Context, h platform.Host) error {
+	owner, err := pkgDatabase.VeridianSharedOwner(&h.Config().Database)
+	if err != nil {
+		return err
+	}
+	defer func(db *sql.DB) { _ = db.Close() }(owner)
+	_, err = boot.Maintain(ctx, owner, pkgDatabase.VeridianSharedAppRole(), time.Now())
+	return err
+}

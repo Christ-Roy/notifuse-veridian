@@ -106,6 +106,11 @@ func (r *veridianSendDecisionRepository) maintain(ctx context.Context, workspace
 	}
 	r.maintained[workspaceID] = now
 	r.mu.Unlock()
+	if p, ok := r.workspaceRepo.(veridianPlacement); ok {
+		if shared, err := p.VeridianIsShared(ctx, workspaceID); shared || err != nil {
+			return // base partagée : les partitions s'entretiennent une fois pour tous, en propriétaire (sharedspace/boot, fiche 119)
+		}
+	}
 	_, _ = journaldecisions.Maintain(ctx, db, now)
 }
 

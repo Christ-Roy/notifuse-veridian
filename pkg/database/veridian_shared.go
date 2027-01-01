@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/config"
+	"github.com/Notifuse/notifuse/internal/migrations"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
 	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 	"github.com/Notifuse/notifuse/pkg/pgdial"
@@ -54,6 +56,12 @@ func VeridianSharedOwner(cfg *config.DatabaseConfig) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	return db, nil
+}
+
+func init() {
+	if VeridianSharedEnabled() {
+		migrations.VeridianOpenShared = VeridianSharedOwner
+	}
 }
 
 // sharedSide : le côté partagé du gestionnaire de connexions.
@@ -201,4 +209,55 @@ func (cm *connectionManager) VeridianSharedStats() (sql.DBStats, bool) {
 		return sql.DBStats{}, false
 	}
 	return s.pool.Stats(), true
+}
+
+// VeridianSharedEraseRows efface les lignes d'un espace supprimé. Réservé à sharedspace.Sweep : la porte ordinaire refuse déjà toute
+// connexion à cet espace. Passe par le rôle applicatif, sous le contexte de cet espace : elle ne PEUT pas toucher un autre.
+func (cm *connectionManager) VeridianSharedEraseRows(ctx context.Context, workspaceID string) (int64, error) {
+	s, err := cm.veridianShared()
+	if err != nil {
+		return 0, err
+	}
+	if s == nil {
+		return 0, errors.New("base partagée non configurée")
+	}
+	state, err := s.places.State(ctx, workspaceID, true)
+	if err != nil {
+		return 0, err
+	}
+	if state != sharedspace.Erasing {
+		return 0, fmt.Errorf("espace %s : pas marqué supprimé, rien n'est effacé", workspaceID)
+	}
+	db, err := s.pool.Workspace(workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+	return sharedschema.Delete(ctx, db, workspaceID)
+}
+
+// VeridianSharedReady : la base partagée répond, ses tables sont là, et cet espace y est vide. Vérifié à chaque naissance : mieux vaut
+// refuser un nouvel espace que l'ouvrir sur une base absente ou sur les lignes d'un autre.
+func (cm *connectionManager) VeridianSharedReady(ctx context.Context, workspaceID string) error {
+	s, err := cm.veridianShared()
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		return errors.New("base partagée non configurée")
+	}
+	db, err := s.pool.Workspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	var used bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM contacts) OR EXISTS(SELECT 1 FROM message_history) OR EXISTS(SELECT 1 FROM lists)`).Scan(&used); err != nil {
+		return fmt.Errorf("base partagée pas prête : %w", err)
+	}
+	if used {
+		return fmt.Errorf("base partagée : l'espace %s porte déjà des lignes", workspaceID)
+	}
+	return nil
 }

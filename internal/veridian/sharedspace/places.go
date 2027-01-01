@@ -97,6 +97,24 @@ func (p *Places) load(ctx context.Context) error {
 	return nil
 }
 
+// Living rend les espaces actifs de la base partagée.
+func Living(ctx context.Context, system *sql.DB) ([]string, error) {
+	rows, err := system.QueryContext(ctx, `SELECT workspace_id FROM veridian_espace_partage WHERE etat = $1 ORDER BY workspace_id`, etatActif)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // ErrExists : l'identifiant vit déjà dans la base partagée, ou ses lignes s'effacent encore. Le reprendre donnerait à un
 // nouveau client les données de l'ancien.
 var ErrExists = errors.New("cet identifiant d'espace existe encore dans la base partagée")

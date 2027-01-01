@@ -93,6 +93,7 @@ func wireVeridian(a *App, migs *veridianmig.Registry, caps *platform.Registry) e
 				// Journalisé en erreur par RunAll ; le démarrage continue (base orpheline ou injoignable).
 				a.logger.WithField("failures", len(rep.Failures)).Error("veridian migrations: workspaces en échec, rejoués au prochain démarrage")
 			}
+			a.veridianPrepareShared(migs)
 		}
 	}
 
@@ -173,6 +174,9 @@ func waitServerCreated(ctx context.Context, a *App) bool {
 // veridianMigrateWorkspace joue sur la base d'un espace les migrations qu'il n'a pas reçues.
 func (a *App) veridianMigrateWorkspace(migs *veridianmig.Registry) reveil.Migrate {
 	return func(ctx context.Context, id string) error {
+		if shared, err := veridianIsShared(ctx, a.workspaceRepo, id); shared || err != nil {
+			return err // schéma commun, déjà à jour
+		}
 		conn, err := workspaceSource{repo: a.workspaceRepo}.Conn(ctx, id)
 		if err != nil {
 			return err
@@ -196,7 +200,13 @@ func (s workspaceSource) IDs(ctx context.Context) ([]string, error) {
 	}
 	ids := make([]string, 0, len(list))
 	for _, w := range list {
-		ids = append(ids, w.ID)
+		shared, err := veridianIsShared(ctx, s.repo, w.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !shared { // base partagée : son schéma est commun, migré une fois (veridian_shared.go, fiche 119)
+			ids = append(ids, w.ID)
+		}
 	}
 	return ids, nil
 }

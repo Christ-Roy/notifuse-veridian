@@ -1,0 +1,89 @@
+// Package boot prépare la base partagée au démarrage et l'entretient (fiche 119, étape 4), toujours en propriétaire, jamais avec
+// le rôle applicatif : création du schéma sur une base vide, migrations, isolation des tables neuves, droits, partitions.
+package boot
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/Notifuse/notifuse/internal/database"
+	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
+	"github.com/Notifuse/notifuse/internal/veridian/journaldecisions"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedtriggers"
+)
+
+// verrou : deux exemplaires démarrent ensemble, un seul prépare à la fois. Verrou de session sur la connexion unique du propriétaire.
+const verrou = `hashtext('veridian_base_partagee_boot')`
+
+// Result : ce que la préparation a fait.
+type Result struct {
+	Created bool
+	Played  []int
+}
+
+// Prepare met la base partagée à jour. owner n'a qu'une connexion (VeridianSharedOwner). ids : les espaces qui y vivent.
+// Rejouable : sur une base à jour, aucune instruction de schéma ne part.
+func Prepare(ctx context.Context, owner *sql.DB, appRole string, migs *veridianmig.Registry, ids []string) (res Result, err error) {
+	if appRole == "" {
+		return res, errors.New("base partagée : rôle applicatif requis")
+	}
+	if _, err := owner.ExecContext(ctx, `SELECT pg_advisory_lock(`+verrou+`)`); err != nil {
+		return res, fmt.Errorf("base partagée, verrou : %w", err)
+	}
+	defer func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		_, _ = owner.ExecContext(c, `SELECT pg_advisory_unlock(`+verrou+`)`)
+	}()
+	var exists bool
+	if err := owner.QueryRowContext(ctx, `SELECT to_regclass('public.contacts') IS NOT NULL`).Scan(&exists); err != nil {
+		return res, err
+	}
+	if !exists {
+		if err := database.InitializeWorkspaceDatabase(owner); err != nil {
+			return res, fmt.Errorf("base partagée, tables : %w", err)
+		}
+		res.Created = true
+	}
+	// « plateforme » : au premier passage aucun espace n'existe, les fonctions Go des migrations (partitions) tournent quand même une fois.
+	if res.Played, err = migs.ApplyShared(ctx, owner, append([]string{"plateforme"}, ids...)); err != nil {
+		return res, err
+	}
+	return res, Isolate(ctx, owner, appRole)
+}
+
+// Isolate pose le déclencheur commun, l'isolation de toute table neuve (partitions comprises) et les droits du rôle applicatif.
+func Isolate(ctx context.Context, owner *sql.DB, appRole string) error {
+	var posed bool
+	if err := owner.QueryRowContext(ctx, `SELECT to_regclass('public.`+sharedtriggers.Table+`') IS NOT NULL`).Scan(&posed); err != nil {
+		return err
+	}
+	if !posed {
+		for _, q := range sharedtriggers.Statements {
+			if _, err := owner.ExecContext(ctx, q); err != nil {
+				return fmt.Errorf("base partagée, déclencheur commun : %w", err)
+			}
+		}
+	}
+	if _, err := sharedschema.Transform(ctx, owner); err != nil {
+		return fmt.Errorf("base partagée, isolation : %w", err)
+	}
+	if err := sharedschema.GrantAppRole(ctx, owner, appRole); err != nil {
+		return fmt.Errorf("base partagée, droits : %w", err)
+	}
+	return nil
+}
+
+// Maintain crée les partitions à venir du journal d'envoi et retire les échues, une fois pour tous les espaces, puis isole les
+// neuves. Sur une base dédiée, c'est l'écriture du journal qui le fait ; ici le rôle applicatif n'a pas ce droit.
+func Maintain(ctx context.Context, owner *sql.DB, appRole string, now time.Time) ([]string, error) {
+	dropped, err := journaldecisions.Maintain(ctx, owner, now)
+	if err != nil {
+		return dropped, fmt.Errorf("base partagée, partitions : %w", err)
+	}
+	return dropped, Isolate(ctx, owner, appRole)
+}

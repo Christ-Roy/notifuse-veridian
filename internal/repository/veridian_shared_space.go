@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
@@ -14,6 +15,15 @@ import (
 func (r *workspaceRepository) veridianSharedBorn(ctx context.Context, workspaceID string) (done bool, err error) {
 	if !pkgDatabase.VeridianSharedNew() {
 		return false, nil
+	}
+	p, ok := r.connectionManager.(interface {
+		VeridianSharedReady(ctx context.Context, workspaceID string) error
+	})
+	if !ok {
+		return true, errors.New("base partagée : gestionnaire de connexions inattendu")
+	}
+	if err := p.VeridianSharedReady(ctx, workspaceID); err != nil {
+		return true, err
 	}
 	return true, sharedspace.Born(ctx, r.systemDB, workspaceID)
 }
