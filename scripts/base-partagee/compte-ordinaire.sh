@@ -32,7 +32,15 @@ UNION ALL SELECT 3, format('ALTER TYPE %I.%I OWNER TO %I', s.nspname, t.typname,
 UNION ALL SELECT 4, format('ALTER SCHEMA %I OWNER TO %I', s.nspname, '$compte') FROM pg_namespace n JOIN s ON s.oid = n.oid, r
   WHERE n.nspowner <> r.oid AND s.nspname <> 'public'"
 
-reste=0; changes=0
+# Un propriétaire peut avoir perdu ses propres droits (REVOKE sur la table : relacl sans lui). Un superutilisateur ne le voit pas, un compte ordinaire est refusé.
+droits="WITH s AS (SELECT oid, nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname <> 'information_schema'), r AS (SELECT oid FROM pg_roles WHERE rolname = '$compte')
+SELECT 1, format('GRANT ALL ON %s %I.%I TO %I', CASE c.relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, s.nspname, c.relname, '$compte')
+  FROM pg_class c JOIN s ON s.oid = c.relnamespace JOIN r ON r.oid = c.relowner WHERE c.relkind IN ('r','p','v','m','S') AND c.relacl IS NOT NULL
+   AND (SELECT count(*) FROM aclexplode(c.relacl) a WHERE a.grantee = r.oid) < (SELECT count(*) FROM aclexplode(acldefault(CASE c.relkind WHEN 'S' THEN 's' ELSE 'r' END::\"char\", r.oid)) a WHERE a.grantee = r.oid)
+UNION ALL SELECT 2, format('GRANT EXECUTE ON ROUTINE %s TO %I', p.oid::regprocedure, '$compte') FROM pg_proc p JOIN s ON s.oid = p.pronamespace JOIN r ON r.oid = p.proowner
+  WHERE p.proacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = r.oid)"
+
+reste=0; changes=0; rendus=0
 while read -r b; do
   n=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($ordres) x" </dev/null) || { echo "NON ABOUTI : $b illisible"; exit 2; }
   if [ "$n" -gt 0 ]; then
@@ -41,7 +49,13 @@ while read -r b; do
   fi
   "${Q[@]}" -q -d postgres -c "ALTER DATABASE \"$b\" OWNER TO \"$compte\"" </dev/null || { echo "ÉCHEC : propriétaire de $b"; reste=$((reste + 1)); }
   n2=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($ordres) x" </dev/null) || exit 2
+  d=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($droits) x" </dev/null) || { echo "NON ABOUTI : droits de $b illisibles"; exit 2; }
+  if [ "$d" -gt 0 ]; then
+    { echo "BEGIN; SET LOCAL lock_timeout = '10s';"; "${Q[@]}" -d "$b" -c "SELECT o || ';' FROM ($droits) x(k, o) ORDER BY k" </dev/null; echo "COMMIT;"; } | "${Q[@]}" -q -d "$b" || echo "ÉCHEC : droits de $b"
+    d2=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($droits) x" </dev/null) || exit 2
+    rendus=$((rendus + d - d2)); reste=$((reste + d2)); echo "$b : $d droit(s) perdus par le propriétaire, $d2 restant(s)"
+  fi
   changes=$((changes + n - n2)); reste=$((reste + n2))
 done <<<"$bases"
-echo "$(wc -l <<<"$bases") base(s), $changes objet(s) donnés à $compte, $reste restant(s)"
+echo "$(wc -l <<<"$bases") base(s), $changes objet(s) donnés à $compte, $rendus droit(s) rendus, $reste restant(s)"
 [ "$reste" = 0 ] || exit 1
