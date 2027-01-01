@@ -168,7 +168,37 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 - **Toute ouverture de connexion est recensée** dans ce même fichier (`ouvreurs`), avec sa raison.
 - **Attente d'une connexion** : les connexions sont communes, un plafond trop bas ralentit tout le monde sans erreur. Chaque exemplaire écrit chaque
   minute le nombre d'emprunts qui ont attendu (`attentes`, `attente_moyenne_ms`), en avertissement au-delà de 250 ms, rien si personne n'a attendu.
+
+## Voisins : ce qui a été prouvé et corrigé (02/01/2027)
+
+Essais PostgreSQL réels (`tests-pg.sh`), un gros espace contre un petit. Voir `tenantdb/shared_test.go` (`TestVoisins_*`) et `folders/store_test.go`.
+
+| Cas | Avant | Après | Correction |
+|---|---|---|---|
+| Requête de 8 s chez le gros, le petit lit | attend 8 s (contre-épreuve) | attend < 4 s, requête coupée (`VERIDIAN_REQUETE_TROP_LONGUE`) | `statement_timeout` 30 s posé à chaque session physique |
+| Verrou ACCESS EXCLUSIVE tenu ailleurs | attente muette | erreur `VERIDIAN_VERROU_TROP_LONG` au bout de 1 s | `lock_timeout` 10 s ; propriétaire 3 s |
+| Lecture du même espace pendant sa transaction (pool à 1) | bloque | `ErrPoolExhausted` au délai | rien à corriger dans le pool : la file n'emprunte plus |
+| Douze gros espaces à deux requêtes, le petit lit | attend une requête des gros (contre-épreuve sans réserve) | < 2 s | 2e connexion d'un espace seulement si plus de `max/4` places libres |
+| Verrou de l'arbre des dossiers, deux espaces | s'attendent (clé = genre) | ne s'attendent pas | clé par espace (base dédiée : nom de la base) |
+
+Non prouvé : le verrou de brouillon (`draftai`, clé par espace, essai à écrire) ; le processeur de segments sur PostgreSQL réel (prouvé seulement par ses essais unitaires).
+
+Règles : un client qui tient une transaction n'emprunte plus une seconde connexion dans la file de segments ; un `ALTER` du démarrage rejoue sur `55P03`, jamais sur une autre erreur.
+
+Pas encore mesuré : effacement par lots (`sharedschema/delete.go`), import de 100 000 contacts, recalcul de segment, export.
 - **File d'envoi, chacun à son pas** (`internal/service/queue/veridian_rounds.go`) : la boucle de l'amont servait cinq espaces à la fois et attendait
   le plus lent avant de recommencer. Un lot dure jusqu'à 45 s : un petit client attendait les gros, base partagée ou non. Un espace qui dure plus de
   250 ms rend maintenant sa place et continue ; un espace en cours n'est jamais repris en double. Débits, plafonds et ordre inchangés.
   Retour à l'ancienne boucle : `VERIDIAN_QUEUE_ROUNDS=lot`.
+
+## Règles de lot (02/01/2027, relecture)
+
+- **Jamais de point de sauvegarde par contact ou par segment.** Chaque sous-transaction qui écrit consomme un identifiant ; au-delà de 64 par
+  transaction, PostgreSQL déborde son cache de sous-transactions et les autres sessions relisent l'historique à chaque instantané. Un
+  `RELEASE` ne libère rien. Écrire par lots (`unnest`), un point de sauvegarde au plus par transaction.
+- **Une requête par paquet, pas une par contact.** La file traite une correspondance (une sous-requête par segment, contacts en tableau), un
+  ajout, un retrait et la sortie de la file. Au-delà de 60 000 paramètres, découper les segments.
+- **Un contact fautif ne fait pas perdre les autres** seulement si son erreur ne touche que sa propre ligne : le prédicat est évalué avec
+  `AND email = ANY(...)`, et l'essai `TestLotsDeSegments_ContactFautifIsole` le vérifie (`1 / (CASE … THEN 0 ELSE 1 END)`, sans constante).
+- **Mesure (banc des durées, 100 000 contacts, 1 000 000 de messages, données synthétiques) :** un paquet de 100 contacts × 10 segments
+  prend 0,4 à 0,7 s ; 4 instructions au lieu d'environ 3 100 (une par contact et par segment, avec ses points de sauvegarde).

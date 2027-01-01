@@ -56,6 +56,14 @@ conservé) ; lecture revenue → la bonne branche ; échecs répétés → au 3e
   et `pose_par_genre` de V113).
 - Aucune route n'envoie de mail. Un essai le prouve : date échue, moteur tournant, zéro envoi.
 
+## Remettre dans une séquence
+L'écran appelle `contacts.lever`, puis `automations.enroll`, et lit le `status` de la personne (un 200 ne suffit pas) :
+- `enrolled` : un passage a vraiment été créé (relu en base quand la séquence est « une seule fois ») ;
+- `already_active` : déjà en cours, y compris quand son mail attend dans la file (`sending`) ;
+- `already_done` : séquence « une seule fois » déjà suivie, rien n'est créé. Pour la reprendre au début : `automations.resetContact` ;
+- `error` : refus ou lecture en panne. Jamais un second passage à l'aveugle.
+Essai sur vraie base : `internal/veridian/sharedspace/boot/inscription_sequence_test.go` (01/01/2027 : la route annonçait `enrolled` sans rien créer).
+
 ## Lecteurs de HasReplied (recensés le 01/01/2027)
 « Doit bloquer » : lisent `Bloque`.
 - `internal/service/queue/veridian_automation_send_guard.go` : garde finale des séquences.

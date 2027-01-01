@@ -315,7 +315,7 @@ func (s *AutomationService) Activate(ctx context.Context, workspaceID, automatio
 
 	// Check if already live
 	if automation.Status == domain.AutomationStatusLive {
-		return fmt.Errorf("automation is already live")
+		return domain.ErrVeridianAutomationDejaActive
 	}
 
 	// If no list_id, check that there are no email nodes in the embedded nodes
@@ -398,7 +398,7 @@ func (s *AutomationService) Pause(ctx context.Context, workspaceID, automationID
 
 	// Check if live
 	if automation.Status != domain.AutomationStatusLive {
-		return fmt.Errorf("automation is not live")
+		return domain.VeridianErrPasActive(automation.Status)
 	}
 
 	// Drop the database trigger first

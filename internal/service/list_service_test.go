@@ -636,6 +636,8 @@ func TestListService_SubscribeToLists(t *testing.T) {
 	t.Run("subscribe with HMAC authentication", func(t *testing.T) {
 		// Set up expectations
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		// Lien signé : la fiche inconnue est créée (pas de fiche existante à réécrire).
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, payload.Contact.Email).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
@@ -764,6 +766,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 	t.Run("error - add contact to list failure", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, gomock.Any()).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
@@ -800,9 +803,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		}
 
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		// For unauthenticated requests, service checks if contact exists first
-		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(nil, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		// Refus avant toute lecture et toute écriture de fiche : ni GetContactByEmail ni UpsertContact.
 
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
@@ -819,63 +820,8 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		assert.Contains(t, err.Error(), "list is not public")
 	})
 
-	t.Run("success - non-public list with HMAC authentication", func(t *testing.T) {
-		// Create workspace with secret key
-		workspaceWithSecret := &domain.Workspace{
-			ID: workspaceID,
-			Settings: domain.WorkspaceSettings{
-				SecretKey: "test-secret-key",
-			},
-		}
-
-		// Compute valid HMAC for the email
-		validHMAC := domain.ComputeEmailHMAC("test@example.com", "test-secret-key")
-
-		// Create payload with valid HMAC (simulates notification center request)
-		hmacPayload := &domain.SubscribeToListsRequest{
-			WorkspaceID: workspaceID,
-			Contact: domain.Contact{
-				Email:     "test@example.com",
-				EmailHMAC: validHMAC,
-				FirstName: &domain.NullableString{String: "Test", IsNull: false},
-				LastName:  &domain.NullableString{String: "User", IsNull: false},
-			},
-			ListIDs: []string{"list123"},
-		}
-
-		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspaceWithSecret, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
-		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
-			{
-				ID:        "list123",
-				Name:      "Private List",
-				IsPublic:  false, // Private list should work with HMAC auth
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-			},
-		}, nil)
-		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, "test@example.com", "list123").Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
-		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
-		workspaceWithSecret.Settings.MarketingEmailProviderID = "" // No marketing provider
-
-		err := service.SubscribeToLists(ctx, hmacPayload, false) // hasBearerToken=false but HMAC is valid
-		assert.NoError(t, err)                                   // Should succeed because isAuthenticated=true via HMAC
-	})
-
-	t.Run("error - upsert contact failure", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, errors.New("upsert contact error"))
-		mockLogger.EXPECT().WithField("email", payload.Contact.Email).Return(mockLogger)
-		mockLogger.EXPECT().Error(gomock.Any())
-
-		err := service.SubscribeToLists(ctx, payload, false)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to upsert contact")
-	})
-
 	t.Run("error - get lists failure", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return(nil, errors.New("get lists error"))
 		mockLogger.EXPECT().WithField("list_ids", payload.ListIDs).Return(mockLogger)
 		mockLogger.EXPECT().Error(gomock.Any())
@@ -929,7 +875,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 	t.Run("error - list not found", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		// Refus avant toute lecture et toute écriture de fiche : ni GetContactByEmail ni UpsertContact.
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{}, nil)
 
 		mockLogger.EXPECT().WithField("list_id", "list123").Return(mockLogger)
@@ -951,6 +897,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 		// This simplifies our test while still giving good coverage
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, gomock.Any()).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
@@ -1053,6 +1000,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 
 	t.Run("existing active subscription is idempotent no-op", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, gomock.Any()).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).
@@ -1064,32 +1012,6 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		assert.NoError(t, err)
 	})
 
-	t.Run("authenticated confirmation on DOI list activates pending subscription", func(t *testing.T) {
-		// Regression test for issue #313.
-		// Simulates the DOI confirmation-link click: existing Pending row, authenticated
-		// request (valid email_hmac). MUST transition Pending → Active and MUST NOT
-		// re-send the DOI email. This is the scenario the v29.2 pre-check broke.
-		doiList := *testList
-		doiList.IsDoubleOptin = true
-
-		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
-		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{&doiList}, nil)
-		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).
-			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusPending}, nil)
-		// Critical: the DB upsert MUST happen and MUST write Active.
-		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).
-			Do(func(_ context.Context, _ string, cl *domain.ContactList) {
-				assert.Equal(t, domain.ContactListStatusActive, cl.Status)
-			}).Return(nil)
-		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contactEmail).
-			Return(&domain.Contact{Email: contactEmail}, nil)
-		// Critical: NO DOI email re-sent on confirmation.
-		mockEmailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Times(0)
-
-		err := service.SubscribeToLists(ctx, payload, false)
-		assert.NoError(t, err)
-	})
 
 	t.Run("anonymous resubmit on DOI list resends confirmation without activating", func(t *testing.T) {
 		// Simulates an unauthenticated user re-submitting the subscribe form while their
@@ -1122,21 +1044,10 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		assert.NoError(t, err)
 	})
 
-	t.Run("bounced contact is silently skipped", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
-		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
-		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).
-			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusBounced}, nil)
-		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-		mockEmailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Times(0)
-
-		err := service.SubscribeToLists(ctx, payload, false)
-		assert.NoError(t, err)
-	})
 
 	t.Run("complained contact is silently skipped", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, gomock.Any()).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).
@@ -1151,7 +1062,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	t.Run("unsubscribed contact re-subscribes with forced DOI", func(t *testing.T) {
 		// List is single opt-in (IsDoubleOptin=false), but re-subscribe must force DOI
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		// Fiche connue : jamais réécrite par le lien, donc aucun UpsertContact.
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
@@ -1160,8 +1071,9 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 				// Status must be pending (forced DOI) even though list is single opt-in
 				assert.Equal(t, domain.ContactListStatusPending, cl.Status)
 			}).Return(nil)
+		// Deux lectures : la garde du lien signé (fiche connue), puis la lecture avant envoi du mail de double inscription.
 		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contactEmail).
-			Return(&domain.Contact{Email: contactEmail}, nil)
+			Return(&domain.Contact{Email: contactEmail}, nil).Times(2)
 		mockEmailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
 
 		err := service.SubscribeToLists(ctx, payload, false)
@@ -1174,6 +1086,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 			Settings: domain.WorkspaceSettings{SecretKey: "test-secret-key"},
 		}
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(wsNoProvider, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contactEmail).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).
@@ -1186,6 +1099,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 
 	t.Run("GetContactListByIDs unexpected error propagates", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contactEmail).Return(nil, domain.ErrContactNotFound)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).

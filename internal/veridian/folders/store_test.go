@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/folders/foldertest"
 	"github.com/lib/pq"
@@ -305,4 +306,35 @@ func TestTranslateDBError(t *testing.T) {
 	other := &pq.Error{Code: "08006"}
 	assert.Equal(t, other, translateDBError(other))
 	assert.NoError(t, translateDBError(nil))
+}
+
+// Verrou de l'arbre par espace (fiche 119, voisins) : deux espaces sur la même base ne s'attendent pas ; le même espace, si.
+// Contre-épreuve : avec l'ancienne clé (genre seul), le second espace attend et le délai de cet essai le fait rougir.
+func TestLock_EspacesDifferentsNeSattendentPas(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	ouvre := func(ws string) *sql.Tx {
+		c, err := db.Conn(ctx)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = c.Close() })
+		_, err = c.ExecContext(ctx, "SET app.workspace_id = '"+ws+"'")
+		require.NoError(t, err)
+		tx, err := c.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tx.Rollback() })
+		return tx
+	}
+
+	alpha := ouvre("alpha")
+	require.NoError(t, Lock(ctx, alpha, KindSegments))
+
+	beta := ouvre("beta")
+	courte, annule := context.WithTimeout(ctx, 3*time.Second)
+	defer annule()
+	require.NoError(t, Lock(courte, beta, KindSegments), "l'espace beta a attendu l'espace alpha : verrou partagé à tort")
+
+	meme := ouvre("alpha")
+	attend, annule2 := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer annule2()
+	require.Error(t, Lock(attend, meme, KindSegments), "le même espace doit attendre son propre verrou")
 }

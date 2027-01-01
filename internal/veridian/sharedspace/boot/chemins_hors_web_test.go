@@ -19,6 +19,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/module"
+	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 )
 
 // Fuite par les chemins qui ne passent pas par une requête web : file d'envoi, relève des boîtes, séquences, webhooks, exports, campagnes,
@@ -311,6 +312,8 @@ func TestPortes_TouteConnexionEstConnue(t *testing.T) {
 // les envois de tous les clients pendant ce geste.
 func TestSuppressionDUnProfil_NArretePasLesAutres(t *testing.T) {
 	m := deuxJumeaux(t)
+	unEmpruntParEspace(t)
+	verifieSansDouble(t)
 	ctx := context.Background()
 	file := repository.NewEmailQueueRepository(m.espace)
 	_, err := m.admin.Exec(`DELETE FROM email_queue`) // un profil qui a des envois en attente ne se supprime pas
@@ -339,7 +342,8 @@ func TestSuppressionDUnProfil_NArretePasLesAutres(t *testing.T) {
 	// Chez alpha, le verrou tient toujours : sa mise en file attend la fin de la suppression.
 	bref, stop2 := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer stop2()
-	require.Error(t, file.Enqueue(bref, "alpha", entree("a1")), "alpha attend son propre verrou")
+	// Double VOULU : l'essai veut voir alpha attendre son propre verrou pendant que sa transaction tient une connexion.
+	require.Error(t, file.Enqueue(tenantdb.AutoriseDoubleEmpruntPourEssai(bref), "alpha", entree("a1")), "alpha attend son propre verrou")
 	close(lacher)
 	require.NoError(t, <-fini)
 	require.NoError(t, file.Enqueue(ctx, "alpha", entree("a2")))

@@ -129,7 +129,10 @@ func (s *SupabaseIntegrationSettings) Validate(passphrase string) error {
 
 // Validate validates the auth email hook settings
 func (s *SupabaseAuthEmailHookSettings) Validate() error {
-	// No validation needed - signature key validation happens at webhook processing time
+	// Clé de signature requise à l'enregistrement : sans elle, la réception ne peut rien vérifier (refus à la réception aussi).
+	if s.SignatureKey == "" && s.EncryptedSignatureKey == "" {
+		return fmt.Errorf("signature key is required")
+	}
 	return nil
 }
 
@@ -165,6 +168,10 @@ func (m *SupabaseTemplateMappings) GetTemplateID(actionType SupabaseEmailActionT
 // ValidateSupabaseWebhookSignature validates a Supabase webhook signature
 // Supabase uses the standard-webhooks format with webhook-id, webhook-timestamp, and webhook-signature headers
 func ValidateSupabaseWebhookSignature(payload []byte, signatureHeader, timestampHeader, idHeader, secret string) error {
+	// Une clé vide ferait de la signature un HMAC à clé vide, calculable par n'importe qui : refus avant toute vérification.
+	if secret == "" {
+		return fmt.Errorf("signature key required")
+	}
 	// Create a new webhook verifier with the secret
 	wh, err := svix.NewWebhook(secret)
 	if err != nil {

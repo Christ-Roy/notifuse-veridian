@@ -233,8 +233,18 @@ func (s *ListService) SubscribeToLists(ctx context.Context, payload *domain.Subs
 	}
 
 	isAuthenticated := false
+	// viaHMAC : lien signé de notre centre de préférences, sans identité d'opérateur. Il ouvre les listes où la personne
+	// est déjà inscrite, jamais une liste privée où elle n'a jamais été, et ne réécrit jamais une fiche connue.
+	viaHMAC := false
 
 	var userWorkspace *domain.UserWorkspace
+
+	// Sans identité d'opérateur, nom, prénom et champs ne portent ni modèle ni balisage (refus 400, pas de nettoyage silencieux).
+	if !hasBearerToken {
+		if err := veridianChampsAnonymes(payload.Contact); err != nil {
+			return err
+		}
+	}
 
 	if hasBearerToken {
 		ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspace.ID)
@@ -260,13 +270,72 @@ func (s *ListService) SubscribeToLists(ctx context.Context, payload *domain.Subs
 		}
 
 		isAuthenticated = true
+		viaHMAC = true
+	}
+
+	// Sans identité d'opérateur (anonyme ou lien signé), les listes se vérifient AVANT toute lecture ou écriture de fiche :
+	// un refus ne crée rien. Liste inconnue : refus. Liste privée : refus en anonyme ; lien signé, seulement si la personne y figure.
+	lists, err := s.repo.GetLists(ctx, workspace.ID)
+	if err != nil {
+		s.logger.WithField("list_ids", payload.ListIDs).Error(fmt.Sprintf("Failed to get lists: %v", err))
+		return fmt.Errorf("failed to get lists: %w", err)
+	}
+	precharge := map[string]*domain.ContactList{}
+	if !hasBearerToken {
+		for _, listID := range payload.ListIDs {
+			var list *domain.List
+			for _, l := range lists {
+				if l.ID == listID {
+					list = l
+					break
+				}
+			}
+			if list == nil {
+				s.logger.WithField("list_id", listID).Error("List not found")
+				return fmt.Errorf("list not found")
+			}
+			if list.IsPublic {
+				continue
+			}
+			if !viaHMAC {
+				return fmt.Errorf("list is not public")
+			}
+			cl, err := s.contactListRepo.GetContactListByIDs(ctx, workspace.ID, payload.Contact.Email, listID)
+			if err != nil {
+				if _, ok := err.(*domain.ErrContactListNotFound); !ok {
+					return fmt.Errorf("failed to check existing subscription: %w", err)
+				}
+				cl = nil
+			}
+			if cl == nil {
+				return fmt.Errorf("list is not public")
+			}
+			precharge[listID] = cl
+		}
 	}
 
 	// if the contact is not authenticated we only allow inserting the contact to avoid public frontend injections
 	canUpsert := true
 	if !isAuthenticated {
-		// check if the contact already exists
-		if existingContact, _ := s.contactRepo.GetContactByEmail(ctx, workspace.ID, payload.Contact.Email); existingContact != nil {
+		// check if the contact already exists : seule « introuvable » autorise l'écriture, une lecture en panne remonte
+		existingContact, errLecture := s.contactRepo.GetContactByEmail(ctx, workspace.ID, payload.Contact.Email)
+		if errLecture != nil && !veridianContactIntrouvable(errLecture) {
+			s.logger.WithField("email", payload.Contact.Email).Error(fmt.Sprintf("Failed to read contact: %v", errLecture))
+			return fmt.Errorf("failed to read contact: %w", errLecture)
+		}
+		if errLecture == nil && existingContact != nil {
+			canUpsert = false
+		}
+	}
+
+	// Centre de préférences : la fiche d'une personne déjà connue n'est jamais réécrite par ce lien.
+	if viaHMAC {
+		existingContact, errLecture := s.contactRepo.GetContactByEmail(ctx, workspace.ID, payload.Contact.Email)
+		if errLecture != nil && !veridianContactIntrouvable(errLecture) {
+			s.logger.WithField("email", payload.Contact.Email).Error(fmt.Sprintf("Failed to read contact: %v", errLecture))
+			return fmt.Errorf("failed to read contact: %w", errLecture)
+		}
+		if errLecture == nil && existingContact != nil {
 			canUpsert = false
 		}
 	}
@@ -278,13 +347,6 @@ func (s *ListService) SubscribeToLists(ctx context.Context, payload *domain.Subs
 			s.logger.WithField("email", payload.Contact.Email).Error(fmt.Sprintf("Failed to upsert contact: %v", err))
 			return fmt.Errorf("failed to upsert contact: %w", err)
 		}
-	}
-
-	// get the lists
-	lists, err := s.repo.GetLists(ctx, workspace.ID)
-	if err != nil {
-		s.logger.WithField("list_ids", payload.ListIDs).Error(fmt.Sprintf("Failed to get lists: %v", err))
-		return fmt.Errorf("failed to get lists: %w", err)
 	}
 
 	// get the list
@@ -303,19 +365,17 @@ func (s *ListService) SubscribeToLists(ctx context.Context, payload *domain.Subs
 			return fmt.Errorf("list not found")
 		}
 
-		// reject if the list is not public and the request is not authenticated
-		// (authenticated = bearer token OR valid HMAC from notification center)
-		if !list.IsPublic && !isAuthenticated {
-			return fmt.Errorf("list is not public")
-		}
-
 		// Check existing subscription status to prevent overwriting
-		existingCL, err := s.contactListRepo.GetContactListByIDs(ctx, workspace.ID, payload.Contact.Email, listID)
-		if err != nil {
-			if _, ok := err.(*domain.ErrContactListNotFound); !ok {
-				return fmt.Errorf("failed to check existing subscription: %w", err)
+		existingCL, prechargee := precharge[listID]
+		if !prechargee {
+			var err error
+			existingCL, err = s.contactListRepo.GetContactListByIDs(ctx, workspace.ID, payload.Contact.Email, listID)
+			if err != nil {
+				if _, ok := err.(*domain.ErrContactListNotFound); !ok {
+					return fmt.Errorf("failed to check existing subscription: %w", err)
+				}
+				// Not found — proceed as new subscription
 			}
-			// Not found — proceed as new subscription
 		}
 
 		skipDBWrite := false

@@ -4,6 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
+	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -43,54 +47,56 @@ func NewContactSegmentQueueProcessor(
 // Uses a transaction to ensure row locks are held during processing
 // Returns the number of contacts successfully processed
 func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspaceID string) (int, error) {
-	// Get workspace DB connection
 	workspaceDB, err := p.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// Start a transaction to hold locks during processing
+	// Pré-contrôle HORS transaction : une file vide ne coûte ni lecture des segments, ni transaction (fiche 119).
+	taille, err := p.queueRepo.GetQueueSize(ctx, workspaceID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get queue size: %w", err)
+	}
+	if taille == 0 {
+		return 0, nil
+	}
+
+	// Les segments se lisent AVANT la transaction : une lecture faite pendant qu'elle est ouverte emprunterait une seconde connexion.
+	segments, err := p.segmentRepo.GetSegments(ctx, workspaceID, false)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get segments: %w", err)
+	}
+	actifs := make([]*domain.Segment, 0, len(segments))
+	for _, segment := range segments {
+		if segment.Status == string(domain.SegmentStatusActive) {
+			actifs = append(actifs, segment)
+		}
+	}
+
 	tx, err := workspaceDB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
-	}() // Rollback if not committed
+	}()
 
-	// Get pending emails (locks them with FOR UPDATE SKIP LOCKED)
+	// Le paquet : les contacts dus, verrouillés (FOR UPDATE SKIP LOCKED) jusqu'au commit.
 	emails, err := p.getPendingEmailsInTx(ctx, tx, p.batchSize)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get pending emails: %w", err)
 	}
-
 	if len(emails) == 0 {
 		p.logger.WithField("workspace_id", workspaceID).Debug("No pending contacts to process")
-		return 0, nil // Nothing to commit, just return
+		return 0, nil
 	}
-
 	p.logger.WithFields(map[string]interface{}{
 		"workspace_id": workspaceID,
 		"count":        len(emails),
 	}).Info("Processing contact segment queue")
 
-	// Get all active segments for this workspace
-	segments, err := p.segmentRepo.GetSegments(ctx, workspaceID, false)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get segments: %w", err)
-	}
-
-	// Filter for active segments only
-	activeSegments := make([]*domain.Segment, 0)
-	for _, segment := range segments {
-		if segment.Status == string(domain.SegmentStatusActive) {
-			activeSegments = append(activeSegments, segment)
-		}
-	}
-
-	if len(activeSegments) == 0 {
+	if len(actifs) == 0 {
 		p.logger.WithField("workspace_id", workspaceID).Debug("No active segments found, clearing queue")
-		// Remove from queue since there are no segments to update
 		if err := p.removeBatchFromQueueInTx(ctx, tx, emails); err != nil {
 			p.logger.WithField("error", err.Error()).Warn("Failed to clear queue")
 			return 0, err
@@ -101,41 +107,59 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 		return len(emails), nil
 	}
 
-	processedEmails := make([]string, 0, len(emails))
+	// 1. Le paquet entier, dans la transaction du paquet.
+	if err := p.traiteLot(ctx, workspaceID, tx, emails, actifs); err == nil {
+		if err := tx.Commit(); err != nil {
+			return 0, fmt.Errorf("failed to commit transaction: %w", err)
+		}
+		p.logger.WithFields(map[string]interface{}{
+			"workspace_id":    workspaceID,
+			"processed_count": len(emails),
+		}).Info("Completed processing contact segment queue")
+		return len(emails), nil
+	} else {
+		p.logger.WithField("error", err.Error()).Warn("Segment batch failed, retrying the batch in a new transaction")
+	}
+	_ = tx.Rollback()
 
-	// Process each queued contact
+	// 2. Une seconde tentative du paquet entier, dans une nouvelle transaction (une erreur passagère ne coûte pas le paquet).
+	if err := p.traiteLotDansTransaction(ctx, workspaceID, workspaceDB, emails, actifs); err == nil {
+		return len(emails), nil
+	}
+
+	// 3. Toujours en échec : un contact à la fois, chacun dans SA transaction. Un contact fautif reste en file, les autres passent.
+	traites := 0
 	for _, email := range emails {
-		if err := p.processContact(ctx, workspaceID, workspaceDB, email, activeSegments); err != nil {
+		if err := p.traiteLotDansTransaction(ctx, workspaceID, workspaceDB, []string{email}, actifs); err != nil {
 			p.logger.WithFields(map[string]interface{}{
 				"email": email,
 				"error": err.Error(),
 			}).Error("Failed to process contact")
-			// Continue processing other contacts even if one fails
 			continue
 		}
-		processedEmails = append(processedEmails, email)
+		traites++
 	}
-
-	// Remove processed emails from queue within the transaction
-	if len(processedEmails) > 0 {
-		if err := p.removeBatchFromQueueInTx(ctx, tx, processedEmails); err != nil {
-			p.logger.WithField("error", err.Error()).Error("Failed to remove processed emails from queue")
-			return 0, err
-		}
-	}
-
-	// Commit the transaction (releases locks)
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("failed to commit transaction: %w", err)
-	}
-
 	p.logger.WithFields(map[string]interface{}{
 		"workspace_id":    workspaceID,
-		"processed_count": len(processedEmails),
-		"failed_count":    len(emails) - len(processedEmails),
+		"processed_count": traites,
+		"failed_count":    len(emails) - traites,
 	}).Info("Completed processing contact segment queue")
+	return traites, nil
+}
 
-	return len(processedEmails), nil
+// traiteLotDansTransaction : un lot dans sa propre transaction, commit à la fin.
+func (p *ContactSegmentQueueProcessor) traiteLotDansTransaction(ctx context.Context, workspaceID string, db *sql.DB, emails []string, segments []*domain.Segment) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+	if err := p.traiteLot(ctx, workspaceID, tx, emails, segments); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // getPendingEmailsInTx gets pending emails within a transaction (with row locks)
@@ -207,104 +231,140 @@ func (p *ContactSegmentQueueProcessor) removeBatchFromQueueInTx(ctx context.Cont
 	return nil
 }
 
-// processContact processes a single contact against all segments
-// Uses a single query to evaluate all segments at once for better performance
-func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, workspaceID string, workspaceDB *sql.DB, email string, segments []*domain.Segment) error {
-	if len(segments) == 0 {
+// Écritures d'appartenance, par LOTS : quel que soit le nombre de contacts d'un paquet, une lecture, deux écritures et le retrait
+// de la file. Aucun point de sauvegarde : un échec rend la transaction entière, et le paquet est rejoué (voir ProcessQueue).
+const (
+	sqlAjouteLot = `INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
+		SELECT u.email, u.segment_id, u.version, $4::timestamptz, $4::timestamptz
+		FROM unnest($1::text[], $2::text[], $3::bigint[]) AS u(email, segment_id, version)
+		ORDER BY u.email, u.segment_id
+		ON CONFLICT ON CONSTRAINT contact_segments_pkey
+		DO UPDATE SET version = EXCLUDED.version, computed_at = EXCLUDED.computed_at`
+	sqlRetireLot = `DELETE FROM contact_segments cs
+		USING (SELECT u.email, u.segment_id FROM unnest($1::text[], $2::text[]) AS u(email, segment_id) ORDER BY 1, 2) u
+		WHERE cs.email = u.email AND cs.segment_id = u.segment_id`
+)
+
+// traiteLot évalue un paquet de contacts contre tous les segments, écrit leurs appartenances et retire le paquet de la file,
+// le tout dans la transaction donnée. Nombre de requêtes constant : correspondance, ajout, retrait, file.
+func (p *ContactSegmentQueueProcessor) traiteLot(ctx context.Context, workspaceID string, tx *sql.Tx, emails []string, segments []*domain.Segment) error {
+	if len(segments) == 0 || len(emails) == 0 {
 		return nil
 	}
+	correspond, err := p.correspondances(ctx, tx, emails, segments)
+	if err != nil {
+		return err
+	}
 
-	// Build a single query that checks all segments at once using UNION ALL
-	// Each segment's stored SQL is used to check if the contact matches
-	var queryParts []string
-	var allArgs []interface{}
-	argOffset := 1
+	now := time.Now().UTC()
+	var ajEmails, ajSegs []string
+	var ajVersions []int64
+	var retEmails, retSegs []string
+	for _, email := range emails {
+		for _, segment := range segments {
+			if correspond[email+"\x00"+segment.ID] {
+				ajEmails = append(ajEmails, email)
+				ajSegs = append(ajSegs, segment.ID)
+				ajVersions = append(ajVersions, segment.Version)
+			} else {
+				retEmails = append(retEmails, email)
+				retSegs = append(retSegs, segment.ID)
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, sqlAjouteLot, pq.Array(ajEmails), pq.Array(ajSegs), pq.Array(ajVersions), now); err != nil {
+		return fmt.Errorf("failed to add contacts to segments: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, sqlRetireLot, pq.Array(retEmails), pq.Array(retSegs)); err != nil {
+		return fmt.Errorf("failed to remove contacts from segments: %w", err)
+	}
+	return p.removeBatchFromQueueInTx(ctx, tx, emails)
+}
 
+// correspondances rend, pour chaque couple contact|segment, s'il correspond. Une seule requête : les segments en UNION ALL, chacun
+// limité aux contacts du paquet. Un segment sans SQL généré ne correspond à personne (comme avant).
+// tailleMaxParametres : au-delà, PostgreSQL refuse la requête (65 535 paramètres au plus). Marge prise.
+const tailleMaxParametres = 60000
+
+// groupesDeSegments découpe les segments en groupes dont chaque requête reste sous le plafond de paramètres.
+func groupesDeSegments(segments []*domain.Segment) [][]*domain.Segment {
+	var groupes [][]*domain.Segment
+	var courant []*domain.Segment
+	total := 1 // le tableau des contacts
 	for _, segment := range segments {
-		// Use the pre-generated SQL stored in the segment
-		segmentSQL := segment.GeneratedSQL
-		if segmentSQL == nil || *segmentSQL == "" {
+		besoin := len(segment.GeneratedArgs) + 1 // ses arguments, plus son identifiant
+		if len(courant) > 0 && total+besoin > tailleMaxParametres {
+			groupes = append(groupes, courant)
+			courant, total = nil, 1
+		}
+		courant = append(courant, segment)
+		total += besoin
+	}
+	if len(courant) > 0 {
+		groupes = append(groupes, courant)
+	}
+	return groupes
+}
+
+// correspondances rend, pour chaque couple contact|segment, s'il correspond. UNE requête par groupe de segments, et un seul groupe
+// dans la pratique : le nombre de requêtes ne dépend pas du nombre de contacts du paquet. Les contacts passent en tableau ; chaque
+// segment se limite à eux par « AND email = ANY(...) », comme l'ancien code limitait chaque contact par « AND email = $n ».
+// Un segment sans SQL généré ne correspond à personne (comme avant).
+func (p *ContactSegmentQueueProcessor) correspondances(ctx context.Context, tx *sql.Tx, emails []string, segments []*domain.Segment) (map[string]bool, error) {
+	correspond := map[string]bool{}
+	var actifs []*domain.Segment
+	for _, segment := range segments {
+		if segment.GeneratedSQL == nil || *segment.GeneratedSQL == "" {
 			p.logger.WithField("segment_id", segment.ID).Warn("Segment has no generated SQL, skipping")
 			continue
 		}
+		actifs = append(actifs, segment)
+	}
+	if len(actifs) == 0 || len(emails) == 0 {
+		return correspond, nil
+	}
+	for _, groupe := range groupesDeSegments(actifs) {
+		if err := p.correspondancesGroupe(ctx, tx, emails, groupe, correspond); err != nil {
+			return nil, err
+		}
+	}
+	return correspond, nil
+}
 
-		// Use the stored args directly (already in correct order)
+// correspondancesGroupe : une requête pour un groupe de segments, UNION ALL d'une partie par segment.
+func (p *ContactSegmentQueueProcessor) correspondancesGroupe(ctx context.Context, tx *sql.Tx, emails []string, groupe []*domain.Segment, correspond map[string]bool) error {
+	args := []interface{}{pq.Array(emails)} // $1 : les contacts du paquet
+	var parties []string
+	for _, segment := range groupe {
 		segmentArgs := segment.GeneratedArgs
 		if segmentArgs == nil {
 			segmentArgs = make([]interface{}, 0)
 		}
-
-		// Add email filter to the segment's SQL and rebind placeholders
-		emailFilteredSQL := *segmentSQL + " AND email = $" + fmt.Sprintf("%d", len(segmentArgs)+1)
-
-		// Rebind placeholders to account for all previous args
-		reboundSQL := p.rebindPlaceholders(emailFilteredSQL, argOffset)
-
-		// Add to union query with segment ID
-		queryParts = append(queryParts, fmt.Sprintf("SELECT '%s' as segment_id WHERE EXISTS (%s)", segment.ID, reboundSQL))
-
-		// Add segment args and email to all args
-		allArgs = append(allArgs, segmentArgs...)
-		allArgs = append(allArgs, email)
-		argOffset += len(segmentArgs) + 1
+		sqlSegment := p.rebindPlaceholders(*segment.GeneratedSQL, len(args)+1)
+		args = append(args, segmentArgs...)
+		idIdx := len(args) + 1
+		args = append(args, segment.ID)
+		parties = append(parties, fmt.Sprintf("SELECT $%d::text AS segment_id, s.email FROM (%s AND email = ANY($1::text[])) s", idIdx, sqlSegment))
 	}
 
-	if len(queryParts) == 0 {
-		return nil
-	}
-
-	// Combine all parts with UNION ALL
-	fullQuery := "(" + queryParts[0] + ")"
-	for i := 1; i < len(queryParts); i++ {
-		fullQuery += " UNION ALL (" + queryParts[i] + ")"
-	}
-
-	// Execute the combined query to get all matching segment IDs
-	rows, err := workspaceDB.QueryContext(ctx, fullQuery, allArgs...)
+	rows, err := tx.QueryContext(ctx, strings.Join(parties, " UNION ALL "), args...)
 	if err != nil {
 		return fmt.Errorf("failed to evaluate segments: %w", err)
 	}
-	defer func() {
-		_ = rows.Close()
-	}()
-
-	matchingSegments := make(map[string]bool)
 	for rows.Next() {
-		var segmentID string
-		if err := rows.Scan(&segmentID); err != nil {
+		var segmentID, email string
+		if err := rows.Scan(&segmentID, &email); err != nil {
+			_ = rows.Close()
 			return fmt.Errorf("failed to scan segment ID: %w", err)
 		}
-		matchingSegments[segmentID] = true
+		correspond[email+"\x00"+segmentID] = true
 	}
-
 	if err := rows.Err(); err != nil {
+		_ = rows.Close()
 		return fmt.Errorf("error iterating segment matches: %w", err)
 	}
-
-	// Now update segment memberships based on matches
-	for _, segment := range segments {
-		if matchingSegments[segment.ID] {
-			// Contact matches - add to segment
-			if err := p.segmentRepo.AddContactToSegment(ctx, workspaceID, email, segment.ID, segment.Version); err != nil {
-				p.logger.WithFields(map[string]interface{}{
-					"segment_id": segment.ID,
-					"email":      email,
-					"error":      err.Error(),
-				}).Warn("Failed to add contact to segment")
-			}
-		} else {
-			// Contact doesn't match - remove from segment if exists
-			if err := p.segmentRepo.RemoveContactFromSegment(ctx, workspaceID, email, segment.ID); err != nil {
-				// It's OK if the contact wasn't in the segment, ignore the error
-				p.logger.WithFields(map[string]interface{}{
-					"segment_id": segment.ID,
-					"email":      email,
-				}).Debug("Contact not in segment or already removed")
-			}
-		}
-	}
-
-	return nil
+	// Fermée AVANT toute écriture : une même connexion ne porte pas une lecture ouverte et une écriture.
+	return rows.Close()
 }
 
 // rebindPlaceholders rebinds SQL placeholders starting from the given offset

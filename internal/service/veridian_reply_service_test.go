@@ -563,6 +563,21 @@ func TestVeridianReply_HasReplied_DelegatesToRepo(t *testing.T) {
 	assert.True(t, ok)
 }
 
+// Le prédicat d'arrêt passe l'adresse normalisée, et ne change ni la réponse ni l'erreur de la base.
+func TestVeridianReply_Bloque_DelegatesToRepo(t *testing.T) {
+	m, ctrl := newReplyTestMocks(t)
+	defer ctrl.Finish()
+	m.replyRepo.EXPECT().Bloque(gomock.Any(), replyWS, "prospect@acme.fr").Return(true, nil)
+	ok, err := m.svc.Bloque(context.Background(), replyWS, "Prospect@ACME.fr")
+	require.NoError(t, err)
+	assert.True(t, ok)
+
+	m.replyRepo.EXPECT().Bloque(gomock.Any(), replyWS, "a@b.io").Return(true, errors.New("base muette"))
+	ok, err = m.svc.Bloque(context.Background(), replyWS, "a@b.io")
+	require.Error(t, err)
+	assert.True(t, ok, "une lecture en échec reste un blocage")
+}
+
 func TestVeridianReply_resolveRepliedAt(t *testing.T) {
 	m, ctrl := newReplyTestMocks(t)
 	defer ctrl.Finish()

@@ -14,13 +14,18 @@ package service
 //   - l'automation doit être LIVE (un draft/paused n'a pas de trigger actif ; on
 //     refuse l'enrôlement manuel dessus pour éviter des contacts orphelins qui ne
 //     progresseront pas tant que l'automation n'est pas activée).
-//   - idempotence : un contact déjà ACTIF dans l'automation n'est pas ré-enrôlé
-//     (no-op explicite "already_active"). Les contacts completed/exited/failed
-//     peuvent être ré-enrôlés (nouveau passage dans la cadence).
+//   - idempotence : un contact déjà EN COURS dans l'automation (active, ou sending :
+//     son mail attend dans la file) n'est pas ré-enrôlé (no-op explicite
+//     "already_active"). Les contacts completed/exited/failed peuvent l'être.
+//   - séquence « une seule fois » (frequency once) : la fonction SQL ne fait RIEN, sans
+//     erreur, pour un contact déjà passé. On relit donc après coup : "already_done".
+//     Pour le remettre au début : automations.resetContact.
+//   - une lecture en panne n'est pas « jamais inscrit » : "error", jamais un second passage.
 
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -91,18 +96,29 @@ func (s *VeridianAutomationEnrollService) Enroll(
 	}
 
 	for _, email := range emails {
-		// Idempotence: skip contacts already active in this automation.
-		if existing, getErr := s.repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email); getErr == nil &&
-			existing != nil && existing.Status == domain.ContactAutomationStatusActive {
+		// Idempotence: skip contacts already in progress in this automation.
+		before, err := s.lastPassage(ctx, workspaceID, automationID, email)
+		if err == nil && before != nil &&
+			(before.Status == domain.ContactAutomationStatusActive || before.Status == domain.ContactAutomationStatusSending) {
 			resp.Skipped++
 			resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 				Email:  email,
-				Status: "already_active",
+				Status: domain.VeridianEnrollAlreadyActive,
 			})
 			continue
 		}
 
-		if err := s.repo.EnrollContact(ctx, workspaceID, automationID, automation.RootNodeID, email, frequency); err != nil {
+		created := true
+		if err == nil {
+			err = s.repo.EnrollContact(ctx, workspaceID, automationID, automation.RootNodeID, email, frequency)
+		}
+		if err == nil && frequency == domain.TriggerFrequencyOnce {
+			var after *domain.ContactAutomation
+			if after, err = s.lastPassage(ctx, workspaceID, automationID, email); err == nil {
+				created = after != nil && (before == nil || after.ID != before.ID)
+			}
+		}
+		if err != nil {
 			s.logger.WithFields(map[string]interface{}{
 				"workspace_id":  workspaceID,
 				"automation_id": automationID,
@@ -112,8 +128,16 @@ func (s *VeridianAutomationEnrollService) Enroll(
 			resp.Failed++
 			resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 				Email:  email,
-				Status: "error",
+				Status: domain.VeridianEnrollError,
 				Error:  err.Error(),
+			})
+			continue
+		}
+		if !created {
+			resp.Skipped++
+			resp.Results = append(resp.Results, domain.VeridianEnrollResult{
+				Email:  email,
+				Status: domain.VeridianEnrollAlreadyDone,
 			})
 			continue
 		}
@@ -121,9 +145,21 @@ func (s *VeridianAutomationEnrollService) Enroll(
 		resp.Enrolled++
 		resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 			Email:  email,
-			Status: "enrolled",
+			Status: domain.VeridianEnrollEnrolled,
 		})
 	}
 
 	return resp, nil
+}
+
+// lastPassage rend le dernier passage du contact dans l'automation, nil s'il n'y est jamais passé. Toute autre erreur de lecture remonte.
+func (s *VeridianAutomationEnrollService) lastPassage(ctx context.Context, workspaceID, automationID, email string) (*domain.ContactAutomation, error) {
+	ca, err := s.repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email)
+	if err != nil && strings.Contains(err.Error(), "not found") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read previous passage: %w", err)
+	}
+	return ca, nil
 }

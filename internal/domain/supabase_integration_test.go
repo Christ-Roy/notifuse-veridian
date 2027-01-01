@@ -35,7 +35,7 @@ func TestSupabaseIntegrationSettings_Validate(t *testing.T) {
 				BeforeUserCreatedHook: SupabaseUserCreatedHookSettings{},
 			},
 			passphrase:  "test-passphrase",
-			expectError: false,
+			expectError: true, // clé de signature de l’hook email requise à l’enregistrement
 		},
 	}
 

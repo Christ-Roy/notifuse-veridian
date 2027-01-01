@@ -298,4 +298,3 @@ func keysOf(m map[string]json.RawMessage) []string {
 	}
 	return out
 }
-

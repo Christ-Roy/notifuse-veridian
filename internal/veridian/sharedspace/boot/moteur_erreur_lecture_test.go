@@ -185,4 +185,3 @@ func TestMoteur_EchecsRepetesEtatFinalOrdinaire(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM contact_automations WHERE id = 'inscription' AND status = 'failed'`).Scan(&lignes))
 	require.Equal(t, 1, lignes)
 }
-
