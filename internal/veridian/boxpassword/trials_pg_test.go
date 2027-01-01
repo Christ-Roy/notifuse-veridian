@@ -17,19 +17,28 @@ import (
 // migrated : une base neuve, passée par la vraie migration.
 func migrated(t *testing.T, number int) *sql.DB {
 	t.Helper()
+	// 114 (fiche 134) : la colonne de date du premier refus, écrite par Pace depuis la 106.
+	wanted := map[int]bool{number: true}
+	if number == 106 {
+		wanted[114] = true
+	}
 	return testpg.System(t, func(db *sql.DB) error {
+		found := 0
 		for _, spec := range veridianmig.Default.List() {
-			if spec.Number != number {
+			if !wanted[spec.Number] {
 				continue
 			}
+			found++
 			for _, q := range spec.Workspace {
 				if _, err := db.Exec(q); err != nil {
 					return err
 				}
 			}
-			return nil
 		}
-		return errors.New("migration absente")
+		if found != len(wanted) {
+			return errors.New("migration absente")
+		}
+		return nil
 	})
 }
 

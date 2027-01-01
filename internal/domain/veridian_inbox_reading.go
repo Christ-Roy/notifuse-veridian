@@ -34,6 +34,12 @@ type VeridianInboxSync struct {
 	LastError string
 }
 
+// VeridianBoxRefusalReader lit, par identifiant d'intégration, la date du premier refus encore en cours d'une boîte (V114). Une
+// boîte absente n'est pas refusée ; une boîte présente sans date (refus antérieur à V114) n'a pas de date connue.
+type VeridianBoxRefusalReader interface {
+	BoxRefusedSince(ctx context.Context, workspaceID string) (map[string]time.Time, error)
+}
+
 // VeridianInboxSyncReader lit la dernière relève de chaque boîte d'un espace, par identifiant d'intégration.
 type VeridianInboxSyncReader interface {
 	InboxSyncs(ctx context.Context, workspaceID string) (map[string]VeridianInboxSync, error)
