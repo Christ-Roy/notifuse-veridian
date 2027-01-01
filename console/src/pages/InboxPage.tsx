@@ -26,6 +26,9 @@ import { VeridianMailTimeline } from '../components/mail/veridian_mail_timeline'
 import { VeridianDraftList } from '../components/mail/veridian_draft_list'
 import { VeridianDraftView } from '../components/mail/veridian_draft_view'
 import { useDrafts } from '../components/mail/veridian_draft_queries'
+// === Veridian patch === dossier « À recontacter » (fiche 132) : liste, compteur, remise dans une séquence.
+import { VeridianRecontactList } from '../components/mail/veridian_recontact_list'
+import { useRecontactCompte } from '../components/mail/veridian_recontact_queries'
 import { isUnread, useUnreadTitle } from '../components/sending_profiles/veridian_inbox_reading'
 import type { InboxReading } from '../services/api/veridian_email_profiles'
 import {
@@ -66,7 +69,7 @@ export function InboxPage() {
   const [writing, setWriting] = useState(false)
   // === Veridian patch === dossier affiché à gauche : la boîte (messages) ou les brouillons. Le brouillon ouvert
   // est gardé en entier : il reste affiché après son envoi, même une fois retiré de la liste.
-  const [dossier, setDossier] = useState<'boite' | 'brouillons'>('boite')
+  const [dossier, setDossier] = useState<'boite' | 'brouillons' | 'recontacter'>('boite')
   const [draftSel, setDraftSel] = useState<MailDraft>()
   const canRead = !!(permissions?.message_history?.read || permissions?.message_history?.write)
   const timezone = workspaces?.find((w) => w.id === workspaceId)?.settings?.timezone || MAIL_TIMEZONE
@@ -101,6 +104,9 @@ export function InboxPage() {
   const draftsQuery = useDrafts(workspaceId, canRead)
   const boiteProfile = mailboxesQuery.data?.find((m) => m.id === boite)?.profile_id
   const drafts = (draftsQuery.data ?? []).filter((d) => !boiteProfile || d.profile_id === boiteProfile)
+  // === Veridian patch === compteur du dossier « À recontacter » (dates arrivées + « plus tard »)
+  const recontactCompte = useRecontactCompte(workspaceId, canRead)
+  const aRecontacter = recontactCompte.data ? recontactCompte.data.dues + recontactCompte.data.sans_date : undefined
   const filters = useMemo(() => ({ boite, vue, nature, refus, auto, min, etat, q, tri, chauds, perimetre }), [boite, vue, nature, refus, auto, min, etat, q, tri, chauds, perimetre])
 
   const listQuery = useInfiniteQuery({
@@ -234,8 +240,10 @@ export function InboxPage() {
   const unread = mailboxes.filter((m, i) => isUnread(m.reading) && mailboxes.findIndex((o) => o.integration_id === m.integration_id) === i)
   // === Veridian patch === en mode brouillons, la liste et la fiche suivent le brouillon choisi (mobile compris)
   const draftMode = dossier === 'brouillons'
-  const showDetail = draftMode ? !!draftSel : !!selectedId && (!isMobile || !!search.message)
-  const showList = draftMode ? !isMobile || !draftSel : !isMobile || !search.message
+  // === Veridian patch === « À recontacter » occupe toute la largeur : pas de fiche à droite
+  const recontactMode = dossier === 'recontacter'
+  const showDetail = recontactMode ? false : draftMode ? !!draftSel : !!selectedId && (!isMobile || !!search.message)
+  const showList = recontactMode ? true : draftMode ? !isMobile || !draftSel : !isMobile || !search.message
 
   const threadBlock = threadQuery.data && (
     <VeridianMailTimeline
@@ -318,6 +326,7 @@ export function InboxPage() {
                   message={message}
                   mailboxes={mailboxes}
                   timezone={timezone}
+                  droits={{ ecrire: !!permissions?.message_history?.write, automations: !!permissions?.automations?.write }}
                   onChange={applyUpdate}
                   onReplySent={() => {
                     void queryClient.invalidateQueries({ queryKey: mailKeys.thread(ws, message.thread_id) })
@@ -391,7 +400,7 @@ export function InboxPage() {
         <aside
           aria-label={t`Message list`}
           style={{
-            flex: isMobile ? '1 1 100%' : '0 0 clamp(340px, 34%, 440px)',
+            flex: isMobile || recontactMode ? '1 1 100%' : '0 0 clamp(340px, 34%, 440px)',
             minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
@@ -450,13 +459,14 @@ export function InboxPage() {
               data-testid="inbox-folder"
               value={dossier}
               onChange={(v) => {
-                setDossier(v as 'boite' | 'brouillons')
+                setDossier(v as 'boite' | 'brouillons' | 'recontacter')
                 setDraftSel(undefined)
               }}
               style={{ marginBottom: 10 }}
               options={[
                 { label: t`Messages`, value: 'boite' },
-                { label: t`Drafts (${drafts.length})`, value: 'brouillons' }
+                { label: t`Drafts (${drafts.length})`, value: 'brouillons' },
+                { label: aRecontacter === undefined ? t`To recontact` : t`To recontact (${aRecontacter})`, value: 'recontacter' }
               ]}
             />
             {dossier === 'boite' && (
@@ -486,7 +496,14 @@ export function InboxPage() {
             )}
           </div>
           <div style={{ flex: 1, overflowY: isMobile ? 'visible' : 'auto' }}>
-            {dossier === 'boite' ? (
+            {dossier === 'recontacter' ? (
+              <VeridianRecontactList
+                workspaceId={ws}
+                timezone={timezone}
+                droitAutomations={!!permissions?.automations?.write}
+                onEcrire={(email) => setSearch({ ecrire: email }, false)}
+              />
+            ) : dossier === 'boite' ? (
               <VeridianMailList
                 items={items}
                 selectedId={selectedId}

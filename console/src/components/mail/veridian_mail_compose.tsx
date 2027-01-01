@@ -7,6 +7,7 @@ import { mailErrorKind, mailService, refusalOf, type Mailbox, type MailRefusal, 
 import { exactDate, useMailLabels } from './veridian_mail_labels'
 import { MailSendOutcome } from './veridian_mail_send_outcome'
 import { isRecipient } from './veridian_mail_rules'
+import { VeridianOppositionNotice } from './veridian_opposition_notice'
 import { VeridianMailAttachPicker } from './veridian_mail_attach_picker'
 import { humanSize, toMailAttachments } from './veridian_mail_attach_files'
 
@@ -101,6 +102,10 @@ const ComposeInner: React.FC<ComposeProps & { to: string }> = ({ workspaceId, to
         />
       )}
       {failure && <Alert type="error" showIcon role="alert" style={{ marginBottom: 12 }} message={failure} />}
+      {/* === Veridian patch === avertissement d'opposition au-dessus de la rédaction, sans blocage (fiche 131) */}
+      <div style={{ marginBottom: 12 }}>
+        <VeridianOppositionNotice workspaceId={workspaceId} email={isRecipient(to) ? to.trim() : undefined} variant="redaction" />
+      </div>
       <Form layout="vertical" onFinish={() => setConfirming(true)}>
         <Form.Item label={t`To`} validateStatus={to !== '' && !isRecipient(to) ? 'error' : undefined} style={{ marginBottom: 12 }}>
           <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} maxLength={320} aria-label={t`To`} data-testid="compose-to" />

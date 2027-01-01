@@ -15,12 +15,17 @@ import { exactDate, MAIL_TIMEZONE, useMailLabels } from './veridian_mail_labels'
 import { VeridianMailLabelsEditor } from './veridian_mail_labels_editor'
 import { VeridianMailReply } from './veridian_mail_reply'
 import { handledByKind, isReplyable, listedAttachments } from './veridian_mail_rules'
+// === Veridian patch === À recontacter et opposition (fiches 131 et 132)
+import { VeridianOppositionNotice } from './veridian_opposition_notice'
+import { VeridianRecontactBlock } from './veridian_recontact_block'
 
 interface Props {
   workspaceId: string
   message: MailMessage
   mailboxes: readonly Mailbox[]
   timezone?: string
+  /** Droits de la personne connectée : écrire un message (date « Recontacter »), écrire une automation (remise en séquence). */
+  droits?: { ecrire: boolean; automations: boolean }
   /** Appelé avec le message mis à jour (traité, libellés) : la page met ses caches à jour. */
   onChange: (m: MailMessage) => void
   onReplySent?: (r: MailSendResult) => void
@@ -42,7 +47,7 @@ const Block: React.FC<{ children: React.ReactNode; label?: string }> = ({ childr
   )
 }
 
-const MessageViewInner: React.FC<Props> = ({ workspaceId, message, mailboxes, timezone = MAIL_TIMEZONE, onChange, onReplySent, onBack, footer }) => {
+const MessageViewInner: React.FC<Props> = ({ workspaceId, message, mailboxes, timezone = MAIL_TIMEZONE, droits, onChange, onReplySent, onBack, footer }) => {
   const { t } = useLingui()
   const { message: toast } = App.useApp()
   const { token } = theme.useToken()
@@ -89,6 +94,9 @@ const MessageViewInner: React.FC<Props> = ({ workspaceId, message, mailboxes, ti
           </Button>
         </div>
       )}
+
+      {/* === Veridian patch === opposition de la personne, sur tout son fil (fiche 131) */}
+      <VeridianOppositionNotice workspaceId={workspaceId} email={message.contact_email} variant="fil" timezone={timezone} />
 
       <div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -168,7 +176,26 @@ const MessageViewInner: React.FC<Props> = ({ workspaceId, message, mailboxes, ti
         <VeridianMailLabelsEditor workspaceId={workspaceId} message={message} onChange={onChange} />
       </Block>
 
-      {isReplyable(message) && <VeridianMailReply workspaceId={workspaceId} message={message} mailboxes={mailboxes} onSent={onReplySent} />}
+      {/* === Veridian patch === une réponse humaine se met à recontacter à une date, validée par la personne (fiche 132) */}
+      {message.kind === 'reply_human' && droits?.ecrire && (
+        <Block>
+          <VeridianRecontactBlock
+            workspaceId={workspaceId}
+            email={message.contact_email}
+            timezone={timezone}
+            droitEcrire={droits.ecrire}
+            droitAutomations={droits.automations}
+          />
+        </Block>
+      )}
+
+      {isReplyable(message) && (
+        <>
+          {/* === Veridian patch === l'avertissement est au-dessus de la rédaction, sans la bloquer (fiche 131) */}
+          <VeridianOppositionNotice workspaceId={workspaceId} email={message.contact_email} variant="redaction" timezone={timezone} />
+          <VeridianMailReply workspaceId={workspaceId} message={message} mailboxes={mailboxes} onSent={onReplySent} />
+        </>
+      )}
 
       {footer}
     </article>
