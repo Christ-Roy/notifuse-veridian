@@ -315,7 +315,7 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		assert.Contains(t, result.WHENClause, "'premium_members'") // Embedded value
 	})
 
-	t.Run("escapes SQL injection in automation ID", func(t *testing.T) {
+	t.Run("refuses an automation ID outside the allowed format", func(t *testing.T) {
 		automation := &domain.Automation{
 			ID:         "test'; DROP TABLE--",
 			ListID:     "list1",
@@ -327,11 +327,8 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		}
 
 		result, err := gen.Generate(automation)
-		require.NoError(t, err)
-		require.NotNil(t, result)
-
-		// Single quotes should be escaped
-		assert.Contains(t, result.FunctionBody, "test''; DROP TABLE--")
+		require.ErrorIs(t, err, domain.ErrVeridianIDFormat)
+		require.Nil(t, result)
 	})
 
 	t.Run("escapes SQL injection in event kind", func(t *testing.T) {
