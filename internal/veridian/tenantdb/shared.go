@@ -170,8 +170,11 @@ func (c *conn) take(ctx context.Context) error {
 		return err
 	}
 	if err := c.phys.use(ctx, c.ws); err != nil {
-		c.lost(err)
+		dead := c.lost(ctx, err)
 		c.give()
+		if dead { // rien de l'appelant n'est parti : database/sql peut rejouer sans risque
+			return driver.ErrBadConn
+		}
 		return err
 	}
 	return nil
@@ -189,17 +192,21 @@ func (c *conn) give() {
 	c.held, c.phys, c.inTx = nil, nil, false
 }
 
-// lost : la connexion était morte. database/sql va rejouer, il faut qu'il en trouve une vivante.
-func (c *conn) lost(err error) {
-	if errors.Is(err, driver.ErrBadConn) {
-		if c.phys != nil {
-			c.phys.broken = true
-		}
-		c.pool.purge()
+// lost dit si l'échec vient d'une connexion morte (coupure, bascule de la base), et purge alors les autres connexions au
+// repos, mortes du même coup. Un appelant qui annule abîme aussi sa connexion, mais ne dit rien des autres.
+func (c *conn) lost(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || !errors.Is(err, driver.ErrBadConn) && c.phys.physical.IsValid() {
+		return false
 	}
+	c.phys.broken = true
+	c.pool.purge()
+	return true
 }
 
 func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if err := refuse(query, c.inTx); err != nil {
+		return nil, err
+	}
 	if c.inTx {
 		return c.phys.ExecContext(ctx, query, args)
 	}
@@ -208,11 +215,14 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 	}
 	defer c.give()
 	res, err := c.phys.ExecContext(ctx, query, args)
-	c.lost(err)
+	c.lost(ctx, err)
 	return res, err
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if err := refuse(query, c.inTx); err != nil {
+		return nil, err
+	}
 	if c.inTx {
 		return c.phys.QueryContext(ctx, query, args)
 	}
@@ -221,7 +231,7 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	}
 	r, err := c.phys.QueryContext(ctx, query, args)
 	if err != nil {
-		c.lost(err)
+		c.lost(ctx, err)
 		c.give()
 		return nil, err
 	}
@@ -234,7 +244,7 @@ func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	}
 	t, err := c.phys.BeginTx(ctx, opts)
 	if err != nil {
-		c.lost(err)
+		c.lost(ctx, err)
 		c.give()
 		return nil, err
 	}
@@ -249,9 +259,12 @@ func (c *conn) Prepare(query string) (driver.Stmt, error) {
 	return c.PrepareContext(context.Background(), query)
 }
 
-// PrepareContext : dans une transaction, la vraie préparation (COPY en dépend). Hors transaction, la requête est gardée
+// PrepareContext : dans une transaction, la vraie préparation. Hors transaction, la requête est gardée
 // et jouée directe à chaque exécution, puisque la connexion change ; une faute de syntaxe se voit alors à l'exécution.
 func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	if err := refuse(query, c.inTx); err != nil {
+		return nil, err
+	}
 	if c.inTx {
 		return c.phys.PrepareContext(ctx, query)
 	}
