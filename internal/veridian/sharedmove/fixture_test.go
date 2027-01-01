@@ -20,6 +20,10 @@ import (
 func valeurN(table string, c Column, k int, longue bool) (any, error) {
 	typ := c.Type
 	base := fmt.Sprintf("Élodie l'O'Brien \"é\" \\x ✓ %d", k)
+	if strings.HasSuffix(c.Name, "fingerprint") {
+		// empreinte SHA-256 en hexadécimal minuscule (CHECK ~ '^[0-9a-f]{64}$')
+		return fmt.Sprintf("%064x", k+1), nil
+	}
 	switch {
 	case isTexte(typ):
 		if longue && k == 0 && strings.HasPrefix(typ, "text") && !strings.Contains(typ, "(") {
