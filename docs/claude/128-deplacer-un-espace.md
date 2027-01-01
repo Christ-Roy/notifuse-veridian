@@ -23,7 +23,7 @@ Connexions par variables, jamais affichées : `ESPACE_DEDIEE_DSN`, `ESPACE_DEDIE
    (`processing`, `testing`, `winner_selected`) APRÈS le gel.
 3. Export (REPEATABLE READ), restauration, clés étrangères, comparaison stricte, déclencheurs, bascule, contrôle.
 4. Après bascule, la base dédiée RESTE gelée. La vérifier avec `espace comparer <espace>` (code 0).
-5. Supprimer l'archive après vérification (données personnelles).
+5. Supprimer l'archive après vérification.
 
 Échec, outil vivant : lignes copiées effacées, bail rendu, gel LEVÉ, sous verrou du bail et seulement si non placé.
 Outil mort : copie partielle laissée ; le passage suivant la nettoie sous son bail.
@@ -39,27 +39,21 @@ Outil mort : copie partielle laissée ; le passage suivant la nettoie sous son b
 
 ## Garanties
 
-- Restauration : une transaction PAR TABLE ; une coupure annule la table. `--reprendre` saute les tables complètes.
-- Déclencheurs : `SET LOCAL session_replication_role = 'replica'` par transaction (témoin négatif dans le test).
-- Clés étrangères : `replica` les coupe aussi ; `Orphelins` compte les enfants sans parent après copie, et un
-  orphelin fait échouer le déplacement.
+- Restauration : une transaction PAR TABLE (`--reprendre` saute les complètes), `replica` par transaction.
+- Clés étrangères : `Orphelins` après copie ; un orphelin fait échouer le déplacement.
 - Droit `SET` : au seul `notifuse_deplace` ; `GrantRestore` refuse `notifuse_app`.
-- Base partagée : gel par espace dans `veridian_espace_gel` (déclencheur par instruction, verrou partagé 64 bits,
-  refus SQLSTATE 25006, propriétaire exempté). Pas de `LOCK TABLE`.
+- Base partagée : gel par espace (`veridian_espace_gel`, déclencheur par instruction, verrou 64 bits, 25006).
 
-## Curseurs `seq` : valeur d'origine copiée, séquence avancée
+## Curseurs `seq`
 
-- Les colonnes à séquence reçoivent la VALEUR D'ORIGINE (pas de renumérotation : un consommateur qui a retenu
-  `seq = C` ne perd rien). Deux espaces peuvent porter le même numéro : toute clé unique de la base partagée contient
+- Les colonnes à séquence gardent la VALEUR D'ORIGINE (pas de renumérotation). Toute clé unique partagée contient
   `workspace_id` (testé au catalogue).
-- Après chaque table validée, la séquence commune est avancée au-delà du plus grand numéro importé, par `nextval`
-  seulement, sans jamais la reculer. Une insertion concurrente d'un autre espace reste sans collision.
+- Après chaque table, la séquence commune avance au-delà du plus grand numéro importé, par `nextval` seul.
 - Droit `notifuse_deplace` : `USAGE` seul (via `GrantAppRole`, à rejouer pour une séquence créée plus tard).
 
 ## Ce qui reste non prouvé
 
-- **Worker et envoi** : le test ne prouve pas qu'un worker échoue AVANT l'appel SMTP sous gel. Preuve à écrire
-  sur la prise d'un envoi (`email_queue`) dans le paquet de la file.
+- **Worker et envoi** : non prouvé qu'un worker échoue AVANT le SMTP sous gel (preuve à écrire sur la prise d'un envoi).
 - **Réception MX** : non prouvé qu'un mail reçu pendant le gel répond 4xx (et non 5xx).
 - **Automations** : la reconstruction des déclencheurs n'est pas prouvée (fixture sans automation valide).
 - **Retour** : `espace ramener` n'existe pas encore ; `espace degeler` refuse un espace placé.
