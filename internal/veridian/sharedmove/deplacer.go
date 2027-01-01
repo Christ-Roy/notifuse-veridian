@@ -74,6 +74,9 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	if deja > 0 {
 		return res, errors.New("espace déjà placé dans la base partagée : rien à faire")
 	}
+	if err := verifierPasResidu(ctx, d.Systeme, d.Ws); err != nil {
+		return res, err
+	}
 	if d.DedieeAdm == nil || d.Admin == nil {
 		return res, errors.New("base dédiée propriétaire et base partagée propriétaire requises")
 	}

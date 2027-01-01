@@ -16,16 +16,20 @@ import (
 
 // Retour d'un espace de la base partagée vers une base dédiée (espace ramener).
 //
-// Ordre, chaque étape persistée dans veridian_espace_retour (base système) pour qu'un outil tué reprenne où il était :
+// Ordre. Chaque étape est écrite dans veridian_espace_retour (base système) ; un passage suivant décide d'après l'état
+// ET les bases qui existent (temporaire, canonique, archive).
 //
 //	gele      gel de l'espace dans la partagée (rien n'est copié encore)
 //	copiee    base TEMPORAIRE notifuse_retour_<espace> construite par le chemin normal, restaurée, comparée par clé,
 //	          déclencheurs dédiés reconstruits
 //	archivee  l'ancienne base canonique renommée en notifuse_archive_<espace>_<AAAAMMJJHHMM> (s'il y en avait une)
 //	canonique la base temporaire renommée au nom canonique
-//	(bascule) retrait du placement : seul geste qui fait du retour un fait. Le gel partagé reste (espace dédié désormais).
+//	(bascule) retrait du placement, dans la même transaction que le bail et l'état : seul geste qui fait du retour un
+//	          fait. Une ligne de résidu marque les lignes partagées qui restent ; le gel partagé reste.
 //
-// Tant que la bascule n'a pas eu lieu, le placement dit « partagé » et personne n'ouvre la base canonique.
+// Règles : une reprise n'est permise que dans le MÊME gel (la ligne de gel porte le jeton de la copie). Gel levé =
+// copie périmée : l'état part avec le gel. Une erreur ordinaire lève le gel et efface l'état. Un COMMIT ambigu se
+// relit sur le placement : retiré = basculé ; illisible = rien n'est touché.
 
 // PrefixeArchive et PrefixeRetour : noms des bases d'archive et temporaire. Aucun ne commence par notifuse_ws_, le motif
 // du ramassage des orphelines et de la sauvegarde.
@@ -34,17 +38,30 @@ const (
 	PrefixeRetour  = "notifuse_retour_"
 )
 
-// RetourStatements : table d'état du retour, dans la base système.
+// RetourStatements : état du retour et résidus, dans la base système.
 var RetourStatements = []string{`CREATE TABLE IF NOT EXISTS veridian_espace_retour (
 	workspace_id TEXT PRIMARY KEY,
 	etape        TEXT NOT NULL CHECK (etape IN ('gele', 'copiee', 'archivee', 'canonique')),
 	base_temp    TEXT NOT NULL,
 	base_archive TEXT NOT NULL DEFAULT '',
+	gel_outil    TEXT NOT NULL,
+	depuis       TIMESTAMPTZ NOT NULL DEFAULT now()
+)`, `CREATE TABLE IF NOT EXISTS veridian_espace_residu (
+	workspace_id TEXT PRIMARY KEY,
 	depuis       TIMESTAMPTZ NOT NULL DEFAULT now()
 )`}
 
-// ErrRetourPasPlace : rien à ramener, l'espace n'est pas dans la base partagée.
-var ErrRetourPasPlace = errors.New("espace non placé dans la base partagée : rien à ramener")
+var (
+	// ErrRetourPasPlace : rien à ramener, l'espace n'est pas dans la base partagée.
+	ErrRetourPasPlace = errors.New("espace non placé dans la base partagée : rien à ramener")
+	// ErrResidu : l'espace a été ramené et des lignes partagées restent : nettoyer avant de le remettre dans la partagée.
+	ErrResidu = errors.New("espace ramené : des lignes partagées restent, lancer « espace nettoyer » d'abord")
+	// ErrPlacementIllisible : le COMMIT de la bascule a échoué et le placement ne se relit pas : code 2, rien n'est touché.
+	ErrPlacementIllisible = errors.New("bascule non abouti : placement illisible après un COMMIT en erreur, rien n'a été touché")
+)
+
+// seamRetour : points d'arrêt autour du COMMIT de la bascule, pour les essais (« avant_commit », « apres_commit »).
+var seamRetour func(phase string) error
 
 // Retour : ce qu'il faut pour ramener un espace.
 type Retour struct {
@@ -99,17 +116,39 @@ func NomArchive(ws string, t time.Time) (string, error) {
 }
 
 type etatRetour struct {
-	etape, temp, archive string
+	etape, temp, archive, gelOutil string
 }
 
 func lireRetour(ctx context.Context, sys *sql.DB, ws string) (etatRetour, bool, error) {
 	var e etatRetour
-	err := sys.QueryRowContext(ctx, `SELECT etape, base_temp, base_archive FROM veridian_espace_retour WHERE workspace_id = $1`, ws).
-		Scan(&e.etape, &e.temp, &e.archive)
+	err := sys.QueryRowContext(ctx, `SELECT etape, base_temp, base_archive, gel_outil FROM veridian_espace_retour WHERE workspace_id = $1`, ws).
+		Scan(&e.etape, &e.temp, &e.archive, &e.gelOutil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, false, nil
 	}
 	return e, err == nil, err
+}
+
+// nomArchiveLibre : le nom horodaté, ou ce nom suffixé (_2, _3…) si la même minute en a déjà pris un. Jamais d'écrasement.
+func nomArchiveLibre(ctx context.Context, cluster *sql.DB, ws string, t time.Time) (string, error) {
+	base, err := NomArchive(ws, t)
+	if err != nil {
+		return "", err
+	}
+	nom := base
+	for k := 2; ; k++ {
+		libre, err := existeBase(ctx, cluster, nom)
+		if err != nil {
+			return "", err
+		}
+		if !libre {
+			return nom, nil
+		}
+		nom = fmt.Sprintf("%s_%d", base, k)
+		if len(nom) > 63 {
+			return "", fmt.Errorf("retour : nom d'archive épuisé pour %s", ws)
+		}
+	}
 }
 
 // existeBase : la base nommée existe-t-elle (maintenance).
@@ -164,7 +203,14 @@ func tenirBail(ctx context.Context, sys *sql.DB, ws, outil string, duree time.Du
 	return perdu
 }
 
-// Ramener rend l'espace à sa base dédiée. Relançable : chaque appel reprend à l'état enregistré.
+// gelDuRetour : le gel partagé de l'espace porte-t-il le jeton donné (même gel que la copie).
+func gelDuRetour(ctx context.Context, admin *sql.DB, ws, jeton string) (bool, error) {
+	var n int
+	err := admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+sharedschema.GelTable+` WHERE workspace_id = $1 AND outil = $2`, ws, jeton).Scan(&n)
+	return n > 0, err
+}
+
+// Ramener rend l'espace à sa base dédiée. Relançable : chaque appel reprend au point enregistré, dans le même gel.
 func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	if r.Ws == "" || r.Canonique == "" || r.Partagee == nil || r.Admin == nil || r.Systeme == nil || r.Cluster == nil ||
 		r.Creer == nil || r.Archive == "" {
@@ -197,7 +243,8 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	defer annuler()
 	perdu := tenirBail(work, r.Systeme, r.Ws, outil, duree, annuler)
 
-	mort, basculee := false, false
+	mort, basculee, garderTout := false, false, false
+	var gelTok string // jeton du gel que cette passe tient (le sien, ou celui de la copie reprise)
 	arret := func(nom string) bool {
 		if r.etape != nil && r.etape(nom) {
 			mort = true
@@ -207,18 +254,25 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	}
 	defer func() {
 		if mort {
-			return // outil mort : rien ne se nettoie, l'état enregistré et le gel reprennent au passage suivant
+			return // outil mort : rien ne se nettoie ; le bail échu et LeverGelsPartagesEchus reprennent
 		}
-		if err != nil && !basculee {
-			// Rien copié encore : le gel se lève (l'espace reste partagé, donc ouvert). Une copie faite garde son gel.
-			if e, ok, _ := lireRetour(bg, r.Systeme, r.Ws); !ok || e.etape == "gele" {
-				if lerr := LeverGelShared(bg, r.Admin, r.Ws); lerr != nil {
+		switch {
+		case basculee:
+			// Fait : le gel partagé reste, l'espace est dédié désormais.
+		case garderTout:
+			// Placement illisible : on ne touche à rien.
+		case err != nil && errors.Is(err, ErrBailPerdu):
+			// Bail perdu : un autre tient peut-être le gel. On ne lève rien ; LeverGelsPartagesEchus reprend.
+		case err != nil && gelTok != "":
+			// Erreur ordinaire, à n'importe quelle étape : gel levé puis état effacé. Le gel levé est celui de CETTE copie.
+			if mien, gerr := gelDuRetour(bg, r.Admin, r.Ws, gelTok); gerr != nil {
+				err = errors.Join(err, gerr)
+			} else if mien {
+				if lerr := leverGelEtEtat(bg, r.Admin, r.Systeme, r.Ws); lerr != nil {
 					err = errors.Join(err, lerr)
-				} else if ok {
-					if _, derr := r.Systeme.ExecContext(bg, `DELETE FROM veridian_espace_retour WHERE workspace_id = $1`, r.Ws); derr != nil {
-						err = errors.Join(err, derr)
-					}
 				}
+			} else if _, derr := r.Systeme.ExecContext(bg, `DELETE FROM veridian_espace_retour WHERE workspace_id = $1 AND gel_outil = $2`, r.Ws, gelTok); derr != nil {
+				err = errors.Join(err, derr)
 			}
 		}
 		if !basculee {
@@ -229,6 +283,21 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	e, ok, err := lireRetour(work, r.Systeme, r.Ws)
 	if err != nil {
 		return res, err
+	}
+	if ok {
+		// Reprise seulement dans le même gel. Sinon la copie est périmée : on recommence.
+		gel, gerr := gelDuRetour(work, r.Admin, r.Ws, e.gelOutil)
+		if gerr != nil {
+			return res, gerr
+		}
+		if !gel {
+			if err = leverGelEtEtat(work, r.Admin, r.Systeme, r.Ws); err != nil {
+				return res, err
+			}
+			ok = false
+		} else {
+			gelTok = e.gelOutil
+		}
 	}
 	if !ok {
 		// Un gel orphelin (outil mort avant sa ligne d'état) se retire : le bail est à nous.
@@ -244,10 +313,12 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 		if err = PoserGelShared(work, r.Admin, r.Ws, outil); err != nil {
 			return res, fmt.Errorf("gel : %w", err)
 		}
-		if _, err = r.Systeme.ExecContext(work, `INSERT INTO veridian_espace_retour (workspace_id, etape, base_temp) VALUES ($1, 'gele', $2)`, r.Ws, temp); err != nil {
+		if _, err = r.Systeme.ExecContext(work, `INSERT INTO veridian_espace_retour (workspace_id, etape, base_temp, gel_outil)
+			VALUES ($1, 'gele', $2, $3)`, r.Ws, temp, outil); err != nil {
 			return res, err
 		}
-		e = etatRetour{etape: "gele", temp: temp}
+		e = etatRetour{etape: "gele", temp: temp, gelOutil: outil}
+		gelTok = outil
 	}
 	if arret("apres_gel") {
 		return res, errors.New("retour arrêté après le gel (essai)")
@@ -259,10 +330,10 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 			if err = copier(work, r, e.temp); err != nil {
 				return res, err
 			}
-			if _, err = r.Systeme.ExecContext(work, `UPDATE veridian_espace_retour SET etape = 'copiee' WHERE workspace_id = $1`, r.Ws); err != nil {
+			e.etape = "copiee"
+			if err = setEtape(work, r.Systeme, r.Ws, e.etape); err != nil {
 				return res, err
 			}
-			e.etape = "copiee"
 			if arret("apres_copie") {
 				return res, errors.New("retour arrêté après la copie (essai)")
 			}
@@ -271,6 +342,9 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 				return res, err
 			}
 			e.etape = "archivee"
+			if err = setEtape(work, r.Systeme, r.Ws, e.etape); err != nil {
+				return res, err
+			}
 			if arret("apres_archivage") {
 				return res, errors.New("retour arrêté après l'archivage (essai)")
 			}
@@ -278,10 +352,10 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 			if err = canoniser(work, r, e); err != nil {
 				return res, err
 			}
-			if _, err = r.Systeme.ExecContext(work, `UPDATE veridian_espace_retour SET etape = 'canonique' WHERE workspace_id = $1`, r.Ws); err != nil {
+			e.etape = "canonique"
+			if err = setEtape(work, r.Systeme, r.Ws, e.etape); err != nil {
 				return res, err
 			}
-			e.etape = "canonique"
 			if arret("apres_canonique") {
 				return res, errors.New("retour arrêté après le renommage canonique (essai)")
 			}
@@ -298,16 +372,38 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	if perdu.Load() {
 		return res, ErrBailPerdu
 	}
-	if err = basculerRetour(bg, r.Systeme, r.Ws, outil); err != nil {
-		return res, err
-	}
-	basculee = true
-	if e.archive != "" {
-		if err = r.Cluster.QueryRowContext(bg, `SELECT pg_database_size($1)`, e.archive).Scan(&res.Taille); err != nil {
-			return res, fmt.Errorf("taille de l'archive : %w", err)
+	bascule, berr := basculerRetour(bg, r.Systeme, r.Ws, outil)
+	switch {
+	case bascule:
+		basculee = true
+		if e.archive != "" {
+			if err = r.Cluster.QueryRowContext(bg, `SELECT pg_database_size($1)`, e.archive).Scan(&res.Taille); err != nil {
+				return res, fmt.Errorf("taille de l'archive : %w", err)
+			}
 		}
+		return res, nil
+	case errors.Is(berr, ErrPlacementIllisible):
+		garderTout = true
+		return res, berr
+	default:
+		return res, berr
 	}
-	return res, nil
+}
+
+// setEtape : écrit l'étape dans la base système. Sans cette écriture, un passage suivant ne voit pas l'avancée.
+func setEtape(ctx context.Context, sys *sql.DB, ws, etape string) error {
+	_, err := sys.ExecContext(ctx, `UPDATE veridian_espace_retour SET etape = $2 WHERE workspace_id = $1`, ws, etape)
+	return err
+}
+
+// leverGelEtEtat : lève le gel partagé de l'espace puis efface son état. Dans cet ordre : un état sans gel est
+// supprimé par le passage suivant, un gel sans état est levé par LeverGelsPartagesEchus.
+func leverGelEtEtat(ctx context.Context, admin, sys *sql.DB, ws string) error {
+	if err := LeverGelShared(ctx, admin, ws); err != nil {
+		return err
+	}
+	_, err := sys.ExecContext(ctx, `DELETE FROM veridian_espace_retour WHERE workspace_id = $1`, ws)
+	return err
 }
 
 // copier : construit la base temporaire, restaure l'export de la partagée, compare par clé, pose les déclencheurs dédiés.
@@ -371,42 +467,45 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
 	return nil
 }
 
-// archiver : l'ancienne base canonique (s'il y en a une) part en archive. Son nom est écrit AVANT le renommage, pour
-// qu'un passage suivant sache qu'il est censé exister.
+// archiver : décide d'après les bases. Canonique absente : rien (déjà archivée, ou espace né dans la partagée).
+// Canonique présente : son nom d'archive est écrit AVANT le renommage, puis le renommage a lieu vers ce nom. Une reprise
+// après une coupure entre les deux retrouve le nom écrit et renomme vers lui.
 func archiver(ctx context.Context, r Retour, e *etatRetour) error {
-	if e.archive != "" {
-		return nil // déjà fait par un passage précédent
-	}
 	existe, err := existeBase(ctx, r.Cluster, r.Canonique)
 	if err != nil || !existe {
 		return err
 	}
-	arch, err := NomArchive(r.Ws, time.Now())
-	if err != nil {
-		return err
+	if e.archive == "" {
+		arch, err := nomArchiveLibre(ctx, r.Cluster, r.Ws, time.Now())
+		if err != nil {
+			return err
+		}
+		if _, err := r.Systeme.ExecContext(ctx, `UPDATE veridian_espace_retour SET base_archive = $2 WHERE workspace_id = $1`, r.Ws, arch); err != nil {
+			return err
+		}
+		e.archive = arch
 	}
-	if _, err := r.Systeme.ExecContext(ctx, `UPDATE veridian_espace_retour SET base_archive = $2 WHERE workspace_id = $1`, r.Ws, arch); err != nil {
-		return err
-	}
-	e.archive = arch
-	return renommerBase(ctx, r.Cluster, r.Canonique, arch)
+	return renommerBase(ctx, r.Cluster, r.Canonique, e.archive)
 }
 
-// canoniser : la base temporaire prend le nom canonique. Contrôles : PUBLIC fermé, aucun réglage de base hérité.
+// canoniser : la base temporaire prend le nom canonique. Décide d'après les bases : si la temporaire n'existe plus, et
+// que la canonique existe après un archivage, le renommage a déjà eu lieu (coupure avant la mise à jour de l'état).
 func canoniser(ctx context.Context, r Retour, e etatRetour) error {
 	canon, err := existeBase(ctx, r.Cluster, r.Canonique)
 	if err != nil {
 		return err
 	}
-	if canon {
-		return fmt.Errorf("base canonique %s encore présente : archivage incomplet", r.Canonique)
-	}
 	temp, err := existeBase(ctx, r.Cluster, e.temp)
 	if err != nil {
 		return err
 	}
-	if !temp {
+	switch {
+	case !temp && canon && e.archive != "":
+		return nil // renommage déjà fait
+	case !temp:
 		return fmt.Errorf("ni base temporaire %s ni canonique : état incohérent", e.temp)
+	case canon:
+		return fmt.Errorf("base canonique %s présente à côté de la temporaire : archivage incomplet", r.Canonique)
 	}
 	if err := renommerBase(ctx, r.Cluster, e.temp, r.Canonique); err != nil {
 		return err
@@ -428,29 +527,163 @@ func canoniser(ctx context.Context, r Retour, e etatRetour) error {
 	return nil
 }
 
-// basculerRetour : retrait du placement sous le verrou du bail, dans une seule transaction avec le bail et l'état.
-func basculerRetour(ctx context.Context, sys *sql.DB, ws, outil string) error {
+// placementPose : lit le placement (ok = lisible).
+func placementPose(ctx context.Context, sys *sql.DB, ws string) (posee, ok bool) {
+	var n int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&n); err != nil {
+		return false, false
+	}
+	return n > 0, true
+}
+
+// basculerRetour : retrait du placement sous le verrou du bail, dans une transaction avec le bail, l'état et le résidu.
+// COMMIT en erreur : le placement se relit. Retiré = basculé (nil). Présent = non basculé (erreur ordinaire). Illisible =
+// ErrPlacementIllisible, rien n'est touché.
+func basculerRetour(ctx context.Context, sys *sql.DB, ws, outil string) (bool, error) {
 	tx, err := sys.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var valide bool
 	err = tx.QueryRowContext(ctx, `SELECT echeance > now() FROM veridian_espace_bail WHERE workspace_id = $1 AND outil = $2 FOR UPDATE`, ws, outil).Scan(&valide)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !valide) {
-		return ErrBailPerdu
+		return false, ErrBailPerdu
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, s := range []string{
 		`DELETE FROM veridian_espace_partage WHERE workspace_id = $1`,
 		`DELETE FROM veridian_espace_bail WHERE workspace_id = $1`,
 		`DELETE FROM veridian_espace_retour WHERE workspace_id = $1`,
+		`INSERT INTO veridian_espace_residu (workspace_id) VALUES ($1) ON CONFLICT (workspace_id) DO NOTHING`,
 	} {
 		if _, err := tx.ExecContext(ctx, s, ws); err != nil {
-			return fmt.Errorf("bascule : %w", err)
+			return false, fmt.Errorf("bascule : %w", err)
 		}
 	}
-	return tx.Commit()
+	if seamRetour != nil {
+		if err := seamRetour("avant_commit"); err != nil {
+			return false, err
+		}
+	}
+	cerr := tx.Commit()
+	if seamRetour != nil {
+		if serr := seamRetour("apres_commit"); serr != nil && cerr == nil {
+			cerr = serr
+		}
+	}
+	if cerr == nil {
+		return true, nil
+	}
+	posee, ok := placementPose(ctx, sys, ws)
+	switch {
+	case !ok:
+		return false, fmt.Errorf("%w (%v)", ErrPlacementIllisible, cerr)
+	case !posee:
+		return true, nil // le COMMIT est passé malgré l'erreur
+	default:
+		return false, fmt.Errorf("bascule : COMMIT en erreur, placement toujours là : %w", cerr)
+	}
+}
+
+// LeverGelsPartagesEchus : un gel partagé dont le bail est échu (ou absent) et dont l'espace est encore partagé est levé,
+// TOUJOURS ; son état part avec lui (copie périmée). Un espace basculé garde son gel. À appeler par la maintenance.
+func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
+	rows, err := admin.QueryContext(ctx, `SELECT workspace_id FROM `+sharedschema.GelTable)
+	if err != nil {
+		return err
+	}
+	var ws []string
+	for rows.Next() {
+		var w string
+		if err := rows.Scan(&w); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		ws = append(ws, w)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, w := range ws {
+		var bailValide, posee bool
+		if err := sys.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM veridian_espace_bail WHERE workspace_id = $1 AND echeance > now())`, w).Scan(&bailValide); err != nil {
+			return err
+		}
+		if bailValide {
+			continue
+		}
+		if err := sys.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM veridian_espace_partage WHERE workspace_id = $1)`, w).Scan(&posee); err != nil {
+			return err
+		}
+		if !posee {
+			continue // basculé : le gel reste
+		}
+		if err := leverGelEtEtat(ctx, admin, sys, w); err != nil {
+			return fmt.Errorf("levée du gel de %s : %w", w, err)
+		}
+		_, _ = sys.ExecContext(ctx, `DELETE FROM veridian_espace_bail WHERE workspace_id = $1 AND echeance <= now()`, w)
+	}
+	return nil
+}
+
+// NettoyerResidu retire les lignes partagées d'un espace ramené. Refuse si l'espace est placé, si un bail le tient, ou si
+// un retour est en cours. Le gel part d'abord (il bloquerait la suppression), puis les lignes, puis le résidu.
+func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string) error {
+	var residu, placee int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = $1`, ws).Scan(&residu); err != nil {
+		return err
+	}
+	if residu == 0 {
+		return nil
+	}
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&placee); err != nil {
+		return err
+	}
+	if placee > 0 {
+		return errors.New("nettoyage refusé : l'espace est placé dans la base partagée")
+	}
+	var bail, retour int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_bail WHERE workspace_id = $1 AND echeance > now()`, ws).Scan(&bail); err != nil {
+		return err
+	}
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_retour WHERE workspace_id = $1`, ws).Scan(&retour); err != nil {
+		return err
+	}
+	if bail > 0 || retour > 0 {
+		return errors.New("nettoyage refusé : un déplacement ou un retour tient cet espace")
+	}
+	if err := LeverGelShared(ctx, admin, ws); err != nil {
+		return err
+	}
+	tx, err := admin.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, $2, true)`, sharedschema.SettingName, ws); err != nil {
+		return err
+	}
+	if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {
+		return fmt.Errorf("suppression des lignes partagées : %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_, err = sys.ExecContext(ctx, `DELETE FROM veridian_espace_residu WHERE workspace_id = $1`, ws)
+	return err
+}
+
+// verifierPasResidu : l'aller est refusé tant que le résidu d'un retour est là.
+func verifierPasResidu(ctx context.Context, sys *sql.DB, ws string) error {
+	var n int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = $1`, ws).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%w (%s)", ErrResidu, ws)
+	}
+	return nil
 }
