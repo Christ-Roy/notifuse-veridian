@@ -323,6 +323,45 @@ func TestMcpEtHorsApiNonGardes(t *testing.T) {
 	assert.Equal(t, auth, h.seenAuth, "hors /api/, rien n'est réécrit")
 }
 
+// Une action demandée par une autre app porte un jeton signé pour l'adresse des actions : le mux la laisse à sa porte, intacte.
+func TestActionsDesAppsLaisseesALeurPorte(t *testing.T) {
+	h := newHarness(t)
+	auth := "Bearer " + h.key.sign(t, func(c *mcp.Claims) {
+		c.Audience = jwt.ClaimStrings{"https://notifuse.app.veridian.site/api/veridian/actions"}
+	})
+	rec := h.serve(t, http.MethodPost, "/api/veridian/actions/listes.lister", auth, false)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, auth, h.seenAuth, "en-tête inchangé : c'est la porte des actions qui juge")
+	// Le même jeton n'ouvre aucune autre route, et la porte des actions n'est pas exemptée du rate-limit.
+	assert.Equal(t, http.StatusUnauthorized, h.serve(t, http.MethodGet, "/api/contacts.list", auth, false).Code)
+	assert.Equal(t, http.StatusUnauthorized, h.serve(t, http.MethodGet, "/api/veridian/actionsx", auth, false).Code)
+	r := httptest.NewRequest(http.MethodPost, "/api/veridian/actions/listes.lister", nil)
+	r.Header.Set("Authorization", "Bearer "+h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey })))
+	assert.False(t, h.gate.PlatformService(r))
+}
+
+// La classe : toute porte dont l'audience est sa propre adresse vérifie elle-même son jeton, le mux doit la laisser passer. Lu
+// dans les sources (les actions ont manqué du 11/12 au 01/01, aucun test ne passait par la chaîne complète).
+func TestToutePorteAvecSaPropreAudienceEchappeAuMux(t *testing.T) {
+	audience := regexp.MustCompile(`(?i)audience\w*\s*=\s*"https://[a-z.]+(/api/[^"]+)"`)
+	vues := map[string]bool{}
+	require.NoError(t, filepath.Walk(filepath.Join("..", ".."), func(chemin string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || !strings.HasSuffix(chemin, ".go") || strings.HasSuffix(chemin, "_test.go") {
+			return err
+		}
+		b, err := os.ReadFile(chemin)
+		if err != nil {
+			return err
+		}
+		for _, m := range audience.FindAllStringSubmatch(string(b), -1) {
+			vues[m[1]] = true
+			assert.False(t, apiPath(m[1]+"/x"), "%s (%s) a sa propre audience mais le mux la refuse : l'ajouter à ownGatePrefixes", m[1], chemin)
+		}
+		return nil
+	}))
+	assert.Len(t, vues, 2, "portes trouvées dans les sources : MCP et actions ; zéro voudrait dire un motif cassé (%v)", vues)
+}
+
 func TestAdminPlateformeSeulementSurRoutesAdmin(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(t, http.MethodGet, "/api/veridian/admin/tenants", "Bearer "+h.key.sign(t, nil), true)

@@ -143,10 +143,26 @@ type NativeTokens interface {
 // TestToutesLesRoutesAdminOrHMACEchappentAuMux lit les sources et rougit dès qu'une route AdminOrHMAC manque ici.
 var adminPrefixes = []string{"/api/veridian/admin/", "/api/tenants/", "/api/users/by-email", "/api/sso/issue-magic-link", "/api/hub/", "/api/veridian/membres", "/api/veridian/workspaces/"}
 
-// apiPath dit si le garde du Hub s'applique à ce chemin : /api/*, hors MCP (porte à part, son propre vérificateur) et hors
-// routes d'administration (AdminOrHMAC).
+// ownGatePrefixes : portes qui vérifient elles-mêmes un jeton du Hub signé pour LEUR adresse (audience = l'URL de la route), donc
+// jamais pour « notifuse » : MCP, et les actions demandées par une autre app (jeton act, à usage unique). Le mux les laisse
+// passer telles quelles. À part d'adminPrefixes : rien ici n'est exempté du rate-limit (PlatformService).
+// 01/01/2027 : les actions manquaient, le CRM et Prospection prenaient 401 « jeton du Hub refusé » depuis le garde du 11/12.
+// TestToutePorteAvecSaPropreAudienceEchappeAuMux lit les sources et rougit dès qu'une telle porte manque ici.
+var ownGatePrefixes = []string{"/api/mcp", "/api/veridian/actions/"}
+
+func ownGate(p string) bool {
+	for _, pre := range ownGatePrefixes {
+		if strings.HasPrefix(p, pre) {
+			return true
+		}
+	}
+	return false
+}
+
+// apiPath dit si le garde du Hub s'applique à ce chemin : /api/*, hors portes à vérificateur propre et hors routes
+// d'administration (AdminOrHMAC).
 func apiPath(p string) bool {
-	if !strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/api/mcp") {
+	if !strings.HasPrefix(p, "/api/") || ownGate(p) {
 		return false
 	}
 	for _, pre := range adminPrefixes {
@@ -217,7 +233,7 @@ func (g *Gate) Mux(next http.Handler) http.Handler {
 // rapprochement du Hub en prendrait autant à sa bascule). Hors route d'administration, ou jeton douteux : false.
 func (g *Gate) PlatformService(r *http.Request) bool {
 	p := r.URL.Path
-	if !strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/api/mcp") || apiPath(p) {
+	if !strings.HasPrefix(p, "/api/") || ownGate(p) || apiPath(p) {
 		return false
 	}
 	tok, hub := bearerES256(r)
