@@ -168,3 +168,18 @@ func TestSenderText_coupeAvantCitation(t *testing.T) {
 		t.Errorf("citation gardée : %q", got)
 	}
 }
+
+// Ce que la personne a écrit, sans la ligne qui annonce le mail cité, même coupée en deux par la messagerie.
+func TestTexteEcrit(t *testing.T) {
+	for nom, c := range map[string]struct{ corps, attendu string }{
+		"une ligne":                   {"Rappelez-moi en mars.\n\nLe 1 janv. 2027, Jean Test a écrit :\n> Bonjour", "Rappelez-moi en mars."},
+		"deux lignes":                 {"Rappelez-moi en mars.\n\nLe ven. 1 janv. 2027 à 10:00, Jean Test <jean@exemple.test> a\nécrit :\n> Bonjour", "Rappelez-moi en mars."},
+		"deux lignes, anglais":        {"Call me in March.\n\nOn Fri, Jan 1, 2027 at 10:00 AM Jean Test <jean@exemple.test>\nwrote:\n> Hello", "Call me in March."},
+		"une phrase en « Le » reste":  {"Le plus simple est le 3 mars.\nMon collègue vous rappelle.", "Le plus simple est le 3 mars.\nMon collègue vous rappelle."},
+		"citation seule : corps rendu": {"Le 1 janv. 2027, Jean Test a écrit :", "Le 1 janv. 2027, Jean Test a écrit :"},
+	} {
+		if got := strings.TrimSpace(TexteEcrit(c.corps)); got != c.attendu {
+			t.Errorf("%s : %q, attendu %q", nom, got, c.attendu)
+		}
+	}
+}

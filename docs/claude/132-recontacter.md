@@ -120,3 +120,10 @@ de la console.
   `already_done` propose de reprendre depuis le début (`automations.resetContact`).
 - Sous le message, la date posée passe avant la date suggérée. `GET contacts.aRecontacter?email=` rend l'état d'UNE personne, date future
   comprise : la liste ne porte que les dates arrivées, et sans cette lecture une date posée pour plus tard semblait perdue.
+
+## Inscrire une personne bloquée (01/01/2027)
+`POST /api/automations.enroll` rend `blocked`, avec `reason` : `replied` (se lève par `contacts.lever`) ou `opposed` (un administrateur, par
+`contacts.annulerOpposition`). Avant, la réponse disait `enrolled` et l'exécuteur sortait la personne aussitôt. Une séquence qui a une étape
+« a répondu » accepte une personne qui a répondu, jamais une personne opposée. Lecture en panne : `error`, rien n'est créé.
+La date suggérée et le texte affiché viennent de ce que la personne a écrit (`opposition.TexteEcrit`) : « Le 1 janv. 2027, X a écrit » n'est pas une
+seconde date. Essai réel de tout le parcours, en préproduction : `scripts/e2e/opposition.py`.

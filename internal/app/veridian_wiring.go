@@ -20,6 +20,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/service/queue"
+	"github.com/Notifuse/notifuse/internal/veridian/suppression"
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
 	"github.com/Notifuse/notifuse/internal/veridian/activite"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
@@ -1029,6 +1030,7 @@ func (a *App) veridianInitHandlers() error {
 		a.authService,
 		a.logger,
 	)
+	veridianAutomationEnrollService.SetBlocage(veridianBlocageInscription(a.veridianContactReplyRepo.Bloque, suppression.Checker{WS: a.workspaceRepo}.Suppressed))
 	veridianAutomationEnrollHandler := httpHandler.NewVeridianAutomationEnrollHandler(
 		veridianAutomationEnrollService,
 		getJWTSecret,

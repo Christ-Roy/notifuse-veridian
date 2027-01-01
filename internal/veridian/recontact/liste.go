@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 )
 
 // Liste « À recontacter » (fiche 132, V113). UNE requête pour la liste et UNE pour le comptage, quel que soit le nombre
@@ -119,7 +120,7 @@ func Candidats(ctx context.Context, db Requete, ws string, ouvreur Ouvreur, jour
 			id := msgID.String
 			it.ReponseID = &id
 			if enClair, err := ouvreur.OpenText(ws, corps.String); err == nil {
-				texte = mailbox.ReplyText(enClair, 300)
+				texte = mailbox.ReplyText(opposition.TexteEcrit(enClair), 300)
 				it.Reponse = &texte
 			}
 		}
