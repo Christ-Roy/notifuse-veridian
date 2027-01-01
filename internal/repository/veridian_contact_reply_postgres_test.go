@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,6 +241,17 @@ func TestVeridianContactReplyRepository_Bloque(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, ok)
 	})
+}
+
+// Une opposition passe avant toute levée : elle est la première branche du prédicat, et le seul paramètre est l'adresse.
+func TestRequeteBloque_LOppositionPasseAvantLaLevee(t *testing.T) {
+	q := RequeteBloque()
+	opposition, levee := strings.Index(q, "veridian_contact_opposition"), strings.Index(q, "veridian_contact_levee")
+	require.Positive(t, opposition)
+	require.Positive(t, levee)
+	assert.Less(t, opposition, levee, "une levée ne doit jamais l'emporter sur « ne m'écrivez plus »")
+	assert.Contains(t, q, "o.annulee_at IS NULL", "une opposition annulée ne bloque plus")
+	assert.NotContains(t, q, "$2")
 }
 
 func TestVeridianContactReplyRepository_CountRepliedSince(t *testing.T) {
