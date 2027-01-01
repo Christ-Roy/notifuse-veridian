@@ -239,19 +239,13 @@ func TestBasePartagee_ErreursEtTransactions(t *testing.T) {
 	require.NoError(t, x.Rollback())
 	require.Equal(t, 1, count(t, a, `SELECT COUNT(*) FROM c`))
 
+	// PostgreSQL refuse COPY … FROM sur une table protégée par ligne : erreur franche, rien d'écrit. Mail ne s'en sert pas.
 	x, err = a.Begin()
 	require.NoError(t, err)
-	s, err := x.Prepare(pq.CopyIn("c", "email"))
-	require.NoError(t, err)
-	for i := 0; i < 100; i++ {
-		_, err = s.Exec(fmt.Sprint(i))
-		require.NoError(t, err)
-	}
-	_, err = s.Exec()
-	require.NoError(t, err)
-	require.NoError(t, s.Close())
-	require.NoError(t, x.Commit())
-	require.Equal(t, 101, count(t, nu, `SELECT COUNT(*) FROM c WHERE workspace_id = 'a'`))
+	_, err = x.Prepare(pq.CopyIn("c", "email"))
+	require.ErrorContains(t, err, "row-level security")
+	require.NoError(t, x.Rollback())
+	require.Equal(t, 1, count(t, nu, `SELECT COUNT(*) FROM c`))
 }
 
 // Piège b (fiche 119) : une lecture ouverte pendant un envoi ne tient AUCUNE transaction, seulement une connexion.
@@ -305,9 +299,24 @@ func TestBasePartagee_RepartApresUneBascule(t *testing.T) {
 		require.NoError(t, c.Close())
 	}
 	require.Equal(t, 10, pool.Stats().Idle)
-	_, err := nu.Exec(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`)
-	require.NoError(t, err)
-	require.Equal(t, 0, count(t, espace("a"), `SELECT COUNT(*) FROM c`))
+	couper := func() {
+		_, err := nu.Exec(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`)
+		require.NoError(t, err)
+	}
+	couper()
+	a := espace("a")
+	require.Equal(t, 0, count(t, a, `SELECT COUNT(*) FROM c`), "aucune erreur pour l'appelant : le réglage perdu se rejoue")
+
+	// La connexion portait déjà l'espace : la requête elle-même est perdue, on ne sait pas si elle a agi, l'erreur remonte. Une fois.
+	couper()
+	erreurs := 0
+	for i := 0; i < 10; i++ {
+		var n int
+		if a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n) != nil {
+			erreurs++
+		}
+	}
+	require.LessOrEqual(t, erreurs, 1)
 }
 
 // --- Pilote factice : ce que PostgreSQL ne sait pas provoquer à la demande, et le compte des allers-retours.
