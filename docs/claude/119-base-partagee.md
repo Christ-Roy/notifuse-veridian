@@ -148,4 +148,5 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 - **Chemins hors web** (file, relève, séquences, webhooks, campagnes, exports, réponses, segments) : `chemins_hors_web_test.go`, deux espaces aux mêmes
   identifiants, et chaque chemin se trahit quand la protection est retirée.
 - **Toute ouverture de connexion est recensée** dans ce même fichier (`ouvreurs`), avec sa raison.
-
+- **Attente d'une connexion** : les connexions sont communes, un plafond trop bas ralentit tout le monde sans erreur. Chaque exemplaire écrit chaque
+  minute le nombre d'emprunts qui ont attendu (`attentes`, `attente_moyenne_ms`), en avertissement au-delà de 250 ms, rien si personne n'a attendu.
