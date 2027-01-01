@@ -38,6 +38,10 @@ func Exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Write
 		return m, fmt.Errorf("export : transaction : %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Délai propre à la lecture : le voisin pose ses propres délais sur les connexions partagées.
+	if _, err := tx.ExecContext(ctx, `SET LOCAL statement_timeout = '30min'`); err != nil {
+		return m, fmt.Errorf("export : délai : %w", err)
+	}
 	for _, s := range reglages {
 		if _, err := tx.ExecContext(ctx, s); err != nil {
 			return m, fmt.Errorf("export : réglage : %w", err)
