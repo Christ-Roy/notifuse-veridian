@@ -105,3 +105,15 @@ catastrophe pour réagir ? ». Mesuré ce jour : 35 espaces, 57 tables d'espace,
   requêtes et fonctions converties, noms vérifiés identiques dans les 36 bases de production. Deux visaient un index unique
   partiel (`veridian_mail_message`) : `ON CONFLICT DO NOTHING` sans cible, puis un `UPDATE` pour la capture. Garde :
   `internal/veridian/tenantdb/onconflict_test.go`, qui refuse toute cible en colonnes sur une table d'espace.
+
+## « Client + domaine + sortie » : aucune clé à changer (01/01/2027)
+
+Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, un domaine peut avoir 2 IP. `sortie` : texte stable
+`^[a-z0-9-]{1,32}$`, jamais l'adresse IP, `defaut` pour l'existant.
+- **Plafond du jour** : dans `veridian_daily_quota_counters`, `sender_domain` porte la PORTÉE du compteur (domaine, profil, séquence selon
+  `quota_kind`). Le plafond par sortie sera une portée de plus (`quota_kind = 'sortie'`, portée `domaine|sortie`), réservée EN PLUS de
+  celle du domaine, qui reste le total toutes sorties confondues. Une deuxième IP ne double donc rien.
+- **`veridian_sending_domain`** (base système, pas la base partagée) porte la clé DKIM du domaine : une ligne par sortie ferait deux clés,
+  donc un DNS de plus chez le client. Les sorties d'un domaine iront dans une table à part (espace, domaine, sortie).
+- **Le fil garde sa sortie** : une colonne sur l'envoi et sur le contact, ajoutée avec le branchement du moteur.
+- **Garde** : `sharedschema/sortie_test.go` lit toutes les clés uniques au catalogue et rougit sur une clé neuve à domaine sans sortie.
