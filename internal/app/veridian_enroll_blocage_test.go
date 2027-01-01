@@ -18,12 +18,12 @@ func TestVeridianBlocageInscription(t *testing.T) {
 		attendu string
 		erreur  bool
 	}{
-		"libre":                         {attendu: ""},
-		"a répondu":                     {bloque: true, attendu: "replied"},
-		"opposée":                       {bloque: true, motif: "opposed", attendu: "opposed"},
-		"bloquée, autre motif":          {bloque: true, motif: "bounced", attendu: "replied"},
+		"libre":                           {attendu: ""},
+		"a répondu":                       {bloque: true, attendu: "replied"},
+		"opposée":                         {bloque: true, motif: "opposed", attendu: "opposed"},
+		"bloquée, autre motif":            {bloque: true, motif: "bounced", attendu: "replied"},
 		"motif illisible : reste bloquée": {bloque: true, errM: panne, attendu: "replied"},
-		"prédicat en panne":             {bloque: true, errB: panne, erreur: true},
+		"prédicat en panne":               {bloque: true, errB: panne, erreur: true},
 	} {
 		t.Run(nom, func(t *testing.T) {
 			f := veridianBlocageInscription(

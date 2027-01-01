@@ -42,7 +42,7 @@ const (
 // VeridianEnrollResult reports the outcome for a single contact email.
 type VeridianEnrollResult struct {
 	Email  string `json:"email"`
-	Status string `json:"status"` // VeridianEnrollEnrolled, AlreadyActive, AlreadyDone, Blocked ou Error
+	Status string `json:"status"`           // VeridianEnrollEnrolled, AlreadyActive, AlreadyDone, Blocked ou Error
 	Reason string `json:"reason,omitempty"` // avec Blocked seulement : replied ou opposed
 	Error  string `json:"error,omitempty"`
 }

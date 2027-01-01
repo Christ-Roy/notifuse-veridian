@@ -117,3 +117,33 @@ func TestMarquageApresEnvoi_BudgetSousLArretDuConteneur(t *testing.T) {
 	require.Less(t, pire, 45*time.Second, "après arrêt, le worker doit finir bien avant les 60 s du conteneur (%v)", pire)
 	require.Less(t, veridianGraceEnvoi+time.Duration(veridianMarqueEssais)*veridianMarqueDelaiEssai, 2*time.Minute, "le marquage tient sous la reprise")
 }
+
+// En service, l'historique d'un mail parti a le temps d'une base lente ; pendant un arrêt, l'écriture reste courte.
+func TestMarquageApresEnvoi_DelaiDEcriture(t *testing.T) {
+	reste := func(arret context.Context) time.Duration {
+		c, annule := veridianContexteEcriture(arret)
+		defer annule()
+		fin, ok := c.Deadline()
+		require.True(t, ok)
+		require.NoError(t, c.Err(), "l'écriture n'est jamais annulée par l'arrêt")
+		return time.Until(fin)
+	}
+	require.Greater(t, reste(context.Background()), 20*time.Second)
+	ctx, arret := context.WithCancel(context.Background())
+	arret()
+	require.LessOrEqual(t, reste(ctx), veridianDelaiEcriture)
+}
+
+// Une ligne reprise peut attendre des heures avant de repasser à l'envoi : le souvenir doit encore la couvrir, puis s'effacer.
+func TestMarquageApresEnvoi_SouvenirTientLaJournee(t *testing.T) {
+	poser := func(age time.Duration) bool {
+		veridianSouvenirEnvoi("e-souvenir")
+		veridianSouvenirEnvois.mu.Lock()
+		veridianSouvenirEnvois.pars["e-souvenir"] = time.Now().Add(-age)
+		veridianSouvenirEnvois.mu.Unlock()
+		return veridianEnvoiDejaFait("e-souvenir")
+	}
+	t.Cleanup(func() { veridianSouvenirOublier("e-souvenir") })
+	require.True(t, poser(20*time.Hour), "reportée au lendemain : pas de second mail")
+	require.False(t, poser(25*time.Hour), "le souvenir ne grossit pas sans fin")
+}

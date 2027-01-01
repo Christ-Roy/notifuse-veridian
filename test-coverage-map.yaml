@@ -120,3 +120,12 @@
     "CLI distribue") qui appelle la vraie route /agent/notifuse, decompresse
     le tar.gz recu et verifie la presence des deux fichiers (notifuse +
     notifuse_common.py) a plat dans l'archive.
+
+- sources:
+    - internal/service/queue/worker.go
+    - internal/service/queue/veridian_transactional_entry.go
+  covered_by:
+    - internal/service/queue/veridian_marquage_envoi_test.go
+  reason: |
+    01/01/2027 : l'envoi et les écritures qui le suivent passent par veridianEnvoyer (veridian_marquage_envoi.go). Ses essais traversent le vrai
+    processEntry : arrêt pendant un envoi, marquage repris, base coupée puis revenue, un seul mail à chaque fois.

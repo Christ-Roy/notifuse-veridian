@@ -306,9 +306,9 @@ func TestVeridianAutomationEnrollService_SetBlocage(t *testing.T) {
 		err        error
 		statut     string
 	}{
-		"libre":                                  {liveAutomation(), "", nil, domain.VeridianEnrollEnrolled},
-		"a répondu":                              {liveAutomation(), domain.VeridianEnrollReasonReplied, nil, domain.VeridianEnrollBlocked},
-		"opposée":                                {liveAutomation(), domain.VeridianEnrollReasonOpposed, nil, domain.VeridianEnrollBlocked},
+		"libre":     {liveAutomation(), "", nil, domain.VeridianEnrollEnrolled},
+		"a répondu": {liveAutomation(), domain.VeridianEnrollReasonReplied, nil, domain.VeridianEnrollBlocked},
+		"opposée":   {liveAutomation(), domain.VeridianEnrollReasonOpposed, nil, domain.VeridianEnrollBlocked},
 		"a répondu, la séquence gère la réponse": {avecReponse, domain.VeridianEnrollReasonReplied, nil, domain.VeridianEnrollEnrolled},
 		"opposée, même si la séquence la gère":   {avecReponse, domain.VeridianEnrollReasonOpposed, nil, domain.VeridianEnrollBlocked},
 		"lecture en panne":                       {liveAutomation(), "", errors.New("base coupée"), domain.VeridianEnrollError},

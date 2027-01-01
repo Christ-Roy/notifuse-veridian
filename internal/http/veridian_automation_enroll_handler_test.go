@@ -108,6 +108,24 @@ func TestVeridianAutomationEnrollHandler_DejaSuivie_NAnnoncePasInscrit(t *testin
 	assert.JSONEq(t, `{"enrolled":0,"skipped":1,"failed":0,"results":[{"email":"a@example.com","status":"already_done"}]}`, rec.Body.String())
 }
 
+// Personne qui a répondu : la route répond 200, n'annonce aucune inscription et dit pourquoi.
+func TestVeridianAutomationEnrollHandler_Bloquee_DitPourquoi(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h, repo, authSvc := newEnrollHandler(ctrl)
+	h.service.SetBlocage(func(context.Context, string, string) (string, error) { return domain.VeridianEnrollReasonReplied, nil })
+	authSvc.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws1").Return(context.Background(), &domain.User{}, writeWorkspace(), nil)
+	repo.EXPECT().GetByID(gomock.Any(), "ws1", "auto1").Return(liveAuto(), nil)
+	repo.EXPECT().GetContactAutomationByEmail(gomock.Any(), "ws1", "auto1", "a@example.com").Return(nil, errors.New("contact automation not found"))
+
+	r := httptest.NewRequest(http.MethodPost, "/api/automations.enroll",
+		bytes.NewReader([]byte(`{"workspace_id":"ws1","automation_id":"auto1","contact_emails":["a@example.com"]}`)))
+	rec := httptest.NewRecorder()
+	h.handleEnroll(rec, r)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"enrolled":0,"skipped":1,"failed":0,"results":[{"email":"a@example.com","status":"blocked","reason":"replied"}]}`, rec.Body.String())
+}
+
 func TestVeridianAutomationEnrollHandler_GET_405(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
