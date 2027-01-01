@@ -160,3 +160,8 @@ Correctif : `versConnexion()` (`veridian_signin_redirect.ts`) charge le routeur 
 routeur dans `services/api`. Un composant posé dans le gabarit se charge en `lazy`, comme les pages.
 Piège de méthode : le premier contrôle (« déjà rouge sans le changement ») n'avait remis d'origine que l'assistant, pas
 `WorkspaceLayout`. Un contrôle « sans le changement » se joue sur le commit d'origine ENTIER.
+
+## Échappement HTML des données de contact (décision, lot sécurité)
+
+- Mesure (requête de lecture du coordinateur, toutes bases d'espace) : 77 modèles affichent une donnée de contact sans filtre ; 3 contacts seulement portent une balise ; 2 718 contacts ont un « & » et partent normalement.
+- Décision : aucun échappement automatique. Il changerait le rendu de modèles existants ; l'entrée anonyme est fermée à la source (champs refusés s'ils portent `{{`, `{%`, `<` ou `>`, lot inscription).

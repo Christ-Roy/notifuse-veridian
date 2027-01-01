@@ -3886,7 +3886,7 @@ func TestIntegration_Validate_SupabaseIntegration(t *testing.T) {
 					BeforeUserCreatedHook: SupabaseUserCreatedHookSettings{},
 				},
 			},
-			expectError: false, // Empty settings are allowed
+			expectError: true, // clé de signature de l’hook email requise à l’enregistrement
 		},
 		{
 			name: "email integration should not have supabase settings",

@@ -95,6 +95,9 @@ func validateEventTypes(eventTypes []string) error {
 
 // Create creates a new webhook subscription
 func (s *WebhookSubscriptionService) Create(ctx context.Context, workspaceID string, name, webhookURL string, eventTypes []string, customEventFilters *domain.CustomEventFilters) (*domain.WebhookSubscription, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeWrite); err != nil {
+		return nil, err
+	}
 	// Validate inputs
 	if name == "" {
 		return nil, fmt.Errorf("name is required")
@@ -141,6 +144,9 @@ func (s *WebhookSubscriptionService) Create(ctx context.Context, workspaceID str
 
 // GetByID retrieves a webhook subscription by ID
 func (s *WebhookSubscriptionService) GetByID(ctx context.Context, workspaceID, id string) (*domain.WebhookSubscription, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeRead); err != nil {
+		return nil, err
+	}
 	sub, err := s.repo.GetByID(ctx, workspaceID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get webhook subscription: %w", err)
@@ -150,6 +156,9 @@ func (s *WebhookSubscriptionService) GetByID(ctx context.Context, workspaceID, i
 
 // List retrieves all webhook subscriptions for a workspace
 func (s *WebhookSubscriptionService) List(ctx context.Context, workspaceID string) ([]*domain.WebhookSubscription, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeRead); err != nil {
+		return nil, err
+	}
 	subs, err := s.repo.List(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list webhook subscriptions: %w", err)
@@ -159,6 +168,9 @@ func (s *WebhookSubscriptionService) List(ctx context.Context, workspaceID strin
 
 // Update updates an existing webhook subscription
 func (s *WebhookSubscriptionService) Update(ctx context.Context, workspaceID string, id, name, webhookURL string, eventTypes []string, customEventFilters *domain.CustomEventFilters, enabled bool) (*domain.WebhookSubscription, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeWrite); err != nil {
+		return nil, err
+	}
 	// Get existing subscription
 	existing, err := s.repo.GetByID(ctx, workspaceID, id)
 	if err != nil {
@@ -202,6 +214,9 @@ func (s *WebhookSubscriptionService) Update(ctx context.Context, workspaceID str
 
 // Delete deletes a webhook subscription
 func (s *WebhookSubscriptionService) Delete(ctx context.Context, workspaceID, id string) error {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeWrite); err != nil {
+		return err
+	}
 	if err := s.repo.Delete(ctx, workspaceID, id); err != nil {
 		return fmt.Errorf("failed to delete webhook subscription: %w", err)
 	}
@@ -216,6 +231,9 @@ func (s *WebhookSubscriptionService) Delete(ctx context.Context, workspaceID, id
 
 // Toggle enables or disables a webhook subscription
 func (s *WebhookSubscriptionService) Toggle(ctx context.Context, workspaceID, id string, enabled bool) (*domain.WebhookSubscription, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeWrite); err != nil {
+		return nil, err
+	}
 	// Get existing subscription
 	existing, err := s.repo.GetByID(ctx, workspaceID, id)
 	if err != nil {
@@ -239,6 +257,9 @@ func (s *WebhookSubscriptionService) Toggle(ctx context.Context, workspaceID, id
 
 // RegenerateSecret generates a new secret for a webhook subscription
 func (s *WebhookSubscriptionService) RegenerateSecret(ctx context.Context, workspaceID, id string) (*domain.WebhookSubscription, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeWrite); err != nil {
+		return nil, err
+	}
 	// Get existing subscription
 	existing, err := s.repo.GetByID(ctx, workspaceID, id)
 	if err != nil {
@@ -267,6 +288,9 @@ func (s *WebhookSubscriptionService) RegenerateSecret(ctx context.Context, works
 
 // GetDeliveries retrieves delivery history, optionally filtered by subscription
 func (s *WebhookSubscriptionService) GetDeliveries(ctx context.Context, workspaceID string, subscriptionID *string, limit, offset int) ([]*domain.WebhookDelivery, int, error) {
+	if err := s.exigeDroit(ctx, workspaceID, domain.PermissionTypeRead); err != nil {
+		return nil, 0, err
+	}
 	deliveries, total, err := s.deliveryRepo.ListAll(ctx, workspaceID, subscriptionID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get webhook deliveries: %w", err)
@@ -277,4 +301,22 @@ func (s *WebhookSubscriptionService) GetDeliveries(ctx context.Context, workspac
 // GetEventTypes returns the list of available event types
 func (s *WebhookSubscriptionService) GetEventTypes() []string {
 	return domain.WebhookEventTypes
+}
+
+// exigeDroit applique le droit de l'espace à l'appelant (personne, IA ou clé), sauf appel interne qui pose SystemCallKey.
+// Sans authentificateur, refus : aucune route d'abonnement ne s'exécute sans contrôle.
+func (s *WebhookSubscriptionService) exigeDroit(ctx context.Context, workspaceID string, permission domain.PermissionType) error {
+	if ctx.Value(domain.SystemCallKey) != nil {
+		return nil
+	}
+	if s.authService == nil {
+		return fmt.Errorf("contrôle de droit indisponible")
+	}
+	_, err := veridianExigeDroit(ctx, s.authService, workspaceID, domain.PermissionResourceWorkspace, permission)
+	return err
+}
+
+// VerifieDroitEcriture contrôle le droit d'écriture sur les abonnements avant un envoi sortant (essai d'un abonnement).
+func (s *WebhookSubscriptionService) VerifieDroitEcriture(ctx context.Context, workspaceID string) error {
+	return s.exigeDroit(ctx, workspaceID, domain.PermissionTypeWrite)
 }

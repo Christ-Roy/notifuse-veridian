@@ -296,7 +296,7 @@ func TestDemoService_SubscribeContactsToList_Success(t *testing.T) {
 	mockWorkspaceRepo.EXPECT().GetByID(ctx, "demo").Return(ws, nil).Times(2)
 
 	// Not authenticated path: check existence -> not found
-	mockContactRepo.EXPECT().GetContactByEmail(ctx, "demo", gomock.Any()).Return(nil, assert.AnError).Times(2)
+	mockContactRepo.EXPECT().GetContactByEmail(ctx, "demo", gomock.Any()).Return(nil, domain.ErrContactNotFound).Times(2)
 	// Upsert contacts
 	mockContactRepo.EXPECT().UpsertContact(ctx, "demo", gomock.Any()).Return(true, nil).Times(2)
 	// List retrieval

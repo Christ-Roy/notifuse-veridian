@@ -154,7 +154,7 @@ func (s *TransactionalNotificationService) UpdateNotification(
 
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, workspace)
+	ctx, err = veridianExigeDroit(ctx, s.authService, workspace, domain.PermissionResourceTransactional, domain.PermissionTypeWrite)
 	if err != nil {
 		return nil, fmt.Errorf("failed to authenticate user for workspace: %w", err)
 	}
@@ -315,7 +315,7 @@ func (s *TransactionalNotificationService) ListNotifications(
 
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, workspace)
+	ctx, err = veridianExigeDroit(ctx, s.authService, workspace, domain.PermissionResourceTransactional, domain.PermissionTypeRead)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to authenticate user for workspace: %w", err)
 	}
@@ -382,7 +382,7 @@ func (s *TransactionalNotificationService) DeleteNotification(
 
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, workspace)
+	ctx, err = veridianExigeDroit(ctx, s.authService, workspace, domain.PermissionResourceTransactional, domain.PermissionTypeWrite)
 	if err != nil {
 		return fmt.Errorf("failed to authenticate user for workspace: %w", err)
 	}
@@ -447,7 +447,7 @@ func (s *TransactionalNotificationService) SendNotification(
 	// Authenticate user for workspace (skip for system calls)
 	var err error
 	if ctx.Value(domain.SystemCallKey) == nil {
-		ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+		ctx, err = veridianExigeDroit(ctx, s.authService, workspaceID, domain.PermissionResourceTransactional, domain.PermissionTypeWrite)
 		if err != nil {
 			return "", fmt.Errorf("failed to authenticate user for workspace: %w", err)
 		}
@@ -698,7 +698,7 @@ func (s *TransactionalNotificationService) SendNotification(
 func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, workspaceID string, templateID string, integrationID string, senderID string, recipientEmail string, language string, emailOptions domain.EmailOptions) error {
 	// Authenticate user
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, workspaceID, domain.PermissionResourceTransactional, domain.PermissionTypeWrite)
 	if err != nil {
 		return fmt.Errorf("failed to authenticate user for workspace: %w", err)
 	}
