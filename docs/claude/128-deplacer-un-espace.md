@@ -79,6 +79,9 @@ de lancer `espace nettoyer` d'abord.
 - Outil mort : le gel et l'état restent. Après expiration du bail, `LeverGelsPartagesEchus` lève le gel d'un espace
   encore partagé et efface l'état : un espace ne reste jamais gelé pour toujours.
 - Reprise : seulement dans le MÊME gel (la ligne de gel porte le jeton de la copie). Sinon : recommencer.
+- Restauration vers le dédié (`Options.Dediee`) : la partagée ajoute `workspace_id` à toutes ses tables, y compris celles
+  qui sont globales en dédié ; ces tables reçoivent les lignes sans cette colonne, vides avant l'arrivée. La comparaison et
+  le contrôle des clés étrangères suivent la même règle.
 - Bail perdu pendant le retour : la bascule est refusée (`ErrBailPerdu`), rien n'est retiré, le gel reste.
 
 ## Effacement d'un espace gelé
@@ -93,9 +96,24 @@ de lancer `espace nettoyer` d'abord.
 
 - Gel d'une base dédiée (aller) : `default_transaction_read_only = on`, fin des sessions, file et campagnes contrôlées
   après le gel ; bail dans `veridian_espace_bail`.
-- Gel d'un espace dans la partagée : déclencheur par instruction sur chaque table d'espace, verrou partagé 64 bits,
-  refus SQLSTATE 25006. Pas de `LOCK TABLE`. Posé par la transformation (`sharedschema.Transform`), jamais par un
-  redémarrage qui recréerait tout : seules les tables manquantes reçoivent leur déclencheur, avec `lock_timeout` de 2 s.
+- Gel d'un espace dans la partagée : déclencheur par instruction sur chaque table d'espace, refus SQLSTATE 25006,
+  SANS verrou consultatif (décision du coordinateur). Le déclencheur lit la ligne de gel par sa clé. Le gel valide sa
+  ligne, attend les transactions virtuelles ouvertes à sa validation (`pg_locks`, comme `CREATE INDEX CONCURRENTLY`),
+  vérifie qu'aucun envoi n'est en « processing », et retire le gel au dépassement de `DelaiAttenteGel` (10 s). Le
+  propriétaire seul pose et lève le gel ; le rôle applicatif lit sa ligne.
+  Aucun droit de plus : `pg_locks` et `pid`/`datname` de `pg_stat_activity` sont lisibles par tous.
+  Posé par la transformation (`sharedschema.Transform`) ; seules les tables manquantes reçoivent leur déclencheur, avec
+  `lock_timeout` de 2 s, et la politique de lecture du gel n'est créée qu'une fois.
+- Mesures du seul déclencheur (`EXPLAIN ANALYZE`, 100 insertions après chauffe, médiane / 95e centile) :
+  | Version | Lot | Médiane | 95e centile |
+  |---|---|---|---|
+  | à verrou consultatif | R6 | 40 µs | 137 µs |
+  | à verrou consultatif | R7b | 24 µs | 99 µs |
+  | à verrou consultatif | R9 | 28 µs | 42 µs |
+  | sans verrou (retenue) | R7b | 19 µs | 51 µs |
+  | sans verrou (retenue) | R9 | 28 µs | 77 µs |
+  Seuil : 50 µs sur la médiane. Les médianes se valent ; la version retenue a un 95e centile plus bas et ne prend aucune
+  place dans la table des verrous.
 - La table de gel et la table de résidu ne sont PAS des tables d'espace : exclues du catalogue (export, restauration,
   comparaison, effacement, transformation).
 
