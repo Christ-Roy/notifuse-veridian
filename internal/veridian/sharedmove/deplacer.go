@@ -167,6 +167,11 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	if err = exporterVers(ctx, d); err != nil {
 		return res, err
 	}
+	// Copie partielle d'un outil mort : elle n'est pas autoritaire (l'espace n'est pas placé, gel et bail sont à nous).
+	// On l'efface avant de recopier, sinon la restauration heurte des clés déjà présentes.
+	if err = effacerCopiePartielle(ctx, d.Systeme, db, d.Ws); err != nil {
+		return res, err
+	}
 	in, err := os.Open(d.Archive)
 	if err != nil {
 		return res, err
@@ -597,4 +602,19 @@ func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db *sql.DB, ws strin
 		return len(autos), fmt.Errorf("%d lignes de déclencheur partagé, %d automations actives", partages, len(autos))
 	}
 	return len(autos), nil
+}
+
+// effacerCopiePartielle : à appeler gel et bail tenus. Refuse un espace placé ; sinon efface ce qu'un outil mort a copié.
+func effacerCopiePartielle(ctx context.Context, sys *sql.DB, db *sql.DB, ws string) error {
+	var placee int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&placee); err != nil {
+		return err
+	}
+	if placee > 0 {
+		return ErrNettoyageRefuse
+	}
+	if _, err := sharedschema.Delete(ctx, db, ws); err != nil {
+		return fmt.Errorf("effacement de la copie partielle : %w", err)
+	}
+	return nil
 }
