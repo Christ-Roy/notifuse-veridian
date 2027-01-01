@@ -130,3 +130,14 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 ## Épreuve en préproduction
 
 `python3 scripts/e2e/base-partagee.py` : 200 naissances sans base neuve, isolement par l'API, gros voisin (100 000 contacts), pic de connexions, disparition sans reste. Sortie 0 / 1 / 2. Aucun mail. Jamais contre la production.
+
+## Retour arrière
+
+- **Éteindre les naissances** (`VERIDIAN_SHARED_NEW`) : les espaces suivants ont leur base ; ceux déjà nés restent dans la base partagée et y marchent,
+  leur place est en base (`veridian_espace_partage`).
+- **Ne jamais retirer `VERIDIAN_SHARED_DB` tant que des espaces y vivent.** Sans ce réglage, l'application refuse de démarrer, et aucune connexion ne
+  crée de base à un espace partagé (`VeridianRequireDedicated`) : elle serait vide.
+- **Une image d'avant le lot D ne connaît pas la base partagée** et créerait cette base vide. Première naissance en production : seulement après une
+  promotion de plus que le lot D, pour que l'image précédente la connaisse.
+- **Ramener un espace dans une base à lui** : sens inverse de l'outil de déplacement (fiche 128). À prouver en préproduction avant la première naissance.
+

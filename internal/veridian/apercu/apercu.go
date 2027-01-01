@@ -73,6 +73,8 @@ type Ligne struct {
 	Libelle string `json:"libelle"`
 	Nombre  int    `json:"nombre"`
 	Chemin  string `json:"chemin"`
+	// Genre : « reponses » : le Hub écarte alors la ligne du CRM, qui compterait les mêmes réponses.
+	Genre string `json:"genre,omitempty"`
 }
 
 type Apercu struct {
@@ -167,12 +169,10 @@ func (h *Handler) build(ctx context.Context, ws string, regleLesBoites bool) Ape
 		}
 	}
 	if errAttente == nil && errBoites == nil {
-		a := []Ligne{}
-		if nAttente > 0 {
-			a = append(a, Ligne{"Réponses de prospects à traiter", nAttente, "/workspace/" + ws + "/inbox?nature=reponses&etat=a_traiter"})
-		}
+		// Rendue même à 0 (le Hub ne l'affiche pas) : sans elle, il montrerait la ligne du CRM alors que tout est traité.
+		a := []Ligne{{"Réponses de prospects à traiter", nAttente, "/workspace/" + ws + "/inbox?nature=reponses&etat=a_traiter", "reponses"}}
 		if nBoites > 0 {
-			a = append(a, Ligne{"Boîtes mail à reconnecter", nBoites, "/workspace/" + ws + "/sending-profiles"})
+			a = append(a, Ligne{"Boîtes mail à reconnecter", nBoites, "/workspace/" + ws + "/sending-profiles", ""})
 		}
 		out.AFaire = &a
 	}

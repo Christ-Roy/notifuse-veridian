@@ -17,7 +17,15 @@ import (
 // Base partagée (fiche 119, étape 4) : préparation au démarrage, puis entretien par le chef. Éteinte sans VERIDIAN_SHARED_DB.
 
 func init() {
-	platform.Register(platform.Capability{Name: "base-partagee", Wire: func(platform.Host) error { return nil }, Start: veridianSharedUpkeep})
+	platform.Register(platform.Capability{Name: "base-partagee", Wire: veridianSharedConfigured, Start: veridianSharedUpkeep})
+}
+
+// veridianSharedConfigured : si des espaces vivent dans la base partagée et que le réglage manque, l'application ne démarre pas. L'exemplaire
+// en place continue donc de servir, au lieu d'être remplacé par un autre qui montrerait des espaces vides.
+func veridianSharedConfigured(h platform.Host) error {
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	return pkgDatabase.VeridianRequireDedicated(ctx, h.DB(), "")
 }
 
 // veridianIsShared : l'espace vit-il dans la base partagée ? Un dépôt qui ne sait pas répondre (mocks) n'a que des bases dédiées.

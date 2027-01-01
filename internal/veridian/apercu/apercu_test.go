@@ -80,7 +80,7 @@ func TestApercu_CeQuiAttendUnGeste(t *testing.T) {
 	st, out := jouer(t, auth{perms: regleur}, &mail{attente: 3, recues: 9, envoyes: 120}, refus{n: 1})
 	require.Equal(t, 200, st)
 	assert.Equal(t, []any{
-		map[string]any{"libelle": "Réponses de prospects à traiter", "nombre": 3.0, "chemin": "/workspace/ws1/inbox?nature=reponses&etat=a_traiter"},
+		map[string]any{"libelle": "Réponses de prospects à traiter", "nombre": 3.0, "chemin": "/workspace/ws1/inbox?nature=reponses&etat=a_traiter", "genre": "reponses"},
 		map[string]any{"libelle": "Boîtes mail à reconnecter", "nombre": 1.0, "chemin": "/workspace/ws1/sending-profiles"},
 	}, out["a_faire"])
 	assert.Len(t, out["indicateurs"], 3)
@@ -91,7 +91,8 @@ func TestApercu_CeQuiAttendUnGeste(t *testing.T) {
 // « Rien à faire » et « je ne sais pas » ne se confondent jamais, et aucun calcul raté ne devient 0.
 func TestApercu_RienAFaireNEstPasJeNeSaisPas(t *testing.T) {
 	_, out := jouer(t, auth{perms: regleur}, &mail{}, refus{})
-	assert.Equal(t, []any{}, out["a_faire"], "calculé, rien en attente : liste vide")
+	assert.Equal(t, []any{map[string]any{"libelle": "Réponses de prospects à traiter", "nombre": 0.0, "chemin": "/workspace/ws1/inbox?nature=reponses&etat=a_traiter", "genre": "reponses"}},
+		out["a_faire"], "calculé, rien en attente : la ligne reste, à 0, pour que le Hub écarte celle du CRM")
 	assert.NotEmpty(t, out["vide"])
 
 	for nom, c := range map[string]struct {
