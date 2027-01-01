@@ -119,6 +119,12 @@ func TestAllerRetourSur55Tables(t *testing.T) {
 		_, err := dedie.ExecContext(ctx, `ALTER TABLE "public"."`+nom+`" ALTER COLUMN workspace_id SET DEFAULT 'alpha'`)
 		require.NoError(t, err, nom)
 	}
+	// Le générateur insère par la porte normale : les déclencheurs rempliraient déjà les tables suivantes.
+	// Réplique pour la seule base dédiée de ce test (comme la restauration).
+	var nomDedie string
+	require.NoError(t, dedie.QueryRowContext(ctx, `SELECT current_database()`).Scan(&nomDedie))
+	_, err = dedie.ExecContext(ctx, `ALTER DATABASE "`+nomDedie+`" SET session_replication_role = replica`)
+	require.NoError(t, err)
 	nAlpha, err := sharedschema.RemplirEspace(ctx, dedie, func(string) *sql.DB { return dedie }, "alpha")
 	require.NoError(t, err)
 	require.Greater(t, nAlpha, 50, "alpha est rempli dans toutes les tables")

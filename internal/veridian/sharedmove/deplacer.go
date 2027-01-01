@@ -209,6 +209,9 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, err
 	}
 	basculee = true
+	if d.etape != nil {
+		d.etape("apres_bascule") // essai : l'application écrit déjà dans la base partagée
+	}
 	controle, kerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
 	if kerr != nil || controle.Verdict != Identique {
 		// Le placement est posé : on le retire, le gel reste (la base dédiée ne doit pas reprendre d'écritures).

@@ -60,6 +60,10 @@ func renouvelerBail(ctx context.Context, sys *sql.DB, ws, outil string, duree ti
 
 // basculer pose le placement ET rend le bail, dans UNE transaction, après avoir revérifié le bail sous verrou.
 // Un bail expiré, même non encore levé par LeverGelsExpires, refuse la bascule.
+// seamCommit : points d'arrêt autour du COMMIT de la bascule, pour les tests (« avant_commit », « apres_commit »).
+// Nil en production.
+var seamCommit func(phase string) error
+
 func basculer(ctx context.Context, sys *sql.DB, ws, outil string) error {
 	tx, err := sys.BeginTx(ctx, nil)
 	if err != nil {
@@ -84,7 +88,18 @@ func basculer(ctx context.Context, sys *sql.DB, ws, outil string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM veridian_espace_bail WHERE workspace_id = $1`, ws); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if seamCommit != nil {
+		if err := seamCommit("avant_commit"); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if seamCommit != nil {
+		return seamCommit("apres_commit")
+	}
+	return nil
 }
 
 // LeverGelsExpires lève le gel des déplacements dont le bail est échu, sauf si le placement a déjà basculé (dans ce
