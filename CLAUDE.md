@@ -78,9 +78,9 @@ une brique neuve = une fiche + une ligne d'index.
 - `01` branche · `02` convention `veridian_*.go` · `50` conventions clés · `51` pas d'auto-attribution
 
 **Cross-app Hub (contrat, secrets HMAC, pricing)**
-- `45` invariants CONTRAT-HUB v1.5
+- `45` CONTRAT-HUB v1.5
 - `46` secrets HMAC cross-app (v1 refusée, 29/11)
-- `47` pricing — source de vérité
+- `47` pricing
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25)
 - `129` événements Hub ; `130` aperçu Hub, `a_faire` ; `131` opposition ; `132` recontacter ; `133` tâches permanentes
@@ -132,7 +132,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
-- `123` **échec de notre côté** : essai rendu, boîte refusée (535) retenue ; **lecture refusée**
+- `123` **échec de notre côté**, boîte refusée (535) ; `134` relances d'une boîte illisible (éteint)
 - `124` **adresses mortes** communes à tous les espaces, route ODH
 - `125` **réserve de prospects** : avance par client, recharge, alerte
 - `126` `listes.retirer`, origine par app

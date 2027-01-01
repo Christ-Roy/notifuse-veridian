@@ -86,6 +86,11 @@ func (p *veridianSendPipeline) Pre(sc *SendContext) bool {
 	if !w.veridianFirstMailGate(workspace, entry) {
 		return false
 	}
+	// Veridian fork (01/01/2027, fiche 134, éteint par défaut) : une relance attend que la boîte de ses réponses soit lisible et
+	// rattrapée. Avant la sélection de l'expéditeur : aucun repli ne change d'adresse pendant la retenue. Cf. veridian_retenue_illisible.go.
+	if !w.veridianRetenueIllisibleGate(workspace, entry) {
+		return false
+	}
 	// Veridian fork (28/12/2026, fiche 122) : la séquence d'un compte gratuit a atteint son plafond du jour. Avant toute porte
 	// coûteuse : une entrée qui ne partira pas ne prend ni jeton ni créneau. Cf. veridian_sequence_cap_gate.go.
 	if !w.veridianSequenceCapGate(workspace, entry) {

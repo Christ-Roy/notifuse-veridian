@@ -51,6 +51,9 @@ const (
 	// 28/12/2026 (fiche 123) : le serveur de la boîte d'envoi refuse sa connexion (535). La boîte est retenue, aucun essai
 	// n'est usé ; le propriétaire doit remettre un mot de passe.
 	VeridianReasonMailboxAuthRefused = "mailbox_auth_refused"
+	// 01/01/2027 (fiche 134) : la relance attend que la boîte où arrivent les réponses au J0 soit relue (refus depuis plus d'une
+	// heure, puis rattrapage des réponses). Aucun essai usé, aucun changement d'expéditeur. Éteint par défaut.
+	VeridianReasonReplyBoxUnreadable = "reply_box_unreadable"
 )
 
 // VeridianIsVerificationReason : le code appartient-il à la porte de vérification (fiche 117) ?

@@ -34,6 +34,14 @@ type VeridianInboxSync struct {
 	LastError string
 }
 
+// VeridianBoxCatchUpStore : les boîtes qui attendent leur rattrapage (V114), et leur effacement par un cycle « rattrapé ».
+type VeridianBoxCatchUpStore interface {
+	// BoxesAwaitingCatchUp rend, par identifiant d'intégration, le moment depuis lequel la boîte attend.
+	BoxesAwaitingCatchUp(ctx context.Context, workspaceID string) (map[string]time.Time, error)
+	// ClearCatchUp efface l'attente : la boîte a été relue en entier, rien de neuf ne reste.
+	ClearCatchUp(ctx context.Context, workspaceID, integrationID string) error
+}
+
 // VeridianInboxSyncReader lit la dernière relève de chaque boîte d'un espace, par identifiant d'intégration.
 type VeridianInboxSyncReader interface {
 	InboxSyncs(ctx context.Context, workspaceID string) (map[string]VeridianInboxSync, error)

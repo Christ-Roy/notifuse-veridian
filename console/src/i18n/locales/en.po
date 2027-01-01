@@ -6307,6 +6307,10 @@ msgid "folder with all its content?"
 msgstr "folder with all its content?"
 
 #: src/components/send_queue/veridian_queue_labels.ts
+msgid "Follow-up on hold: replies received in this mailbox have not been read yet"
+msgstr "Follow-up on hold: replies received in this mailbox have not been read yet"
+
+#: src/components/send_queue/veridian_queue_labels.ts
 msgid "Follow-up waiting for its original sender"
 msgstr "Follow-up waiting for its original sender"
 

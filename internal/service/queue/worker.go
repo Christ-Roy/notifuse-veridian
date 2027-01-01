@@ -418,7 +418,6 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, entry *doma
 	// Record success to reset circuit breaker
 	w.circuitBreaker.RecordSuccess(entry.IntegrationID)
 
-
 	pipeline.Record(sc, SendResult{})
 
 	w.logger.WithFields(map[string]interface{}{

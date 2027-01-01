@@ -54,6 +54,8 @@ export function useQueueLabels() {
         return t`Spread over the sending window`
       case 'mailbox_auth_refused':
         return t`Mailbox sign-in refused: check its password`
+      case 'reply_box_unreadable':
+        return t`Follow-up on hold: replies received in this mailbox have not been read yet`
       case '':
         return t`No reason`
       default:

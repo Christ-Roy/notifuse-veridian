@@ -14,7 +14,7 @@ package http
 // log) — piège P0 vécu 2026-05-25, cf. CLAUDE.md "Pièges historiques".
 //
 // Payload : {"workspace_id":"...","automation_id":"...","contact_emails":["a@x","b@y"]}
-// Réponse : {"enrolled":N,"skipped":N,"failed":N,"results":[{"email":"...","status":"enrolled|already_active|already_done|error"}]}
+// Réponse : {"enrolled":N,"skipped":N,"failed":N,"results":[{"email":"...","status":"enrolled|already_active|already_done|blocked|error","reason":"replied|opposed"}]}
 
 import (
 	"encoding/json"

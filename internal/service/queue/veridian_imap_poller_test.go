@@ -693,3 +693,132 @@ func TestPoller_NouveauReglageReleveToutDeSuite(t *testing.T) {
 		require.Equal(t, i+2, b.dialer.dialCount)
 	}
 }
+
+// Faux store de l'attente de rattrapage (V114) : ce que la table durable porte, sans base.
+type fakeCatchUp struct {
+	pending map[string]time.Time
+	cleared int
+}
+
+func (f *fakeCatchUp) BoxesAwaitingCatchUp(context.Context, string) (map[string]time.Time, error) {
+	return f.pending, nil
+}
+
+func (f *fakeCatchUp) ClearCatchUp(_ context.Context, _, integrationID string) error {
+	delete(f.pending, integrationID)
+	f.cleared++
+	return nil
+}
+
+// Le poller : « rattrapé » n'est vrai que si rien de neuf ne reste dans ce que Mail lit et que tout le lot est acquitté.
+func TestVeridianIMAPPoller_RattrapageLeveLAttente(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	settings := validIMAPSettings()
+	ctx := context.Background()
+
+	newPoller := func(t *testing.T, uidRepo *mocks.MockVeridianIMAPUIDSeenRepository, n int) (*VeridianIMAPPollerService, *fakeIMAPClient, *fakeCatchUp) {
+		msgs := make([]*domain.VeridianIMAPMessage, 0, n)
+		for i := 1; i <= n; i++ {
+			msgs = append(msgs, &domain.VeridianIMAPMessage{UID: uint32(i)})
+		}
+		client := &fakeIMAPClient{uidValidity: 42, messages: msgs}
+		p := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), uidRepo, newTestLogger(ctrl), 0, 0)
+		p.dialer = &fakeIMAPDialer{client: client}
+		p.RegisterConsumer(&recordingConsumer{name: "reponses"})
+		store := &fakeCatchUp{pending: map[string]time.Time{"int1": time.Now().Add(-8 * 24 * time.Hour)}}
+		p.RegisterBoxCatchUp(store)
+		return p, client, store
+	}
+
+	t.Run("boîte relue en entier : l'attente est levée", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), []uint32{1, 2}).Return([]uint32{1, 2}, nil)
+		uidRepo.EXPECT().MarkSeen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), []uint32{1, 2}).Return(nil)
+		p, _, store := newPoller(t, uidRepo, 2)
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.Equal(t, 1, store.cleared)
+		require.NotContains(t, store.pending, "int1")
+	})
+
+	t.Run("backlog : un lot ne suffit pas, l'attente reste jusqu'au dernier lot", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		all := make([]uint32, 0, 150)
+		for i := 1; i <= 150; i++ {
+			all = append(all, uint32(i))
+		}
+		uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), gomock.Any()).Return(all, nil)
+		uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), gomock.Any()).Return(all[100:], nil)
+		uidRepo.EXPECT().MarkSeen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), gomock.Any()).Return(nil).Times(2)
+		p, _, store := newPoller(t, uidRepo, 150)
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.Contains(t, store.pending, "int1", "50 messages restent : pas rattrapé")
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.NotContains(t, store.pending, "int1", "le dernier lot vide la fenêtre : rattrapé")
+	})
+
+	t.Run("recherche en échec : l'attente reste", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		p, client, store := newPoller(t, uidRepo, 2)
+		client.fetchErr = errors.New("serveur lent")
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.Contains(t, store.pending, "int1")
+	})
+
+	t.Run("filtre des UID en échec : l'attente reste", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), gomock.Any()).Return(nil, errors.New("base indisponible"))
+		p, _, store := newPoller(t, uidRepo, 2)
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.Contains(t, store.pending, "int1")
+	})
+
+	t.Run("dépôt d'un message en échec : l'attente reste", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), gomock.Any()).Return([]uint32{1}, nil)
+		p, _, store := newPoller(t, uidRepo, 1)
+		p.consumers = nil
+		p.RegisterConsumer(&failingConsumer{})
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.Contains(t, store.pending, "int1")
+	})
+
+	t.Run("rien de neuf : l'attente est levée", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		p, _, store := newPoller(t, uidRepo, 0)
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.NotContains(t, store.pending, "int1")
+	})
+
+	t.Run("fenêtre tronquée, rien de neuf dans ce que Mail lit : rattrapée (la retenue ne dure pas pour toujours)", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(42), gomock.Any()).Return(nil, nil)
+		p, client, store := newPoller(t, uidRepo, 0)
+		for i := 1; i <= maxIMAPSearchUIDs+1; i++ {
+			client.messages = append(client.messages, &domain.VeridianIMAPMessage{UID: uint32(i)})
+		}
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.NotContains(t, store.pending, "int1")
+	})
+
+	t.Run("effacement en échec : l'attente reste, la relance attend le cycle suivant", func(t *testing.T) {
+		uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+		p, _, store := newPoller(t, uidRepo, 0)
+		p.RegisterBoxCatchUp(&fakeCatchUpEnPanne{fakeCatchUp: store})
+		require.NoError(t, p.pollBox(ctx, "ws1", "int1", settings))
+		require.Contains(t, store.pending, "int1")
+	})
+}
+
+// Effacement en panne : l'attente reste en base.
+type fakeCatchUpEnPanne struct{ *fakeCatchUp }
+
+func (f *fakeCatchUpEnPanne) ClearCatchUp(context.Context, string, string) error {
+	return errors.New("base muette")
+}
+
+type failingConsumer struct{}
+
+func (failingConsumer) Name() string { return "en-echec" }
+
+func (failingConsumer) OnNewMessage(*domain.VeridianIMAPMessage) error { return errors.New("refusé") }

@@ -76,6 +76,9 @@ func (w *EmailQueueWorker) discardBroadcastEntry(workspaceID string, entry *doma
 		"entry_id": entry.ID, "broadcast_id": entry.SourceID,
 		"recipient": entry.ContactEmail, "reason": reason,
 	}).Info("Broadcast final guard blocked SMTP and discarded stale queue row")
+	// 01/01/2027 : le motif se lit aussi dans l'historique des décisions, comme pour une séquence ; sans lui, rien ne disait au client
+	// pourquoi cette personne n'avait pas reçu la campagne.
+	w.veridianRecordTerminal(&domain.Workspace{ID: workspaceID}, entry, domain.VeridianOutcomeDiscarded, reason, "", entry.IntegrationID, nil)
 }
 
 func (w *EmailQueueWorker) retryBroadcastGuard(workspaceID string, entry *domain.EmailQueueEntry, guardErr error) {

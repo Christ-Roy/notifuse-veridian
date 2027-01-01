@@ -20,6 +20,9 @@ package service
 //   - séquence « une seule fois » (frequency once) : la fonction SQL ne fait RIEN, sans
 //     erreur, pour un contact déjà passé. On relit donc après coup : "already_done".
 //     Pour le remettre au début : automations.resetContact.
+//   - personne bloquée (a répondu, ou s'oppose) : "blocked" avec la raison. Avant le 01/01/2027 la réponse disait "enrolled",
+//     puis l'exécuteur la sortait aussitôt : rien ne partait, mais l'appelant croyait le contraire. Une séquence avec une
+//     étape « a répondu » accepte une personne qui a répondu, jamais une personne opposée.
 //   - une lecture en panne n'est pas « jamais inscrit » : "error", jamais un second passage.
 
 import (
@@ -36,7 +39,15 @@ type VeridianAutomationEnrollService struct {
 	repo        domain.AutomationRepository
 	authService domain.AuthService
 	logger      logger.Logger
+	blocage     VeridianEnrollBlocage
 }
+
+// VeridianEnrollBlocage dit pourquoi cette personne ne reçoit plus d'envoi commercial dans l'espace : domain.VeridianEnrollReasonReplied,
+// VeridianEnrollReasonOpposed, ou "" si rien ne la bloque.
+type VeridianEnrollBlocage func(ctx context.Context, workspaceID, email string) (string, error)
+
+// SetBlocage branche la lecture du blocage. Sans elle, l'inscription se fait comme avant et la garde finale de la file tient seule.
+func (s *VeridianAutomationEnrollService) SetBlocage(b VeridianEnrollBlocage) { s.blocage = b }
 
 // NewVeridianAutomationEnrollService builds the enrollment service.
 func NewVeridianAutomationEnrollService(
@@ -106,6 +117,16 @@ func (s *VeridianAutomationEnrollService) Enroll(
 				Status: domain.VeridianEnrollAlreadyActive,
 			})
 			continue
+		}
+
+		if err == nil && s.blocage != nil {
+			var raison string
+			raison, err = s.blocage(ctx, workspaceID, email)
+			if err == nil && (raison == domain.VeridianEnrollReasonOpposed || (raison != "" && !automation.HasReplyBranchNode())) {
+				resp.Skipped++
+				resp.Results = append(resp.Results, domain.VeridianEnrollResult{Email: email, Status: domain.VeridianEnrollBlocked, Reason: raison})
+				continue
+			}
 		}
 
 		created := true

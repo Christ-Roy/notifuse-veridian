@@ -15,7 +15,7 @@ import (
 //  1. Envoi en vol : le SMTP reçoit un contexte qui garde ses valeurs et ne s'annule que veridianGraceEnvoi APRÈS l'arrêt
 //     demandé. Un envoi commencé avant l'arrêt peut donc finir ; un envoi pas encore commencé s'abandonne à l'arrêt comme avant.
 //  2. Écritures après envoi (marquage, historique, boîte unifiée, automation) : contexte détaché de l'arrêt, chacune bornée
-//     par veridianDelaiEcriture. Le marquage essaie plusieurs fois (veridianMarqueEssais), attente doublée.
+//     par veridianDelaiEcriture (arrêt) ou veridianDelaiEcritureOrd (en service). Le marquage essaie plusieurs fois (veridianMarqueEssais), attente doublée.
 //  3. Base coupée au-delà du budget : l'identifiant de la ligne reste en mémoire du processus (souvenir, borné en nombre et
 //     en durée). Sa reprise ne renvoie pas le mail : elle fait le marquage, l'historique et l'automation, une seule fois.
 //     LIMITE : un processus tué pendant la coupure perd ce souvenir ; la ligne peut alors repartir. Aucune clé n'existe
@@ -27,11 +27,12 @@ import (
 var (
 	veridianMarqueEssais     = 3
 	veridianMarqueDelaiEssai = 3 * time.Second
-	veridianMarqueAttente    = time.Second // doublée à chaque essai
-	veridianDelaiEcriture    = 3 * time.Second
+	veridianMarqueAttente    = time.Second      // doublée à chaque essai
+	veridianDelaiEcriture    = 3 * time.Second  // pendant un arrêt
+	veridianDelaiEcritureOrd = 30 * time.Second // en service : une base lente ne fait pas perdre l'historique d'un mail parti
 	veridianGraceEnvoi       = 20 * time.Second
 	veridianSouvenirMax      = 10000
-	veridianSouvenirDuree    = 10 * time.Minute
+	veridianSouvenirDuree    = 24 * time.Hour // une ligne reprise peut attendre des heures (plafond du jour, fenêtre d'envoi)
 )
 
 // marqueurEnvoi : ce que le marquage demande à la file (EmailQueueRepository.MarkAsSent).
@@ -90,9 +91,13 @@ func veridianContexteEnvoi(arret context.Context) (context.Context, context.Canc
 	}
 }
 
-// veridianContexteEcriture : contexte d'une écriture après envoi : détaché de l'arrêt, borné.
+// veridianContexteEcriture : contexte d'une écriture après envoi : détaché de l'arrêt, et borné court si l'arrêt est demandé.
 func veridianContexteEcriture(arret context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(arret), veridianDelaiEcriture)
+	delai := veridianDelaiEcritureOrd
+	if arret.Err() != nil {
+		delai = veridianDelaiEcriture
+	}
+	return context.WithTimeout(context.WithoutCancel(arret), delai)
 }
 
 // veridianEnvoyer exécute l'envoi sous la garde d'arrêt. Si la ligne est dans le souvenir (le mail est déjà parti), il

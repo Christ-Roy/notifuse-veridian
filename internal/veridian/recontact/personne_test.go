@@ -44,3 +44,18 @@ func TestPersonne(t *testing.T) {
 	_, err = Personne(context.Background(), db, "ws", nil, "a@exemple.test")
 	require.Error(t, err, "une panne n'est jamais « aucune date »")
 }
+
+// La date proposée vient de ce que la personne a écrit : la date du mail cité n'est pas une seconde date.
+func TestPersonne_suggestionMalgreLaCitation(t *testing.T) {
+	recue := time.Date(2027, time.January, 1, 9, 0, 0, 0, time.UTC)
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	mock.ExpectQuery("veridian_contact_recontact").WillReturnRows(sqlmock.NewRows([]string{"reponse_le", "recontact_a", "pose_par", "pose_par_genre", "id", "body_text", "interet"}).
+		AddRow(recue, nil, "", "", "m1", "x", "plus_tard"))
+	p, err := Personne(context.Background(), db, "ws", ouvreurFixe{texte: "Pas maintenant, rappelez-moi en mars.\n\nLe 01/01/2027, Jean Test a écrit :\n> Bonjour"}, "a@exemple.test")
+	require.NoError(t, err)
+	require.NotNil(t, p.Suggestion, "« en mars » doit être proposé")
+	require.Equal(t, "2027-03-01", *p.Suggestion)
+	require.Equal(t, "Pas maintenant, rappelez-moi en mars.", *p.Reponse)
+}
