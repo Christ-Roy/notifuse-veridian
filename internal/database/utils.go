@@ -151,7 +151,6 @@ func EnsureWorkspaceDatabaseExists(cfg *config.DatabaseConfig, workspaceID strin
 		}
 	}
 
-
 	// Create database if it doesn't exist
 	if !exists {
 		if err := CreerBaseNommee(cfg, dbName, workspaceID); err != nil {

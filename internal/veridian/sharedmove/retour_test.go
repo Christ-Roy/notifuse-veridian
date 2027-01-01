@@ -11,8 +11,8 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
-	"github.com/stretchr/testify/require"
 	"github.com/lib/pq"
+	"github.com/stretchr/testify/require"
 )
 
 // cfgDeTest : la configuration de la base du banc, lue depuis son DSN, pour le chemin normal de création.
