@@ -14,22 +14,26 @@ import (
 // Retenue des relances quand la boîte des réponses est illisible (01/01/2027, fiche 134). Éteinte par défaut : VERIDIAN_RETENUE_ILLISIBLE=on
 // l'allume, et le propriétaire du produit n'a pas encore tranché.
 //
+// Règle, en une phrase : la boîte attend son rattrapage ET (le refus dure depuis plus d'une heure, OU la boîte est de nouveau lisible mais
+// pas encore rattrapée). Un refus de moins d'une heure, toujours en cours, ne retient rien.
+//
+// L'attente est une ligne durable par boîte (veridian_box_catch_up, V114) : posée au premier refus, effacée seulement par un cycle « rattrapé »
+// (veridian_imap_poller.go). Ni un redémarrage, ni un changement de chef, ni un nouveau mot de passe ne la remettent à zéro.
+//
 // Quand une personne répond, Mail ne lui écrit plus, parce que Mail lit la boîte. Si le serveur refuse la lecture, la réponse reste
 // inconnue et la relance part : 14 personnes relancées du 14/11 au 28/12, 51 relances retenues à la main le 01/01/2027.
 //
-// Règle : une RELANCE (ni premier contact, ni service, ni écrit à la main) est retenue si la boîte où arrivent les réponses au PREMIER
-// mail de cette personne dans cette séquence est illisible depuis plus d'une heure, OU si elle attend encore son rattrapage (des
-// réponses reçues pendant la panne n'ont pas encore été lues). Retenir = reporter : aucun essai usé, personne ne change d'étape, et la
-// garde passe AVANT le choix de l'expéditeur de repli : pas de changement d'adresse pendant la retenue.
+// Une RELANCE (ni premier contact, ni service, ni écrit à la main) est retenue si la boîte où arrivent les réponses au PREMIER mail de
+// cette personne attend son rattrapage et répond à la règle ci-dessus. Retenir = reporter : aucun essai usé, personne ne change d'étape,
+// et la garde passe AVANT le choix de l'expéditeur de repli : pas de changement d'adresse pendant la retenue.
 //
-// « Illisible » = refus d'authentification constaté (état refused de domain.VeridianInboxReadingOf) depuis plus d'une heure, d'après la
-// date du premier refus (veridian_box_refusal.first_refused_at). Une coupure brève, une mesure absente ou une lecture de base en échec ne
-// retiennent rien. « Rattrapé » = un cycle de relève de la boîte a examiné toute sa fenêtre, rien de neuf n'y reste, tout le lot est
-// acquitté (veridian_imap_poller.go, pollBox).
+// « Rattrapé » = un cycle de relève de la boîte a examiné toute sa fenêtre (ou la fenêtre tronquée, sans rien de neuf dans ce que Mail lit),
+// rien de neuf ne reste, tout le lot est acquitté (veridian_imap_poller.go, pollBox). Une coupure brève, une mesure absente ou une lecture
+// de base en échec ne retiennent rien.
 
 const (
 	veridianRetenueIllisibleEnv = "VERIDIAN_RETENUE_ILLISIBLE"
-	// veridianRetenueRefusedAfter : un refus plus court ne retient rien.
+	// veridianRetenueRefusedAfter : un refus plus court, encore en cours, ne retient rien.
 	veridianRetenueRefusedAfter = time.Hour
 	// veridianRetenueRetry : délai de réexamen d'une relance retenue.
 	veridianRetenueRetry = time.Minute
@@ -37,15 +41,9 @@ const (
 	veridianRetenueCacheTTL = time.Minute
 )
 
-// VeridianReplyBoxCatchUp dit si une boîte attend encore son rattrapage (implémenté par le poller IMAP).
-type VeridianReplyBoxCatchUp interface {
-	ReplyBoxCatchUpPending(workspaceID, integrationID string) bool
-}
-
 type veridianRetenueReaders struct {
-	refusals domain.VeridianBoxRefusalReader
-	syncs    domain.VeridianInboxSyncReader
-	catchUp  VeridianReplyBoxCatchUp
+	catchUp domain.VeridianBoxCatchUpStore
+	syncs   domain.VeridianInboxSyncReader
 }
 
 type veridianRetenueHolder struct{ r *veridianRetenueReaders }
@@ -53,12 +51,12 @@ type veridianRetenueHolder struct{ r *veridianRetenueReaders }
 var retenueReaders atomic.Pointer[veridianRetenueHolder]
 
 // SetVeridianRetenueIllisible branche (ou retire, avec nil) les lectures de la retenue. Sans elles, la garde ne retient rien.
-func SetVeridianRetenueIllisible(refusals domain.VeridianBoxRefusalReader, syncs domain.VeridianInboxSyncReader, catchUp VeridianReplyBoxCatchUp) {
-	if refusals == nil || syncs == nil {
+func SetVeridianRetenueIllisible(catchUp domain.VeridianBoxCatchUpStore, syncs domain.VeridianInboxSyncReader) {
+	if catchUp == nil || syncs == nil {
 		retenueReaders.Store(nil)
 		return
 	}
-	retenueReaders.Store(&veridianRetenueHolder{r: &veridianRetenueReaders{refusals: refusals, syncs: syncs, catchUp: catchUp}})
+	retenueReaders.Store(&veridianRetenueHolder{r: &veridianRetenueReaders{catchUp: catchUp, syncs: syncs}})
 }
 
 // veridianRetenueIllisibleOn : le réglage d'activation. Éteint sauf « on ».
@@ -68,29 +66,30 @@ func veridianRetenueIllisibleOn() bool {
 
 // veridianRetenueInput : ce que la garde sait de la relance et de sa boîte de réponses.
 type veridianRetenueInput struct {
-	Follow         bool       // relance d'une automation (ni premier contact, ni service, ni écrit à la main)
-	Anchored       bool       // premier mail retrouvé, avec une boîte de réponses lue
-	Reading        string     // état de lecture de la boîte (domain.VeridianInboxReading*)
-	RefusedSince   *time.Time // date du premier refus en cours, nil = inconnue
-	CatchUpPending bool       // la boîte attend son rattrapage
-	Now            time.Time
+	Follow   bool      // relance d'une automation (ni premier contact, ni service, ni écrit à la main)
+	Anchored bool      // premier mail retrouvé, avec une boîte de réponses lue
+	Pending  bool      // la boîte attend son rattrapage (ligne durable)
+	Since    time.Time // depuis quand elle attend (premier refus, fixe jusqu'au rattrapage)
+	Reading  string    // état de lecture de la boîte (domain.VeridianInboxReading*)
+	Now      time.Time
 }
 
-// veridianRetenueHolds décide la retenue. Rend la raison lisible et true si la relance doit attendre. Fonction pure.
+// veridianRetenueHolds décide la retenue : attente de rattrapage ET (boîte de nouveau lisible OU refus depuis plus d'une heure).
+// Fonction pure.
 func veridianRetenueHolds(in veridianRetenueInput) (string, bool) {
-	if !in.Follow || !in.Anchored {
+	if !in.Follow || !in.Anchored || !in.Pending {
 		return "", false
 	}
-	if in.Reading == domain.VeridianInboxReadingRefused && in.RefusedSince != nil && in.Now.Sub(*in.RefusedSince) > veridianRetenueRefusedAfter {
-		return "refus du mot de passe depuis plus d'une heure", true
+	if in.Reading == domain.VeridianInboxReadingOK {
+		return "boîte de nouveau lisible, réponses pas encore rattrapées", true
 	}
-	if in.CatchUpPending {
-		return "rattrapage des réponses en attente", true
+	if in.Reading == domain.VeridianInboxReadingRefused && in.Now.Sub(in.Since) > veridianRetenueRefusedAfter {
+		return "refus du mot de passe depuis plus d'une heure", true
 	}
 	return "", false
 }
 
-// veridianReplyBoxOf rend la boîte de réponses liée au profil d'envoi du J0, lisible par Mail. nil si aucune boîte n'est configurée.
+// veridianReplyBoxOf rend la boîte de réponses liée au profil du J0, lisible par Mail. nil si aucune boîte n'est configurée.
 func veridianReplyBoxOf(workspace *domain.Workspace, profileID string) *domain.Integration {
 	profile := workspace.GetIntegrationByID(profileID)
 	if profile == nil || profile.EmailProvider.VeridianReturnIMAPIntegrationID == "" {
@@ -107,7 +106,7 @@ func veridianReplyBoxOf(workspace *domain.Workspace, profileID string) *domain.I
 type veridianRetenueSnapshot struct {
 	at       time.Time
 	syncs    map[string]domain.VeridianInboxSync
-	refusals map[string]time.Time
+	awaiting map[string]time.Time
 }
 
 var retenueCache = struct {
@@ -115,32 +114,52 @@ var retenueCache = struct {
 	byWorkspace map[string]veridianRetenueSnapshot
 }{byWorkspace: map[string]veridianRetenueSnapshot{}}
 
-// veridianRetenueReadSpace lit (ou reprend du cache) les relèves et les refus de l'espace.
+// veridianRetenueReadSpace rend les lectures de l'espace, reprises du cache si elles ont moins d'une minute. La lecture en base se fait
+// HORS du verrou : une base lente d'un espace ne bloque pas les autres. Deux lectures simultanées d'un même espace restent possibles (coût
+// d'une lecture de plus, sans effet sur le résultat).
 func veridianRetenueReadSpace(ctx context.Context, r *veridianRetenueReaders, workspaceID string, now time.Time) (veridianRetenueSnapshot, error) {
 	retenueCache.Lock()
-	defer retenueCache.Unlock()
-	if snap, ok := retenueCache.byWorkspace[workspaceID]; ok && now.Sub(snap.at) < veridianRetenueCacheTTL {
+	snap, ok := retenueCache.byWorkspace[workspaceID]
+	retenueCache.Unlock()
+	if ok && now.Sub(snap.at) < veridianRetenueCacheTTL {
 		return snap, nil
 	}
 	syncs, err := r.syncs.InboxSyncs(ctx, workspaceID)
 	if err != nil {
 		return veridianRetenueSnapshot{}, err
 	}
-	refusals, err := r.refusals.BoxRefusedSince(ctx, workspaceID)
+	awaiting, err := r.catchUp.BoxesAwaitingCatchUp(ctx, workspaceID)
 	if err != nil {
 		return veridianRetenueSnapshot{}, err
 	}
-	snap := veridianRetenueSnapshot{at: now, syncs: syncs, refusals: refusals}
+	snap = veridianRetenueSnapshot{at: now, syncs: syncs, awaiting: awaiting}
+	retenueCache.Lock()
 	retenueCache.byWorkspace[workspaceID] = snap
+	retenueCache.Unlock()
 	return snap, nil
 }
 
 // veridianRetenueIllisibleGate rend false (et reporte la relance) quand elle doit attendre. Placée dans Pre, avant la sélection de
 // l'expéditeur : aucun essai n'est usé et aucun expéditeur de repli n'est choisi pendant la retenue. Toute lecture en échec laisse partir.
+// Ordre : réglage et état de l'espace d'abord (une minute de cache) ; si aucune boîte n'attend, sortie immédiate, sans lire ni l'automation
+// ni l'historique.
 func (w *EmailQueueWorker) veridianRetenueIllisibleGate(workspace *domain.Workspace, entry *domain.EmailQueueEntry) bool {
 	h := retenueReaders.Load()
 	if h == nil || !veridianRetenueIllisibleOn() || workspace == nil || entry == nil ||
-		entry.SourceType != domain.EmailQueueSourceAutomation || entry.SourceID == "" || entry.ContactEmail == "" || w.automationRepo == nil {
+		entry.SourceType != domain.EmailQueueSourceAutomation || entry.SourceID == "" || entry.ContactEmail == "" {
+		return true
+	}
+	now := time.Now().UTC()
+	snap, err := veridianRetenueReadSpace(w.ctx, h.r, workspace.ID, now)
+	if err != nil {
+		w.logger.WithFields(map[string]interface{}{"workspace_id": workspace.ID, "entry_id": entry.ID, "error": err.Error()}).
+			Warn("Retenue boîte illisible : lecture de l'espace en échec, la relance part comme avant")
+		return true
+	}
+	if len(snap.awaiting) == 0 {
+		return true // aucune boîte n'attend : rien à lire de plus
+	}
+	if w.automationRepo == nil {
 		return true
 	}
 	automation, err := w.automationRepo.GetByID(w.ctx, workspace.ID, entry.SourceID)
@@ -155,26 +174,15 @@ func (w *EmailQueueWorker) veridianRetenueIllisibleGate(workspace *domain.Worksp
 	if box == nil {
 		return true // sans lecture configurée, rien ne change
 	}
-	now := time.Now().UTC()
-	snap, err := veridianRetenueReadSpace(w.ctx, h.r, workspace.ID, now)
-	if err != nil {
-		w.logger.WithFields(map[string]interface{}{"workspace_id": workspace.ID, "entry_id": entry.ID, "error": err.Error()}).
-			Warn("Retenue boîte illisible : lecture de l'espace en échec, la relance part comme avant")
-		return true
-	}
+	since, pending := snap.awaiting[box.ID]
 	var syncState *domain.VeridianInboxSync
 	if st, ok := snap.syncs[box.ID]; ok {
 		syncState = &st
 	}
-	var since *time.Time
-	if t, ok := snap.refusals[box.ID]; ok {
-		since = &t
-	}
-	catchUp := h.r.catchUp != nil && h.r.catchUp.ReplyBoxCatchUpPending(workspace.ID, box.ID)
 	reading := workspace.VeridianInboxReadingOf(box, syncState, now)
 	reason, hold := veridianRetenueHolds(veridianRetenueInput{
-		Follow: veridianEntryIsFollowUp(automation, entry), Anchored: true, Reading: reading.State,
-		RefusedSince: since, CatchUpPending: catchUp, Now: now,
+		Follow: veridianEntryIsFollowUp(automation, entry), Anchored: true, Pending: pending, Since: since,
+		Reading: reading.State, Now: now,
 	})
 	if !hold {
 		return true

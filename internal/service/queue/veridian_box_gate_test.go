@@ -118,21 +118,23 @@ func TestRegisterBoxGate_SansModule(t *testing.T) {
 	require.Len(t, b.syncer.refused, 1)
 }
 
-// Fiche 134 : un refus constaté au tour de la boîte pose l'attente de rattrapage ; sans refus, rien n'est posé.
-func TestVeridianBoxGate_RefusPoseLAttenteDeRattrapage(t *testing.T) {
+// Fiche 134 : seul un refus d'authentification est notifié à la porte (qui pose l'attente durable) ; une coupure ordinaire ne l'est pas.
+func TestVeridianBoxGate_RefusAuthentificationEstNotifie(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
 
-	refused := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
-	refused.dialer = &fakeIMAPDialer{dialErr: errors.New("coupure")}
-	refused.RegisterBoxGate(&fakeGate{due: true, wasRefused: true})
-	refused.pollGated(context.Background(), ws, &ws.Integrations[0])
-	require.True(t, refused.ReplyBoxCatchUpPending("ws1", "int1"))
+	refus := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
+	refus.dialer = &fakeIMAPDialer{dialErr: errors.New("authentification IMAP: imap: NO LOGIN failed")}
+	gateRefus := &fakeGate{due: true}
+	refus.RegisterBoxGate(gateRefus)
+	refus.pollGated(context.Background(), ws, &ws.Integrations[0])
+	require.Equal(t, 1, gateRefus.refused)
 
-	sain := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
-	sain.dialer = &fakeIMAPDialer{dialErr: errors.New("coupure")}
-	sain.RegisterBoxGate(&fakeGate{due: true})
-	sain.pollGated(context.Background(), ws, &ws.Integrations[0])
-	require.False(t, sain.ReplyBoxCatchUpPending("ws1", "int1"))
+	coupure := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
+	coupure.dialer = &fakeIMAPDialer{dialErr: errors.New("coupure")}
+	gateCoupure := &fakeGate{due: true}
+	coupure.RegisterBoxGate(gateCoupure)
+	coupure.pollGated(context.Background(), ws, &ws.Integrations[0])
+	require.Equal(t, 0, gateCoupure.refused)
 }

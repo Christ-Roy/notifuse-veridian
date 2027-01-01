@@ -12,36 +12,43 @@ depuis une autre boîte après 7 jours de silence.
 ## La règle
 
 Une RELANCE (ni premier contact, ni mail de service, ni mail écrit à la main) est retenue si la boîte où arrivent les réponses au PREMIER
-mail de cette personne dans cette séquence :
-- est refusée depuis plus d'une heure (état `refused` de `domain.VeridianInboxReadingOf`, date du premier refus `veridian_box_refusal.first_refused_at`, V114) ; ou
-- attend encore son rattrapage (un refus a été constaté, et le dernier cycle de relève n'a pas tout examiné).
+mail de cette personne dans cette séquence **attend son rattrapage ET** (le refus dure depuis plus d'une heure, OU la boîte est de nouveau
+lisible mais pas encore rattrapée). Un refus de moins d'une heure, toujours en cours, ne retient rien.
 
-Retenir = reporter (`veridianDeferEntry`, raison `reply_box_unreadable`), sans essai usé, sans changement d'étape, et AVANT le choix de l'expéditeur de repli (Pre, avant Select).
+Retenir = reporter (`veridianDeferEntry`, raison `reply_box_unreadable`), sans essai usé, sans changement d'étape, et AVANT le choix de
+l'expéditeur de repli (Pre, avant Select) : aucun changement d'adresse pendant la retenue.
 
-Ne retient rien : une coupure brève, une boîte saine, `failing`, `checking`, `unknown`, une date de refus absente (avant V114), une boîte sans lecture configurée, une lecture de base en échec.
+## L'attente de rattrapage (source unique, durable)
+
+Table `veridian_box_catch_up` (V114) : une ligne par boîte, `depuis` = premier refus.
+- Posée au premier refus (`boxpassword.Pace.Refused`), `ON CONFLICT DO NOTHING` : la date ne bouge plus tant que la ligne existe. Un nouveau mot de passe refusé, une acceptation ou un redémarrage ne la remettent pas à zéro.
+- Effacée seulement par un cycle « rattrapé » (`pollBox`, via `ClearCatchUp`).
+- Reprise au déploiement : une ligne par boîte aujourd'hui refusée, datée de son dernier refus. Un refus se répète au plus toutes les 60 minutes : la retenue démarre au plus tard une heure après le démarrage.
 
 ## « Rattrapé »
 
-Un cycle de relève de la boîte (`pollBox`) est rattrapé quand : la recherche a réussi, la fenêtre n'a pas été tronquée (5 000 UID), rien de neuf ne reste après le lot, tout le lot a été acquitté (`MarkSeen`). Seul ce cas efface l'attente (`clearCatchUpPending`). Un lot partiel (backlog de plus de 100 messages), un échec de recherche, de filtre, de dépôt ou d'acquittement la laissent en place.
+Un cycle de relève de la boîte (`pollBox`) est rattrapé quand : la recherche a réussi, rien de neuf ne reste dans ce que Mail lit après le lot, et tout le lot est acquitté (`MarkSeen`). Une fenêtre tronquée (plus de 5 000 UID) est rattrapée dès que rien de neuf ne reste dans la partie lue, avec un avertissement : le reste n'aurait jamais été lu. Un lot partiel (backlog de plus de 100 messages), un échec de recherche, de filtre, de dépôt ou d'acquittement laissent l'attente en place.
+
+## Coût
+
+Une lecture de l'espace (attentes et relèves) par minute au plus, hors verrou. Si aucune boîte de l'espace n'attend, la garde sort avant de lire l'automation et l'historique.
 
 ## Où
 
-- `internal/service/queue/veridian_retenue_illisible.go` : la garde, la décision pure (`veridianRetenueHolds`), le cache d'une minute par espace.
+- `internal/service/queue/veridian_retenue_illisible.go` : la garde, la décision pure (`veridianRetenueHolds`), le cache d'une minute.
 - `internal/service/queue/veridian_send_pipeline.go` : une ligne dans `Pre`.
-- `internal/service/queue/veridian_imap_poller.go`, `veridian_box_gate.go` : l'attente de rattrapage.
-- `internal/veridian/boxpassword/pace.go` : date du premier refus à l'écriture.
-- `internal/repository/veridian_box_refusal_postgres.go` : lecture des dates.
-- `internal/migrations/veridian/v114_boite_illisible.go` : colonne `first_refused_at` (expand) et reprise des refus en cours.
-- `internal/app/veridian_wiring.go` : une ligne de branchement.
-
-## Boîtes déjà refusées au déploiement
-
-La migration V114 date leur refus à leur DERNIER passage (`first_refused_at = refused_at`). Un refus se répète au plus toutes les 60 minutes :
-la retenue démarre donc au plus tard une heure après le démarrage, et non jamais. Elle ne retient rien avant ce délai pour une boîte
-qui a cessé d'être refusée (la ligne disparaît à la première acceptation).
+- `internal/service/queue/veridian_imap_poller.go`, `veridian_box_gate.go` : le rattrapage et l'effacement.
+- `internal/veridian/boxpassword/pace.go` : la pose de l'attente au premier refus.
+- `internal/repository/veridian_box_catch_up_postgres.go` : lecture et effacement.
+- `internal/migrations/veridian/v114_boite_illisible.go` : table et reprise (expand).
+- `internal/app/veridian_wiring.go` : branchement.
 
 ## Limites connues
 
-- L'attente de rattrapage est en mémoire du poller : un redémarrage pendant un rattrapage la perd (la relance part alors sur l'état connu). Recommandation : la persister dans `veridian_box_refusal` si le cas se présente.
-- Une boîte qui dépasse 5 000 messages dans sa fenêtre ne se rattrape jamais (la fenêtre est tronquée) : l'attente resterait. Recommandation : borner la fenêtre ou la paginer avant d'allumer.
-- L'état `failing` (injoignable depuis plus de 2 h) n'est pas retenu : une panne réseau qui dure ne prouve pas un refus, et la garde ne l'affirme pas.
+- Un redémarrage n'efface rien : l'attente est en base. Une relance attend donc le prochain cycle rattrapé, même après un changement de chef.
+- Un refus d'une minute, suivi d'une lecture, pose une attente levée au cycle suivant (secondes) : la relance peut attendre ce cycle.
+- La console n'affiche pas encore la raison `reply_box_unreadable` : libellés à ajouter (voir le rapport).
+
+## Suite possible (non décidée)
+
+L'état `failing` (boîte injoignable depuis plus de 2 h) n'est pas retenu : une panne réseau ne prouve pas un refus. Ses réponses sont pourtant tout aussi invisibles. Suite possible : retenir au-delà de 24 h de `failing`, avec la même règle de relâche (rattrapage complet avant les relances). Coût : des relances retardées pendant une longue panne réseau. Décision du propriétaire du produit.

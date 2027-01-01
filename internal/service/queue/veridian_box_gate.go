@@ -42,9 +42,6 @@ func (s *VeridianIMAPPollerService) pollGated(ctx context.Context, ws *domain.Wo
 	wasRefused := false
 	if gate != nil {
 		due, refused := gate.Due(ctx, ws.ID, box)
-		if refused {
-			s.setCatchUpPending(ws.ID, box.ID) // fiche 134 : une relance attend le rattrapage de cette boîte
-		}
 		if !due {
 			return false
 		}
@@ -52,7 +49,6 @@ func (s *VeridianIMAPPollerService) pollGated(ctx context.Context, ws *domain.Wo
 	}
 	err := s.pollBox(ctx, ws.ID, box.ID, box.IMAPSettings)
 	if err != nil && domain.VeridianIMAPAuthRefused(err.Error()) {
-		s.setCatchUpPending(ws.ID, box.ID)
 		if gate != nil {
 			gate.Refused(ctx, ws.ID, box)
 		}

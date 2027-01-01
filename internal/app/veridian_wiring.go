@@ -733,7 +733,9 @@ func (a *App) veridianInitHandlers() error {
 	// 23/12/2026 : le worker relève les boîtes juste avant une relance (réponse arrivée depuis la dernière relève).
 	queue.SetVeridianReplyProbe(a.veridianIMAPPoller)
 	// Fiche 134 (01/01/2027, éteint par défaut) : retenue des relances quand la boîte des réponses est illisible.
-	queue.SetVeridianRetenueIllisible(repository.NewVeridianBoxRefusalRepository(a.workspaceRepo), repository.NewVeridianInboxSyncRepository(a.workspaceRepo), a.veridianIMAPPoller)
+	catchUp := repository.NewVeridianBoxCatchUpRepository(a.workspaceRepo)
+	a.veridianIMAPPoller.RegisterBoxCatchUp(catchUp)
+	queue.SetVeridianRetenueIllisible(catchUp, repository.NewVeridianInboxSyncRepository(a.workspaceRepo))
 
 	// === Veridian patch — Mail provider choice (V48) SUPPRIMÉ 2026-05-31 ===
 	// Le pipeline "envoi via Hub Mail Gateway" (mail-provider-choice + proxy
