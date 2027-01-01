@@ -34,10 +34,12 @@ type VeridianInboxSync struct {
 	LastError string
 }
 
-// VeridianBoxRefusalReader lit, par identifiant d'intégration, la date du premier refus encore en cours d'une boîte (V114). Une
-// boîte absente n'est pas refusée ; une boîte présente sans date (refus antérieur à V114) n'a pas de date connue.
-type VeridianBoxRefusalReader interface {
-	BoxRefusedSince(ctx context.Context, workspaceID string) (map[string]time.Time, error)
+// VeridianBoxCatchUpStore : les boîtes qui attendent leur rattrapage (V114), et leur effacement par un cycle « rattrapé ».
+type VeridianBoxCatchUpStore interface {
+	// BoxesAwaitingCatchUp rend, par identifiant d'intégration, le moment depuis lequel la boîte attend.
+	BoxesAwaitingCatchUp(ctx context.Context, workspaceID string) (map[string]time.Time, error)
+	// ClearCatchUp efface l'attente : la boîte a été relue en entier, rien de neuf ne reste.
+	ClearCatchUp(ctx context.Context, workspaceID, integrationID string) error
 }
 
 // VeridianInboxSyncReader lit la dernière relève de chaque boîte d'un espace, par identifiant d'intégration.

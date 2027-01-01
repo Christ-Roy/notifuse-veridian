@@ -149,14 +149,19 @@ func TestVeridianIMAPAuthRefused_SeulementLeMotDePasse(t *testing.T) {
 	}
 }
 
-// Fiche 134 : le lecteur des dates de refus est un contrat d'interface ; un double le respecte.
-type rdrFakeBoxRefusal map[string]time.Time
+// Fiche 134 : le store de l'attente de rattrapage est un contrat d'interface ; un double le respecte.
+type rdrFakeCatchUp map[string]time.Time
 
-func (f rdrFakeBoxRefusal) BoxRefusedSince(context.Context, string) (map[string]time.Time, error) { return f, nil }
+func (f rdrFakeCatchUp) BoxesAwaitingCatchUp(context.Context, string) (map[string]time.Time, error) {
+	return f, nil
+}
 
-func TestVeridianBoxRefusalReader_Contrat(t *testing.T) {
-	var r VeridianBoxRefusalReader = rdrFakeBoxRefusal{"boite": time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)}
-	got, err := r.BoxRefusedSince(context.Background(), "ws")
+func (f rdrFakeCatchUp) ClearCatchUp(context.Context, string, string) error { return nil }
+
+func TestVeridianBoxCatchUpStore_Contrat(t *testing.T) {
+	var r VeridianBoxCatchUpStore = rdrFakeCatchUp{"boite": time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)}
+	got, err := r.BoxesAwaitingCatchUp(context.Background(), "ws")
 	require.NoError(t, err)
 	require.Contains(t, got, "boite")
+	require.NoError(t, r.ClearCatchUp(context.Background(), "ws", "boite"))
 }
