@@ -104,30 +104,48 @@ func valeursAutorisees(t *testing.T, q Querier, tb Table) map[string]string {
 	require.NoError(t, rows.Close())
 	out := map[string]string{}
 	for _, d := range defs {
-		i := strings.Index(d, "ARRAY[")
-		if i < 0 {
-			continue
-		}
-		lit := d[i+len("ARRAY["):]
-		j := strings.Index(lit, "'")
+		// première valeur littérale de la contrainte : ARRAY['x', …], = 'x', IN ('x', …)
+		j := strings.Index(d, "'")
 		if j < 0 {
 			continue
 		}
-		lit = lit[j+1:]
-		k := strings.Index(lit, "'")
+		rest := d[j+1:]
+		k := strings.Index(rest, "'")
 		if k < 0 {
 			continue
 		}
-		val := lit[:k]
+		val := rest[:k]
+		if val == "" {
+			continue
+		}
 		for _, c := range tb.Columns {
-			if strings.Contains(d, c.Name) {
-				if _, dejaVu := out[c.Name]; !dejaVu {
-					out[c.Name] = val
-				}
+			if _, dejaVu := out[c.Name]; !dejaVu && contientMot(d, c.Name) {
+				out[c.Name] = val
 			}
 		}
 	}
 	return out
+}
+
+// contientMot : le nom apparaît dans la définition comme mot entier (« col », « col::text », « (col) »).
+func contientMot(def, nom string) bool {
+	for i := 0; ; {
+		k := strings.Index(def[i:], nom)
+		if k < 0 {
+			return false
+		}
+		p := i + k
+		avant := p == 0 || !isMot(def[p-1])
+		apres := p+len(nom) >= len(def) || !isMot(def[p+len(nom)])
+		if avant && apres {
+			return true
+		}
+		i = p + len(nom)
+	}
+}
+
+func isMot(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 // remplir insère n lignes dans chaque table de q, parents d'abord. La ligne k d'un enfant référence la ligne k du parent.
