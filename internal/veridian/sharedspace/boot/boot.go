@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/Notifuse/notifuse/internal/database"
 	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
 	"github.com/Notifuse/notifuse/internal/veridian/journaldecisions"
@@ -50,10 +52,42 @@ func Prepare(ctx context.Context, owner *sql.DB, appRole string, migs *veridianm
 		res.Created = true
 	}
 	// « plateforme » : au premier passage aucun espace n'existe, les fonctions Go des migrations (partitions) tournent quand même une fois.
-	if res.Played, err = migs.ApplyShared(ctx, owner, append([]string{"plateforme"}, ids...)); err != nil {
+	if err := avecReprise(ctx, "migrations", func() error {
+		var e error
+		res.Played, e = migs.ApplyShared(ctx, owner, append([]string{"plateforme"}, ids...))
+		return e
+	}); err != nil {
 		return res, err
 	}
 	return res, Isolate(ctx, owner, appRole)
+}
+
+// Reprise sur verrou : un ALTER qui ne prend pas son verrou dans le délai (55P03, voir pkg/database) rend la main, au lieu de
+// bloquer les clients derrière lui. On attend, puis on rejoue : les migrations sont tenues par version, et Isolate est rejouable.
+var (
+	tentativesVerrou = 12
+	attenteVerrou    = 5 * time.Second
+)
+
+func avecReprise(ctx context.Context, nom string, f func() error) error {
+	var err error
+	for i := 0; i < tentativesVerrou; i++ {
+		if err = f(); err == nil || !verrouTropLong(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(attenteVerrou):
+		}
+	}
+	return fmt.Errorf("base partagée, %s : verrou non obtenu après %d essais : %w", nom, tentativesVerrou, err)
+}
+
+// verrouTropLong : l'erreur PostgreSQL « lock_not_available », seule reprise permise.
+func verrouTropLong(err error) bool {
+	var pe *pq.Error
+	return errors.As(err, &pe) && pe.Code == "55P03"
 }
 
 // Isolate pose le déclencheur commun, l'isolation de toute table neuve (partitions comprises) et les droits du rôle applicatif.
@@ -69,7 +103,10 @@ func Isolate(ctx context.Context, owner *sql.DB, appRole string) error {
 			}
 		}
 	}
-	if _, err := sharedschema.Transform(ctx, owner); err != nil {
+	if err := avecReprise(ctx, "isolation", func() error {
+		_, e := sharedschema.Transform(ctx, owner)
+		return e
+	}); err != nil {
 		return fmt.Errorf("base partagée, isolation : %w", err)
 	}
 	if err := sharedschema.GrantAppRole(ctx, owner, appRole); err != nil {

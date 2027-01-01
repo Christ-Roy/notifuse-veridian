@@ -50,7 +50,9 @@ func VeridianSharedOwner(cfg *config.DatabaseConfig) (*sql.DB, error) {
 	if !VeridianSharedEnabled() {
 		return nil, errors.New("base partagée non configurée")
 	}
-	db, err := pgdial.Open("postgres", sharedDSN(cfg, cfg.User, cfg.Password))
+	// lock_timeout : un ALTER ne doit pas attendre derrière une requête de client et bloquer tous les autres (fiche 119, voisins).
+	// La reprise est dans internal/veridian/sharedspace/boot. Posé sur le DSN : chaque nouvelle connexion le porte.
+	db, err := pgdial.Open("postgres", sharedDSN(cfg, cfg.User, cfg.Password)+"&lock_timeout=3000")
 	if err != nil {
 		return nil, errors.New("base partagée : connexion du propriétaire impossible") // jamais le DSN dans l'erreur
 	}
