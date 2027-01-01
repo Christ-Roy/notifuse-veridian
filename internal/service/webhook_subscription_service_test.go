@@ -1359,3 +1359,11 @@ func TestWebhookSubscriptionService_Update_PreservesSecret(t *testing.T) {
 	)
 	require.NoError(t, err)
 }
+
+// VerifieDroitEcriture décide qui lit le secret de signature et qui lance un essai d'envoi.
+func TestWebhookSubscriptionService_VerifieDroitEcriture(t *testing.T) {
+	_, _, _, service, ctrl := setupWebhookSubscriptionTest(t)
+	defer ctrl.Finish()
+	require.NoError(t, service.VerifieDroitEcriture(ctxInterneTest(), "ws1"))
+	require.Error(t, service.VerifieDroitEcriture(context.Background(), "ws1"), "sans contrôle possible, c'est non")
+}

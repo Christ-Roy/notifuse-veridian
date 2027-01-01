@@ -77,9 +77,8 @@ internal/service/automation_trigger_generator.go | "DROP FUNCTION IF EXISTS %s()
 internal/service/automation_trigger_generator.go | "DROP TRIGGER IF EXISTS %s ON contact_timeline" | triggerName
 internal/service/automation_trigger_generator.go | `CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$ BEGIN PERFORM automation_enroll_contact( '%s', NEW.email, '%s', '%s' ); RETURN NEW; END; $$ LANGUAGE plpgsql` | functionName, escapeString(automation.ID
 internal/service/automation_trigger_generator.go | `CREATE TRIGGER %s AFTER INSERT ON contact_timeline FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()` | triggerName, whenClause, functionName,
-internal/service/contact_segment_queue_processor.go | " AND email = $" | fmt.Sprintf(
 internal/service/contact_segment_queue_processor.go | "DELETE FROM contact_segment_queue WHERE email IN (%s)" | placeholders
-internal/service/contact_segment_queue_processor.go | "SELECT '%s' as segment_id WHERE EXISTS (%s)" | segment.ID, reboundSQL
+internal/service/contact_segment_queue_processor.go | "SELECT $%d::text AS segment_id, s.email FROM (%s AND email = ANY($1::text[])) s" | idIdx, sqlSegment
 internal/service/query_builder.go | " WHERE " | strings.Join(conditions
 internal/service/query_builder.go | "%s %s $%d AND $%d" | dbColumn, sqlOp.sql, argIndex, argIndex+1
 internal/service/query_builder.go | "%s > NOW() - INTERVAL '%d days'" | dbColumn, days

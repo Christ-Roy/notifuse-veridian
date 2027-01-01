@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 )
 
@@ -77,4 +79,32 @@ func TestVeridianConflict_VraiPostgres(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"code":"already_exists"`)
 	assert.Contains(t, rec.Body.String(), `"resource":"lists"`)
+}
+
+// Toute route, upstream ou Veridian, nomme la limite de la base et l'état d'une séquence : les deux écrivains passent par ici.
+func TestVeridianWriteConflict_ToutesLesRoutesNommentLaCause(t *testing.T) {
+	for nom, c := range map[string]struct {
+		err    error
+		statut int
+		code   string
+	}{
+		"base occupée":      {fmt.Errorf("failed to list: %w", tenantdb.ErrPoolExhausted), http.StatusServiceUnavailable, ErrCodeBaseOccupee},
+		"séquence inconnue": {fmt.Errorf("failed to get automation: %w", &domain.ErrAutomationNotFound{ID: "x"}), http.StatusNotFound, ErrCodeAutomationNotFound},
+	} {
+		for route, ecrit := range map[string]func(http.ResponseWriter){
+			"upstream": func(w http.ResponseWriter) { WriteAuthAwareError(w, c.err, "Failed", http.StatusInternalServerError) },
+			"veridian": func(w http.ResponseWriter) {
+				WriteAuthAwareErrorCode(w, c.err, ErrCodeInternalError, "Failed", http.StatusInternalServerError, nil)
+			},
+		} {
+			t.Run(nom+", route "+route, func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				ecrit(rec)
+				assert.Equal(t, c.statut, rec.Code)
+				var corps VeridianErrorResponse
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &corps))
+				assert.Equal(t, c.code, corps.Code)
+			})
+		}
+	}
 }

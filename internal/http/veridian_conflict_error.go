@@ -28,7 +28,8 @@ func veridianUniqueViolation(err error) (table string, ok bool) {
 // veridianWriteConflict écrit un 409 nommé si err est une violation d'unicité, et rend true ; sinon n'écrit rien.
 // La forme porte à la fois "error" (lu par la console et les clients upstream) et "code" (lu par la CLI et le MCP).
 func veridianWriteConflict(w http.ResponseWriter, err error) bool {
-	if veridianWriteAutomation(w, err) {
+	// Même point d'entrée pour toutes les routes (WriteAuthAwareError et WriteAuthAwareErrorCode) : limite de la base, état d'une séquence.
+	if veridianWriteSharedLimit(w, err) || veridianWriteAutomation(w, err) {
 		return true
 	}
 	table, ok := veridianUniqueViolation(err)
