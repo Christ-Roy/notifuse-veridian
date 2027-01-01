@@ -14,7 +14,18 @@ import (
 
 func systeme(t *testing.T) *sql.DB {
 	t.Helper()
-	return testpg.System(t, func(db *sql.DB) error { _, err := db.Exec(Statements[0]); return err })
+	return testpg.System(t, func(db *sql.DB) error {
+		for _, m := range veridianmig.Default.List() {
+			if m.Number == 108 || m.Number == 115 { // placement, puis tables de l'outil de déplacement, lues par Erase
+				for _, q := range m.System {
+					if _, err := db.Exec(q); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // La migration et ce paquet décrivent la même table : sinon la production aurait un autre schéma que les tests.
