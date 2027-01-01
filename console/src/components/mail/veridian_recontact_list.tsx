@@ -52,7 +52,8 @@ const Row: React.FC<RowProps> = ({ item, timezone, droitAutomations, opposee = f
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
         {posee ? <Tag color="blue">{t`Recontact on ${posee}`}</Tag> : <Tag>{t`No date, « later »`}</Tag>}
-        {item.suggestion && <Text type="secondary">{t`Suggested date: ${dateComplete(item.suggestion, timezone)}`}</Text>}
+        {/* La suggestion ne s'affiche que si elle apporte quelque chose : pas de date posée, ou une autre date. */}
+        {item.suggestion && item.suggestion !== item.date_posee && <Text type="secondary">{t`Suggested date: ${dateComplete(item.suggestion, timezone)}`}</Text>}
       </div>
       {item.reponse ? (
         <Paragraph

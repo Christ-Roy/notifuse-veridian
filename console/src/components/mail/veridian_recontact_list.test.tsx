@@ -98,6 +98,21 @@ describe('VeridianRecontactList : états', () => {
     expect(within(later).getByText('Suggested date: 20/01/2027')).toBeInTheDocument()
   })
 
+  it('la suggestion n’est répétée que si elle diffère de la date posée', async () => {
+    svc.liste.mockResolvedValue(
+      liste({
+        dues: [{ ...avecReponse, date_posee: '2027-01-15', suggestion: '2027-01-15' }],
+        sans_date: [{ ...sansDate, suggestion: '2027-01-20' }]
+      })
+    )
+    rendre()
+    await screen.findByTestId('recontact-dues')
+    const dues = screen.getByTestId('recontact-dues')
+    expect(within(dues).queryByText(/Suggested date/)).toBeNull()
+    expect(within(dues).getByText('Recontact on 15/01/2027')).toBeInTheDocument()
+    expect(within(screen.getByTestId('recontact-sans-date')).getByText('Suggested date: 20/01/2027')).toBeInTheDocument()
+  })
+
   it('une réponse au texte illisible reste une ligne utilisable', async () => {
     svc.liste.mockResolvedValue(liste({ dues: [{ ...avecReponse, reponse: undefined }], sans_date: [] }))
     svc.compte.mockResolvedValue(compte({ sans_date: 0 }))

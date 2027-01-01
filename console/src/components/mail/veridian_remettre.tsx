@@ -135,8 +135,10 @@ export const VeridianRemettre: React.FC<RemettreProps> = ({ workspaceId, email }
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           {liste.map((s) => (
             <Button key={s.id} block style={{ textAlign: 'left', height: 'auto', whiteSpace: 'normal' }} onClick={() => void choisir(s)} aria-label={t`Enrol in ${s.name}`}>
-              <span style={{ display: 'block' }}>{s.name}</span>
-              {Array.isArray(s.nodes) && <span style={{ display: 'block', fontSize: 12, opacity: 0.75 }}>{t`${s.nodes.length} steps`}</span>}
+              <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, width: '100%' }}>
+                <span style={{ textAlign: 'left' }}>{s.name}</span>
+                {Array.isArray(s.nodes) && <span style={{ fontSize: 12, opacity: 0.75, whiteSpace: 'nowrap' }}>{t`${s.nodes.length} steps`}</span>}
+              </span>
             </Button>
           ))}
         </Space>
