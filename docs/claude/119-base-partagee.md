@@ -190,3 +190,15 @@ Pas encore mesuré : effacement par lots (`sharedschema/delete.go`), import de 1
   le plus lent avant de recommencer. Un lot dure jusqu'à 45 s : un petit client attendait les gros, base partagée ou non. Un espace qui dure plus de
   250 ms rend maintenant sa place et continue ; un espace en cours n'est jamais repris en double. Débits, plafonds et ordre inchangés.
   Retour à l'ancienne boucle : `VERIDIAN_QUEUE_ROUNDS=lot`.
+
+## Règles de lot (02/01/2027, relecture)
+
+- **Jamais de point de sauvegarde par contact ou par segment.** Chaque sous-transaction qui écrit consomme un identifiant ; au-delà de 64 par
+  transaction, PostgreSQL déborde son cache de sous-transactions et les autres sessions relisent l'historique à chaque instantané. Un
+  `RELEASE` ne libère rien. Écrire par lots (`unnest`), un point de sauvegarde au plus par transaction.
+- **Une requête par paquet, pas une par contact.** La file traite une correspondance (une sous-requête par segment, contacts en tableau), un
+  ajout, un retrait et la sortie de la file. Au-delà de 60 000 paramètres, découper les segments.
+- **Un contact fautif ne fait pas perdre les autres** seulement si son erreur ne touche que sa propre ligne : le prédicat est évalué avec
+  `AND email = ANY(...)`, et l'essai `TestLotsDeSegments_ContactFautifIsole` le vérifie (`1 / (CASE … THEN 0 ELSE 1 END)`, sans constante).
+- **Mesure (banc des durées, 100 000 contacts, 1 000 000 de messages, données synthétiques) :** un paquet de 100 contacts × 10 segments
+  prend 0,4 à 0,7 s ; 4 instructions au lieu d'environ 3 100 (une par contact et par segment, avec ses points de sauvegarde).
