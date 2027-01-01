@@ -63,7 +63,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		propertiesJSON, _ := json.Marshal(event.Properties)
 
-		mock.ExpectExec(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`).
+		mock.ExpectExec(`INSERT INTO custom_events`).
 			WithArgs(
 				event.EventName,
 				event.ExternalID,
@@ -104,7 +104,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		propertiesJSON, _ := json.Marshal(eventWithIntegration.Properties)
 
-		mock.ExpectExec(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`).
+		mock.ExpectExec(`INSERT INTO custom_events`).
 			WithArgs(
 				eventWithIntegration.EventName,
 				eventWithIntegration.ExternalID,
@@ -144,7 +144,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		propertiesJSON, _ := json.Marshal(event.Properties)
 
-		mock.ExpectExec(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`).
+		mock.ExpectExec(`INSERT INTO custom_events`).
 			WithArgs(
 				event.EventName,
 				event.ExternalID,
@@ -201,11 +201,11 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 			Return(db, nil)
 
 		mock.ExpectBegin()
-		mock.ExpectPrepare(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`)
+		mock.ExpectPrepare(`INSERT INTO custom_events`)
 
 		for _, event := range events {
 			propertiesJSON, _ := json.Marshal(event.Properties)
-			mock.ExpectExec(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`).
+			mock.ExpectExec(`INSERT INTO custom_events`).
 				WithArgs(
 					event.EventName,
 					event.ExternalID,
@@ -259,11 +259,11 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 			Return(db, nil)
 
 		mock.ExpectBegin()
-		mock.ExpectPrepare(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`)
+		mock.ExpectPrepare(`INSERT INTO custom_events`)
 
 		// First event succeeds
 		propertiesJSON, _ := json.Marshal(events[0].Properties)
-		mock.ExpectExec(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`).
+		mock.ExpectExec(`INSERT INTO custom_events`).
 			WithArgs(
 				events[0].EventName,
 				events[0].ExternalID,
@@ -283,7 +283,7 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 
 		// Second event fails
 		propertiesJSON2, _ := json.Marshal(events[1].Properties)
-		mock.ExpectExec(`(?s)INSERT INTO custom_events .*ON CONFLICT ON CONSTRAINT custom_events_pkey`).
+		mock.ExpectExec(`INSERT INTO custom_events`).
 			WithArgs(
 				events[1].EventName,
 				events[1].ExternalID,

@@ -793,7 +793,7 @@ func InitializeWorkspaceDatabase(db *sql.DB) error {
 			-- Queue the contact for segment recomputation
 			INSERT INTO contact_segment_queue (email, queued_at)
 			VALUES (NEW.email, CURRENT_TIMESTAMP)
-			ON CONFLICT ON CONSTRAINT contact_segment_queue_pkey DO UPDATE SET queued_at = EXCLUDED.queued_at;
+			ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at;
 			RETURN NEW;
 		END;
 		$$ LANGUAGE plpgsql;`,
@@ -1297,7 +1297,7 @@ func InitializeWorkspaceDatabase(db *sql.DB) error {
 				-- Record trigger for deduplication
 				INSERT INTO automation_trigger_log (id, automation_id, contact_email, triggered_at)
 				VALUES (gen_random_uuid()::text, p_automation_id, p_contact_email, NOW())
-				ON CONFLICT ON CONSTRAINT automation_trigger_log_automation_id_contact_email_key DO NOTHING;
+				ON CONFLICT (automation_id, contact_email) DO NOTHING;
 			END IF;
 
 			-- 2. Generate new ID for contact_automation

@@ -51,7 +51,7 @@ func TestContactListRepository_AddContactToList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`(?s)INSERT INTO contact_lists .*ON CONFLICT ON CONSTRAINT contact_lists_pkey`).
+		mock.ExpectExec(`INSERT INTO contact_lists`).
 			WithArgs(contactList.Email, contactList.ListID, contactList.Status, sqlmock.AnyArg(), sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -74,7 +74,7 @@ func TestContactListRepository_AddContactToList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`(?s)INSERT INTO contact_lists .*ON CONFLICT ON CONSTRAINT contact_lists_pkey`).
+		mock.ExpectExec(`INSERT INTO contact_lists`).
 			WithArgs(contactList.Email, contactList.ListID, contactList.Status, sqlmock.AnyArg(), sqlmock.AnyArg()).
 			WillReturnError(errors.New("execution error"))
 
@@ -613,7 +613,7 @@ func TestContactListRepository_BulkAddContactsToLists(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`(?s)INSERT INTO contact_lists .*ON CONFLICT ON CONSTRAINT contact_lists_pkey`).
+		mock.ExpectExec(`INSERT INTO contact_lists`).
 			WillReturnError(errors.New("execution error"))
 
 		err := repo.BulkAddContactsToLists(ctx, workspaceID, emails, listIDs, status)

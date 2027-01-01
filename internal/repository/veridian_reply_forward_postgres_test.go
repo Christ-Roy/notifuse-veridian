@@ -23,7 +23,7 @@ func newReplyForwardRepoMock(t *testing.T) (domain.VeridianReplyForwardRepositor
 func expectClaimPrelude(mock sqlmock.Sqlmock, inserted int64) {
 	mock.ExpectBegin()
 	mock.ExpectExec(`pg_advisory_xact_lock`).WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(`INSERT INTO veridian_reply_forward[\s\S]*'deferred'[\s\S]*ON CONFLICT ON CONSTRAINT veridian_reply_forward_pkey DO NOTHING`).
+	mock.ExpectExec(`INSERT INTO veridian_reply_forward[\s\S]*'deferred'[\s\S]*ON CONFLICT \(reply_key\) DO NOTHING`).
 		WillReturnResult(sqlmock.NewResult(0, inserted))
 }
 

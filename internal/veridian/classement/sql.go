@@ -59,7 +59,7 @@ func Rattrapage() []string {
 		`INSERT INTO ` + NomTableDomaines + ` (domaine)
 			SELECT DISTINCT ` + fmt.Sprintf(domaineSQL, "email") + ` FROM contacts
 			WHERE COALESCE(btrim(custom_string_5), '') = '' AND veridian_classe_domaine_connu(` + fmt.Sprintf(domaineSQL, "email") + `) IS NULL
-			ON CONFLICT ON CONSTRAINT ` + NomTableDomaines + `_pkey DO NOTHING`,
+			ON CONFLICT (domaine) DO NOTHING`,
 		`UPDATE contacts SET email = email
 			WHERE veridian_classe_domaine_connu(` + fmt.Sprintf(domaineSQL, "email") + `) IS NOT NULL
 			AND (COALESCE(btrim(custom_string_5), '') = '' OR veridian_classe_canonique(custom_string_5))
@@ -117,7 +117,7 @@ BEGIN
 	IF NOT certaine THEN
 		SELECT classe INTO cls FROM ` + NomTableDomaines + ` WHERE domaine = d;
 		IF NOT FOUND THEN
-			INSERT INTO ` + NomTableDomaines + ` (domaine) VALUES (d) ON CONFLICT ON CONSTRAINT ` + NomTableDomaines + `_pkey DO NOTHING;
+			INSERT INTO ` + NomTableDomaines + ` (domaine) VALUES (d) ON CONFLICT (domaine) DO NOTHING;
 		END IF;
 		IF cls IS NULL THEN
 			RETURN NEW;

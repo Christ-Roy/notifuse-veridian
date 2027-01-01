@@ -39,7 +39,7 @@ func (r *customEventRepository) Upsert(ctx context.Context, workspaceID string, 
 			source, integration_id, goal_name, goal_type, goal_value,
 			deleted_at, created_at, updated_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT ON CONSTRAINT custom_events_pkey DO UPDATE SET
+		ON CONFLICT (event_name, external_id) DO UPDATE SET
 			email = EXCLUDED.email,
 			properties = EXCLUDED.properties,
 			occurred_at = CASE
@@ -104,7 +104,7 @@ func (r *customEventRepository) BatchUpsert(ctx context.Context, workspaceID str
 			source, integration_id, goal_name, goal_type, goal_value,
 			deleted_at, created_at, updated_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT ON CONSTRAINT custom_events_pkey DO UPDATE SET
+		ON CONFLICT (event_name, external_id) DO UPDATE SET
 			email = EXCLUDED.email,
 			properties = EXCLUDED.properties,
 			occurred_at = CASE

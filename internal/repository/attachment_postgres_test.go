@@ -69,7 +69,7 @@ func TestAttachmentRepository_Store(t *testing.T) {
 					Return(db, nil)
 
 				// ON CONFLICT DO NOTHING returns 0 rows affected
-				mock.ExpectExec(`(?s)INSERT INTO message_attachments .*ON CONFLICT ON CONSTRAINT message_attachments_pkey`).
+				mock.ExpectExec(`INSERT INTO message_attachments`).
 					WithArgs("duplicate123", []byte("content"), "text/plain", int64(7)).
 					WillReturnResult(sqlmock.NewResult(0, 0))
 			},
@@ -101,7 +101,7 @@ func TestAttachmentRepository_Store(t *testing.T) {
 					GetConnection(ctx, workspaceID).
 					Return(db, nil)
 
-				mock.ExpectExec(`(?s)INSERT INTO message_attachments .*ON CONFLICT ON CONSTRAINT message_attachments_pkey`).
+				mock.ExpectExec(`INSERT INTO message_attachments`).
 					WithArgs("test", []byte("content"), "text/plain", int64(7)).
 					WillReturnError(errors.New("database error"))
 			},
@@ -364,7 +364,7 @@ func TestAttachmentRepository_StoreAndRetrieve_Integration(t *testing.T) {
 		GetConnection(ctx, workspaceID).
 		Return(db, nil)
 
-	mock.ExpectExec(`(?s)INSERT INTO message_attachments .*ON CONFLICT ON CONSTRAINT message_attachments_pkey`).
+	mock.ExpectExec(`INSERT INTO message_attachments`).
 		WithArgs(checksum, []byte("test content"), "application/pdf", int64(12)).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 

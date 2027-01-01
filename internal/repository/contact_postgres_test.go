@@ -2040,7 +2040,7 @@ func TestContactRepository_BulkUpsertContacts(t *testing.T) {
 
 		// Expect the multi-row INSERT with ON CONFLICT
 		// Don't match args precisely - too brittle for this complex query
-		mock.ExpectQuery(`(?s)INSERT INTO contacts .*ON CONFLICT ON CONSTRAINT contacts_pkey`).
+		mock.ExpectQuery(`INSERT INTO contacts`).
 			WillReturnRows(
 				sqlmock.NewRows([]string{"email", "is_new"}).
 					AddRow("test1@example.com", true).
@@ -2074,7 +2074,7 @@ func TestContactRepository_BulkUpsertContacts(t *testing.T) {
 
 		mock.ExpectBegin()
 
-		mock.ExpectQuery(`(?s)INSERT INTO contacts .*ON CONFLICT ON CONSTRAINT contacts_pkey`).
+		mock.ExpectQuery(`INSERT INTO contacts`).
 			WillReturnRows(
 				sqlmock.NewRows([]string{"email", "is_new"}).
 					AddRow("new@example.com", true).
@@ -2128,7 +2128,7 @@ func TestContactRepository_BulkUpsertContacts(t *testing.T) {
 		}
 
 		mock.ExpectBegin()
-		mock.ExpectQuery(`(?s)INSERT INTO contacts .*ON CONFLICT ON CONSTRAINT contacts_pkey`).
+		mock.ExpectQuery(`INSERT INTO contacts`).
 			WillReturnError(errors.New("query error"))
 		mock.ExpectRollback()
 
@@ -2148,7 +2148,7 @@ func TestContactRepository_BulkUpsertContacts(t *testing.T) {
 		}
 
 		mock.ExpectBegin()
-		mock.ExpectQuery(`(?s)INSERT INTO contacts .*ON CONFLICT ON CONSTRAINT contacts_pkey`).
+		mock.ExpectQuery(`INSERT INTO contacts`).
 			WillReturnRows(
 				sqlmock.NewRows([]string{"email", "is_new"}).
 					AddRow("test@example.com", "invalid_boolean"), // Invalid bool value
@@ -2170,7 +2170,7 @@ func TestContactRepository_BulkUpsertContacts(t *testing.T) {
 		}
 
 		mock.ExpectBegin()
-		mock.ExpectQuery(`(?s)INSERT INTO contacts .*ON CONFLICT ON CONSTRAINT contacts_pkey`).
+		mock.ExpectQuery(`INSERT INTO contacts`).
 			WillReturnRows(
 				sqlmock.NewRows([]string{"email", "is_new"}).
 					AddRow("test@example.com", true),

@@ -96,7 +96,7 @@ func (s *pgStore) UpsertOverride(ctx context.Context, ws string, o Override) err
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_policy_override
 		(class, daily_cap, rate_per_min, warmup_share, slowdown_threshold, reason, updated_by, updated_at)
 		VALUES ($1, NULLIF($2::int,0), NULLIF($3::numeric,0), NULLIF($4::numeric,0), NULLIF($5::numeric,0), NULLIF($6::text,''), NULLIF($7::text,''), NOW())
-		ON CONFLICT ON CONSTRAINT veridian_policy_override_pkey DO UPDATE SET
+		ON CONFLICT (class) DO UPDATE SET
 			daily_cap = COALESCE(EXCLUDED.daily_cap, veridian_policy_override.daily_cap),
 			rate_per_min = COALESCE(EXCLUDED.rate_per_min, veridian_policy_override.rate_per_min),
 			warmup_share = COALESCE(EXCLUDED.warmup_share, veridian_policy_override.warmup_share),
@@ -274,7 +274,7 @@ func (s *pgStore) SetPriority(ctx context.Context, ws, st, id string, priority i
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_send_priority (source_type, source_id, priority, updated_by, updated_at)
 		VALUES ($1, $2, $3, NULLIF($4,''), NOW())
-		ON CONFLICT ON CONSTRAINT veridian_send_priority_pkey DO UPDATE SET priority = EXCLUDED.priority, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+		ON CONFLICT (source_type, source_id) DO UPDATE SET priority = EXCLUDED.priority, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
 		st, id, priority, by); err != nil {
 		return 0, fmt.Errorf("écriture de la priorité: %w", err)
 	}
@@ -329,7 +329,7 @@ func (s *pgStore) SetSetting(ctx context.Context, ws, key string, value []byte, 
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_policy_settings (key, value, updated_by, updated_at)
 		VALUES ($1, $2::jsonb, NULLIF($3,''), NOW())
-		ON CONFLICT ON CONSTRAINT veridian_policy_settings_pkey DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
 		key, string(value), by)
 	if err != nil {
 		return fmt.Errorf("écriture du réglage: %w", err)

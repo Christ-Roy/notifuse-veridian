@@ -42,7 +42,7 @@ func (s Store) Claim(ctx context.Context, ws, boxID, fingerprint string) (bool, 
 	}
 	var one int
 	err = db.QueryRowContext(ctx, `INSERT INTO veridian_box_repair AS r (integration_id, sending_fingerprint, outcome) VALUES ($1, $2, 'trying')
-		ON CONFLICT ON CONSTRAINT veridian_box_repair_pkey DO UPDATE SET outcome = 'trying', tried_at = clock_timestamp(), attempts = r.attempts + 1
+		ON CONFLICT (integration_id, sending_fingerprint) DO UPDATE SET outcome = 'trying', tried_at = clock_timestamp(), attempts = r.attempts + 1
 		WHERE r.outcome = 'accepted' OR (r.outcome IN ('trying', 'unclear') AND r.tried_at < clock_timestamp() - make_interval(secs => $3))
 		RETURNING 1`, boxID, fingerprint, unclearRetry.Seconds()).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -61,7 +61,7 @@ func (s Store) Record(ctx context.Context, ws, boxID, fingerprint, outcome, prev
 		return fmt.Errorf("workspace connection: %w", err)
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_box_repair AS r (integration_id, sending_fingerprint, outcome, previous_password) VALUES ($1, $2, $3, $4)
-		ON CONFLICT ON CONSTRAINT veridian_box_repair_pkey DO UPDATE SET outcome = EXCLUDED.outcome, tried_at = clock_timestamp(),
+		ON CONFLICT (integration_id, sending_fingerprint) DO UPDATE SET outcome = EXCLUDED.outcome, tried_at = clock_timestamp(),
 			previous_password = CASE WHEN EXCLUDED.previous_password = '' THEN r.previous_password ELSE EXCLUDED.previous_password END`,
 		boxID, fingerprint, outcome, previous)
 	if err != nil {

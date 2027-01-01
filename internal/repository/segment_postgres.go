@@ -304,7 +304,7 @@ func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID
 	query := `
 		INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
 		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT ON CONSTRAINT contact_segments_pkey
+		ON CONFLICT (email, segment_id)
 		DO UPDATE SET version = $3, computed_at = $5
 	`
 

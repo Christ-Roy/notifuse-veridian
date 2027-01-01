@@ -49,7 +49,7 @@ func TestVeridianContactReplyRepository_MarkReplied(t *testing.T) {
 		defer cleanup()
 
 		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
-		mock.ExpectExec(`(?s)INSERT INTO veridian_contact_reply .*ON CONFLICT ON CONSTRAINT veridian_contact_reply_pkey`).
+		mock.ExpectExec(`INSERT INTO veridian_contact_reply`).
 			WithArgs("prospect@acme.fr", now, "message_id", sql.NullString{String: "msg-1", Valid: true}, "human").
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -68,7 +68,7 @@ func TestVeridianContactReplyRepository_MarkReplied(t *testing.T) {
 		defer cleanup()
 
 		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
-		mock.ExpectExec(`(?s)INSERT INTO veridian_contact_reply .*ON CONFLICT ON CONSTRAINT veridian_contact_reply_pkey`).
+		mock.ExpectExec(`INSERT INTO veridian_contact_reply`).
 			WithArgs("a@b.io", now, "sender_fallback", sql.NullString{}, "human").
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -86,7 +86,7 @@ func TestVeridianContactReplyRepository_MarkReplied(t *testing.T) {
 		defer cleanup()
 
 		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
-		mock.ExpectExec(`(?s)INSERT INTO veridian_contact_reply .*ON CONFLICT ON CONSTRAINT veridian_contact_reply_pkey`).
+		mock.ExpectExec(`INSERT INTO veridian_contact_reply`).
 			WithArgs("a@b.io", now, "message_id", sql.NullString{String: "x", Valid: true}, "human").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -106,7 +106,7 @@ func TestVeridianContactReplyRepository_MarkReplied(t *testing.T) {
 
 		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
 		// Le conflit n'ecrase la ligne existante que pour PROMOUVOIR auto/challenge en human.
-		mock.ExpectExec(`ON CONFLICT ON CONSTRAINT veridian_contact_reply_pkey DO UPDATE SET .* WHERE veridian_contact_reply\.reply_type <> 'human' AND EXCLUDED\.reply_type = 'human'`).
+		mock.ExpectExec(`ON CONFLICT \(contact_email\) DO UPDATE SET .* WHERE veridian_contact_reply\.reply_type <> 'human' AND EXCLUDED\.reply_type = 'human'`).
 			WithArgs("a@b.io", now, "message_id", sql.NullString{String: "x", Valid: true}, "auto").
 			WillReturnResult(sqlmock.NewResult(1, 1))
 

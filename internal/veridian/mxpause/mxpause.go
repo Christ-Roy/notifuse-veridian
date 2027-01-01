@@ -69,7 +69,7 @@ func (s Store) Set(ctx context.Context, workspaceID string, p Pause) (time.Time,
 	}
 	var created time.Time
 	err = db.QueryRowContext(ctx, `INSERT INTO veridian_mx_pause (mx_suffix, raison, par) VALUES ($1, $2, $3)
-		ON CONFLICT ON CONSTRAINT veridian_mx_pause_pkey DO UPDATE SET raison = EXCLUDED.raison, par = EXCLUDED.par
+		ON CONFLICT (mx_suffix) DO UPDATE SET raison = EXCLUDED.raison, par = EXCLUDED.par
 		RETURNING cree_le`, p.Suffix, p.Reason, p.By).Scan(&created)
 	return created, err
 }

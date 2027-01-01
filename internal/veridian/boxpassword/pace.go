@@ -76,7 +76,7 @@ func (p Pace) Refused(ctx context.Context, ws string, box *domain.Integration) {
 				SELECT coalesce((SELECT refusals FROM veridian_box_refusal WHERE integration_id = $1 AND fingerprint = $2), 0) + 1 AS n)
 			INSERT INTO veridian_box_refusal (integration_id, fingerprint, refusals, next_try_at)
 			SELECT $1, $2, n, clock_timestamp() + make_interval(mins => ($3::int[])[LEAST(n, cardinality($3::int[]))]) FROM suite
-			ON CONFLICT ON CONSTRAINT veridian_box_refusal_pkey DO UPDATE SET fingerprint = EXCLUDED.fingerprint, refusals = EXCLUDED.refusals,
+			ON CONFLICT (integration_id) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, refusals = EXCLUDED.refusals,
 				refused_at = clock_timestamp(), next_try_at = EXCLUDED.next_try_at
 			RETURNING refusals, next_try_at`, box.ID, p.credential(box), pq.Array(paceMinutes)).Scan(&n, &next)
 		if err != nil {

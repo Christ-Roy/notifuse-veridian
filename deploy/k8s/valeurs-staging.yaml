@@ -33,9 +33,6 @@ composants:
       # « read udp … :53: connection refused » : relay_unverified, aucun envoi commercial ne part en staging. DNS seul, pas SMTP.
       - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
         ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
-      # 01/01/2027 (infra, recette de l'inscription avec l'IA du Hub) : boîte de capture du cluster, SMTP 1025 et lecture 8025, rien d'autre.
-      - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: courrier-essai } } }]
-        ports: [{ port: 1025, protocol: TCP }, { port: 8025, protocol: TCP }]
     veille: { delai: 900, port: 8081 }   # KEDA http-add-on : zero exemplaire apres 15 min sans requete (Nomad : Sablier)
     sondes:
       pret: { http: /healthz, toutesLes: 5, delaiMax: 5, echecs: 2 }  # Nomad : check /healthz, 5 s
@@ -69,10 +66,7 @@ composants:
       VERIDIAN_ACCOUNT_GATE_SINCE: "2026-11-25T16:15:00Z"
       VERIDIAN_PROVISION_REQUIRE_HUB_PERSON: 1
       # 1025 : puits SMTP du smtp-sink (annexe). 1026 : port fermé, pour prouver le disjoncteur (cold-garde-fous.py).
-      # 10.43.171.62:1025 : Service courrier-essai (la garde de Mail n'accepte qu'une adresse exacte ; à changer si ce Service est recréé).
-      NOTIFUSE_OUTBOUND_INTERNAL_ALLOW: 127.0.0.1:1025,127.0.0.1:1026,10.43.171.62:1025
-      # Fiche 119, étape 2 : chaque connexion à la base d'un espace porte app.workspace_id. Retirer la ligne = retour en arrière.
-      VERIDIAN_TENANT_CONTEXT: "on"
+      NOTIFUSE_OUTBOUND_INTERNAL_ALLOW: 127.0.0.1:1025,127.0.0.1:1026
       NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: hub.staging.veridian.site
       HUB_BASE_URL: https://hub.staging.veridian.site
       # En clair exprès (28/12) : le Secret portait saas-hub.staging, disparu, et aucun événement n'arrivait au Hub (404 sur tous).

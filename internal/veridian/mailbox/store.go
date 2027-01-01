@@ -179,7 +179,7 @@ func (s *Store) InsertInbound(ctx context.Context, m *Message) (bool, error) {
 		return false, err
 	}
 	res, err := db.ExecContext(ctx, `INSERT INTO veridian_mail_message (`+insertCols+`) VALUES (`+insertPlaceholders+`)
-		ON CONFLICT DO NOTHING`, args...) // index partiel : aucune cible à nommer, la requête vaut sur base dédiée et partagée (fiche 119)
+		ON CONFLICT (mailbox_integration_id, mailbox_folder, mailbox_uid_validity, mailbox_uid) WHERE mailbox_uid IS NOT NULL DO NOTHING`, args...)
 	if err != nil {
 		return false, fmt.Errorf("insertion du message reçu: %w", err)
 	}
@@ -207,37 +207,24 @@ func (s *Store) UpsertSent(ctx context.Context, m *Message) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// Deux temps, sans nommer l'index partiel sur sent_ref : la requête vaut sur base dédiée et partagée (fiche 119).
-	// L'INSERT attend une écriture concurrente du même sent_ref avant de ne rien faire : l'UPDATE voit donc sa ligne.
+	conflict := `DO NOTHING`
+	if m.BodySource == BodyCaptured {
+		conflict = `DO UPDATE SET subject=EXCLUDED.subject, from_addr=EXCLUDED.from_addr, from_name=EXCLUDED.from_name,
+			to_addrs=EXCLUDED.to_addrs, cc_addrs=EXCLUDED.cc_addrs, message_id=EXCLUDED.message_id,
+			in_reply_to=EXCLUDED.in_reply_to, references_ids=EXCLUDED.references_ids, headers=EXCLUDED.headers,
+			body_text=EXCLUDED.body_text, body_html_sanitized=EXCLUDED.body_html_sanitized, body_source=EXCLUDED.body_source,
+			size_bytes=EXCLUDED.size_bytes, attachments=EXCLUDED.attachments, link=EXCLUDED.link,
+			profile_id=COALESCE(EXCLUDED.profile_id, veridian_mail_message.profile_id), updated_at=NOW()
+			WHERE veridian_mail_message.body_source <> 'captured'`
+	}
 	res, err := db.ExecContext(ctx, `INSERT INTO veridian_mail_message (`+insertCols+`) VALUES (`+insertPlaceholders+`)
-		ON CONFLICT DO NOTHING`, args...)
+		ON CONFLICT (sent_ref) WHERE sent_ref IS NOT NULL `+conflict, args...)
 	if err != nil {
 		return false, fmt.Errorf("insertion du message envoyé: %w", err)
 	}
 	n, _ := res.RowsAffected()
-	if n > 0 || m.BodySource != BodyCaptured {
-		return n > 0, nil
-	}
-	set := make([]any, 0, len(replaceArgs))
-	for _, i := range replaceArgs {
-		set = append(set, args[i-1])
-	}
-	res, err = db.ExecContext(ctx, replaceSent, set...)
-	if err != nil {
-		return false, fmt.Errorf("remplacement du message envoyé: %w", err)
-	}
-	n, _ = res.RowsAffected()
 	return n > 0, nil
 }
-
-// replaceSent : la capture remplace la reconstitution du même envoi. replaceArgs donne, pour $1, $2…, le rang de la valeur
-// dans insertCols.
-const replaceSent = `UPDATE veridian_mail_message SET subject=$2, from_addr=$3, from_name=$4, to_addrs=$5, cc_addrs=$6,
-	message_id=$7, in_reply_to=$8, references_ids=$9, headers=$10::jsonb, body_text=$11, body_html_sanitized=$12, body_source=$13,
-	size_bytes=$14, attachments=$15::jsonb, link=$16::jsonb, profile_id=COALESCE($17, profile_id), updated_at=NOW()
-	WHERE sent_ref=$1 AND body_source <> 'captured'`
-
-var replaceArgs = []int{33, 19, 15, 16, 17, 18, 10, 11, 12, 23, 24, 25, 27, 28, 30, 32, 5}
 
 // Rethread rattache à threadID les fils des messages qui citent messageID et appartiennent à
 // un autre fil (le parent est arrivé après ses enfants). Retourne le nombre de lignes déplacées.
@@ -1059,7 +1046,7 @@ func (s *Store) SaveSync(ctx context.Context, ws, integrationID, folder string, 
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_mail_sync_state (integration_id, folder, uid_validity, last_uid, cursor, last_run_at, last_ok_at, last_error, total_ingested)
 		VALUES ($1,$2,$3,$4,$5,NOW(), CASE WHEN $6 THEN NOW() END, $7, $8)
-		ON CONFLICT ON CONSTRAINT veridian_mail_sync_state_pkey DO UPDATE SET uid_validity=EXCLUDED.uid_validity, last_uid=EXCLUDED.last_uid,
+		ON CONFLICT (integration_id, folder) DO UPDATE SET uid_validity=EXCLUDED.uid_validity, last_uid=EXCLUDED.last_uid,
 		cursor=EXCLUDED.cursor, last_run_at=NOW(), last_ok_at=CASE WHEN $6 THEN NOW() ELSE veridian_mail_sync_state.last_ok_at END,
 		last_error=EXCLUDED.last_error, total_ingested=veridian_mail_sync_state.total_ingested + $8`,
 		integrationID, folder, int64(validity), int64(lastUID), cursor, ok, errMsg, int64(ingested))

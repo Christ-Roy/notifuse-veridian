@@ -31,7 +31,7 @@ func (r *AttachmentRepository) Store(ctx context.Context, workspaceID string, re
 	query := `
 		INSERT INTO message_attachments (checksum, content, content_type, size_bytes, created_at)
 		VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
-		ON CONFLICT ON CONSTRAINT message_attachments_pkey DO NOTHING
+		ON CONFLICT (checksum) DO NOTHING
 	`
 
 	_, err = workspaceDB.ExecContext(

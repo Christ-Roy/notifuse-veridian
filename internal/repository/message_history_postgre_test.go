@@ -215,7 +215,7 @@ func TestMessageHistoryRepository_UpsertRefreshesSentAtOnRetry(t *testing.T) {
 		GetConnection(gomock.Any(), workspaceID).
 		Return(db, nil)
 
-	mock.ExpectExec(`(?s)INSERT INTO message_history.*ON CONFLICT ON CONSTRAINT message_history_pkey DO UPDATE SET.*sent_at = EXCLUDED.sent_at`).
+	mock.ExpectExec(`(?s)INSERT INTO message_history.*ON CONFLICT \(id\) DO UPDATE SET.*sent_at = EXCLUDED.sent_at`).
 		WithArgs(
 			message.ID,
 			message.ExternalID,

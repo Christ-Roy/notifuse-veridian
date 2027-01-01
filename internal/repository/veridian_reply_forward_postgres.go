@@ -146,7 +146,7 @@ func (r *veridianReplyForwardRepository) Claim(ctx context.Context, workspaceID 
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO veridian_reply_forward (reply_key, profile_id, recipients, status, created_at, payload, attempts)
 		VALUES ($1, $2, $3, 'deferred', $4, $5, 0)
-		ON CONFLICT ON CONSTRAINT veridian_reply_forward_pkey DO NOTHING`,
+		ON CONFLICT (reply_key) DO NOTHING`,
 		rec.ReplyKey, rec.ProfileID, rec.Recipients, now, rec.Payload)
 	if err != nil {
 		return domain.VeridianReplyForwardClaim{}, fmt.Errorf("claim reply forward: %w", err)
