@@ -151,6 +151,7 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 
 ## Retour arrière
 
+- **Choisir qui y naît** (`VERIDIAN_SHARED_NEW`) : une liste `id,prefixe*` pour un espace d'essai, ou `on` pour tous les nouveaux. Une liste mal saisie n'ouvre à personne.
 - **Éteindre les naissances** (`VERIDIAN_SHARED_NEW`) : les espaces suivants ont leur base ; ceux déjà nés restent dans la base partagée et y marchent,
   leur place est en base (`veridian_espace_partage`).
 - **Ne jamais retirer `VERIDIAN_SHARED_DB` tant que des espaces y vivent.** Sans ce réglage, l'application refuse de démarrer, et aucune connexion ne

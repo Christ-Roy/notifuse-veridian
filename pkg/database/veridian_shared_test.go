@@ -65,3 +65,27 @@ func TestBasePartageeNonBranchee_AucuneBaseVide(t *testing.T) {
 	t.Setenv(sharedDBEnv, "notifuse_partagee")
 	require.NoError(t, VeridianRequireDedicated(ctx, system, "partage"), "base branchée : le placement est lu à chaque connexion")
 }
+
+// Qui naît dans la base partagée. Une liste mal saisie n'ouvre jamais à tous : seul « on » le fait.
+func TestVeridianSharedNew(t *testing.T) {
+	for _, c := range []struct {
+		reglage, espace string
+		attendu         bool
+	}{
+		{"", "client", false}, {"on", "client", true}, {"on", "", false}, {" on ", "client", true},
+		{"essai-prod", "essai-prod", true}, {"essai-prod", "essai-prod2", false}, {"essai-prod", "client", false},
+		{"tst*, essai-prod", "tst42", true}, {"tst*, essai-prod", "essai-prod", true}, {"tst*", "atst", false},
+		{"*", "client", false}, {",", "client", false}, {"off", "client", false}, {"true", "client", false},
+	} {
+		t.Setenv(sharedDBEnv, "notifuse_partagee")
+		t.Setenv(sharedNewEnv, c.reglage)
+		if got := VeridianSharedNew(c.espace); got != c.attendu {
+			t.Errorf("réglage %q, espace %q : %t, attendu %t", c.reglage, c.espace, got, c.attendu)
+		}
+	}
+	t.Setenv(sharedDBEnv, "")
+	t.Setenv(sharedNewEnv, "on")
+	if VeridianSharedNew("client") {
+		t.Error("base partagée débranchée : personne n'y naît")
+	}
+}
