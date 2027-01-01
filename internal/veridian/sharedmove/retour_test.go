@@ -5,44 +5,49 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"strconv"
 	"testing"
 
+	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 	"github.com/stretchr/testify/require"
 	"github.com/lib/pq"
 )
 
-// creerBaseTest : la création par le chemin normal, pour le banc (même schéma, fermée à PUBLIC comme en production).
-func creerBaseTest(t *testing.T, m *monde) func(ctx context.Context, nom string) (*sql.DB, error) {
+// cfgDeTest : la configuration de la base du banc, lue depuis son DSN, pour le chemin normal de création.
+func cfgDeTest(t *testing.T) *config.DatabaseConfig {
+	t.Helper()
+	u, err := url.Parse(testpg.DSN(t))
+	require.NoError(t, err)
+	port, _ := strconv.Atoi(u.Port())
+	if port == 0 {
+		port = 5432
+	}
+	pw, _ := u.User.Password()
+	ssl := u.Query().Get("sslmode")
+	if ssl == "" {
+		ssl = "disable"
+	}
+	return &config.DatabaseConfig{Host: u.Hostname(), Port: port, User: u.User.Username(), Password: pw, SSLMode: ssl, Prefix: "notifuse"}
+}
+
+// creerBaseTest : la base temporaire par le CHEMIN NORMAL de production (CreerBaseNommee : fermeture à PUBLIC, schéma,
+// migrations Veridian), ouverte ensuite par son DSN.
+func creerBaseTest(t *testing.T, ws string) func(ctx context.Context, nom string) (*sql.DB, error) {
+	cfg := cfgDeTest(t)
 	return func(ctx context.Context, nom string) (*sql.DB, error) {
-		if _, err := m.admin.ExecContext(ctx, `CREATE DATABASE `+pq.QuoteIdentifier(nom)); err != nil {
+		if err := database.CreerBaseNommee(cfg, nom, ws); err != nil {
 			return nil, err
 		}
-		if _, err := m.admin.ExecContext(ctx, `REVOKE CONNECT ON DATABASE `+pq.QuoteIdentifier(nom)+` FROM PUBLIC`); err != nil {
-			return nil, err
-		}
-		u, err := url.Parse(testpg.DSN(t))
-		if err != nil {
-			return nil, err
-		}
-		u.Path = "/" + nom
-		db, err := sql.Open("postgres", u.String())
-		if err != nil {
-			return nil, err
-		}
-		if err := database.InitializeWorkspaceDatabase(db); err != nil {
-			_ = db.Close()
-			return nil, err
-		}
-		return db, nil
+		return sql.Open("postgres", database.DSNBase(cfg, nom))
 	}
 }
 
 // retourDe : ramener l'espace de la base canonique `canon` vers sa base dédiée.
 func retourDe(t *testing.T, m *monde, ws, canon string, etape func(string) bool) Retour {
 	return Retour{Ws: ws, Canonique: canon, Partagee: m.pool, Admin: m.admin, Systeme: m.sys, Cluster: m.admin,
-		Creer: creerBaseTest(t, m), Archive: archiveTest(t), etape: etape}
+		Creer: creerBaseTest(t, ws), Archive: archiveTest(t), etape: etape}
 }
 
 // allerEtNeDansLaPartagee : déplacement dédié → partagée, puis suppression de la base canonique (espace né dans la partagée).

@@ -98,7 +98,7 @@ func TestCommitErreur_Illisible(t *testing.T) {
 				return err
 			}
 		}
-		for _, s := range BailStatements {
+		for _, s := range append(append([]string{}, BailStatements...), RetourStatements...) {
 			if _, err := db.Exec(s); err != nil {
 				return err
 			}
