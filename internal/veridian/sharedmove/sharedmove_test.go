@@ -313,6 +313,8 @@ type monde struct {
 	sys     *sql.DB
 	app     string
 	deplace string
+	// deplaceDB : le rôle de déplacement, connexion directe (ni la porte) : écrit les restaurations dans la partagée.
+	deplaceDB *sql.DB
 	// proprio : le propriétaire COMME EN PRODUCTION (ni superutilisateur, ni BYPASSRLS) : la RLS forcée le
 	// s'applique. Il sert à l'outil ; admin ne sert qu'à juger.
 	proprio *sql.DB
@@ -354,8 +356,7 @@ func monter(t *testing.T) *monde {
 	// Le rôle de déplacement reçoit les droits de table comme le rôle applicatif, et le seul droit SET.
 	require.NoError(t, sharedschema.GrantAppRole(ctx, ownerDB, deplace))
 	require.NoError(t, GrantRestore(ctx, admin, deplace))
-	// Le propriétaire de production restaure aussi : il reçoit le même droit SET, accordé par l'infra (fiche 128).
-	require.NoError(t, GrantRestore(ctx, admin, owner))
+	// Le propriétaire n'a PAS le droit SET : la restauration passe par le rôle de déplacement (fiche 128).
 	_, err = admin.ExecContext(ctx, `REVOKE SET ON PARAMETER session_replication_role FROM `+pq.QuoteIdentifier(app))
 	require.NoError(t, err)
 
@@ -379,7 +380,10 @@ func monter(t *testing.T) *monde {
 	proprioDB, err := sql.Open("postgres", dsn(owner))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = proprioDB.Close() })
-	return &monde{admin: admin, pool: pool, appPool: appPool, sys: sys, app: app, deplace: deplace, proprio: proprioDB}
+	deplaceDB, err := sql.Open("postgres", dsn(deplace))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = deplaceDB.Close() })
+	return &monde{admin: admin, pool: pool, appPool: appPool, sys: sys, app: app, deplace: deplace, proprio: proprioDB, deplaceDB: deplaceDB}
 }
 
 // dedie : la base d'un espace à lui, montée par le code de production des bases dédiées, et vide.

@@ -28,7 +28,9 @@ type Deplacement struct {
 	DedieeAdm *sql.DB        // base dédiée, propriétaire : gel, dégel, bail
 	Partagee  *tenantdb.Pool // base partagée, rôle notifuse_deplace (jamais notifuse_app)
 	Systeme   *sql.DB        // base système : placement et bail
-	Admin     *sql.DB        // base partagée, propriétaire : registre des versions
+	Admin     *sql.DB        // base partagée, propriétaire : registre des versions, gel, lectures de l'outil
+	// Ecriture : rôle de déplacement (sans la porte) : écrit les lignes de la restauration dans la partagée. Nil : le propriétaire.
+	Ecriture *sql.DB
 	Archive   string         // chemin absolu de l'archive, créée en 0600
 	Duree     time.Duration  // durée du bail (0 : DureeBail)
 
@@ -183,7 +185,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	if err != nil {
 		return res, err
 	}
-	bilan, rerr := Restaurer(ctx, db, d.Ws, in, Options{Version: version})
+	bilan, rerr := Restaurer(ctx, db, d.Ws, in, Options{Version: version, Ecriture: d.Ecriture})
 	_ = in.Close()
 	if rerr != nil {
 		err = fmt.Errorf("restauration : %w", rerr)
@@ -644,6 +646,13 @@ func effacerCopiePartielle(ctx context.Context, sys *sql.DB, db *sql.DB, ws stri
 	}
 	if placee > 0 {
 		return ErrNettoyageRefuse
+	}
+	var residu int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = $1`, ws).Scan(&residu); err != nil {
+		return err
+	}
+	if residu > 0 {
+		return ErrEspaceBascule
 	}
 	return avecEspace(ctx, db, ws, nil, func(tx *sql.Tx) error {
 		if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {

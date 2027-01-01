@@ -18,3 +18,12 @@ func TestVisibiliteRefuseUnEspaceVide(t *testing.T) {
 	err = verifierVisibilite(ctx, m.proprio, m.pool, "vide1", -1)
 	require.Error(t, err, "zéro ligne partout : refus, jamais un succès")
 }
+
+// Une différence dans UNE seule table suffit à refuser, même si les totaux concordent.
+func TestVisibiliteUneSeuleTable(t *testing.T) {
+	err := comparerVisibilite("ws", map[string]int64{"contacts": 3, "messages": 5}, map[string]int64{"contacts": 3, "messages": 4}, 8, 7, -1)
+	require.ErrorContains(t, err, "messages", "l'écart d'une seule table est nommé")
+	err = comparerVisibilite("ws", map[string]int64{"contacts": 3, "messages": 5}, map[string]int64{"contacts": 2, "messages": 6}, 8, 8, -1)
+	require.ErrorContains(t, err, "contacts", "totaux égaux, une table diffère : refus")
+	require.NoError(t, comparerVisibilite("ws", map[string]int64{"contacts": 3, "messages": 5}, map[string]int64{"contacts": 3, "messages": 5}, 8, 8, 8))
+}

@@ -185,6 +185,13 @@ func annulerGarde(ctx context.Context, db *sql.DB, sys *sql.DB, ws, outil string
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var residu int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = $1`, ws).Scan(&residu); err != nil {
+		return err
+	}
+	if residu > 0 {
+		return ErrEspaceBascule
+	}
 	var proprio string
 	err = tx.QueryRowContext(ctx, `SELECT outil FROM veridian_espace_bail WHERE workspace_id = $1 FOR UPDATE`, ws).Scan(&proprio)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && proprio != outil) {

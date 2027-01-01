@@ -143,7 +143,7 @@ func TestAllerRetourAllerDeNouveau(t *testing.T) {
 		Admin: m.admin, Archive: archiveTest(t)})
 	require.ErrorIs(t, err, ErrResidu, "un espace ramené garde des lignes partagées : l'aller le dit clairement")
 
-	require.NoError(t, NettoyerResidu(ctx, m.sys, m.admin, ws))
+	require.NoError(t, NettoyerResidu(ctx, m.sys, m.admin, ws, ouvrirBase(t, canon)))
 	_, err = Deplacer(ctx, Deplacement{Ws: ws, Dediee: again, DedieeAdm: again, Partagee: m.pool, Systeme: m.sys,
 		Admin: m.admin, Archive: archiveTest(t)})
 	require.NoError(t, err)

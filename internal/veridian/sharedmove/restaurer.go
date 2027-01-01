@@ -22,6 +22,10 @@ type Options struct {
 	Reprendre bool
 	// Version : version du schéma de la base d'arrivée. Doit être égale à celle de l'archive (-1 : inconnue, refus).
 	Version int64
+	// Ecriture : connexion du rôle de déplacement (SET ON PARAMETER session_replication_role, RLS limitée à son espace) qui
+	// écrit les lignes d'une restauration dans la PARTAGÉE. Sans elle, le propriétaire (qui n'a pas SET) sert. Le propriétaire
+	// ne reçoit pas ce droit : le rôle qui sert les clients et le propriétaire restent sans lui.
+	Ecriture *sql.DB
 	// Dediee : la base d'arrivée est une base dédiée. Ses tables sans workspace_id reçoivent les lignes sans cette colonne
 	// (la partagée l'ajoute à toutes les tables) ; une table dédiée doit être vide, sans compte par espace.
 	Dediee bool
@@ -58,6 +62,10 @@ const maxParams = 60000
 // la séquence commune est avancée au-delà de la plus grande valeur importée, sans jamais la reculer (avancer).
 func Restaurer(ctx context.Context, pool *sql.DB, ws string, in io.Reader, opts Options) (Bilan, error) {
 	var bilan Bilan
+	ecriture := pool // le propriétaire, sauf si le rôle de déplacement écrit (opts.Ecriture)
+	if opts.Ecriture != nil {
+		ecriture = opts.Ecriture
+	}
 	br := bufio.NewReaderSize(in, 1<<20)
 	line, err := lireLigne(br)
 	if err != nil {
@@ -85,7 +93,7 @@ func Restaurer(ctx context.Context, pool *sql.DB, ws string, in io.Reader, opts 
 		byName[t.Name] = t
 	}
 	if !opts.Reprendre {
-		if err := avecEspace(ctx, pool, ws, nil, func(tx *sql.Tx) error {
+		if err := avecEspace(ctx, ecriture, ws, nil, func(tx *sql.Tx) error {
 			return verifierEspaceVide(ctx, tx, ws, target, opts)
 		}); err != nil {
 			return bilan, err
@@ -113,7 +121,7 @@ func Restaurer(ctx context.Context, pool *sql.DB, ws string, in io.Reader, opts 
 				return bilan, fmt.Errorf("table %s présente deux fois dans l'archive", decl.Nom)
 			}
 			vues[decl.Nom] = true
-			rep, err := restaurerTable(ctx, pool, ws, br, decl, byName, opts)
+			rep, err := restaurerTable(ctx, ecriture, ws, br, decl, byName, opts)
 			if err != nil {
 				return bilan, fmt.Errorf("%s : %w", decl.Nom, err)
 			}

@@ -236,8 +236,14 @@ func executer(args []string) error {
 			return err
 		}
 		defer admin.Close()
+		// Le rôle de déplacement (SET ON PARAMETER, RLS limitée à l'espace) écrit la restauration ; le propriétaire ne le reçoit pas.
+		ecriture, err := ouvrir(os.Getenv("ESPACE_PARTAGEE_DSN"))
+		if err != nil {
+			return err
+		}
+		defer ecriture.Close()
 		res, err := sharedmove.Deplacer(ctx, sharedmove.Deplacement{Ws: ws, Dediee: dedie, DedieeAdm: dedieAdm,
-			Partagee: pool, Systeme: sys, Admin: admin, Archive: chemin})
+			Partagee: pool, Systeme: sys, Admin: admin, Ecriture: ecriture, Archive: chemin})
 		fmt.Printf("verdict %s, %d lignes, %d déclencheurs, base dédiée gardée (gelée) : %s\n", res.Verdict, res.Lignes, res.Declencheurs, res.BaseGardee)
 		if res.Retour != "" {
 			fmt.Println(res.Retour)
@@ -260,7 +266,21 @@ func executer(args []string) error {
 			return err
 		}
 		defer sys.Close()
-		if err := sharedmove.NettoyerResidu(ctx, sys, admin, ws); err != nil {
+		// La nouvelle copie (base dédiée canonique) : sans elle, le nettoyage refuse. Le propriétaire de la base dédiée la lit.
+		canon := os.Getenv("ESPACE_BASE_CANONIQUE")
+		if canon == "" || !strings.HasSuffix(canon, "_ws_"+strings.ReplaceAll(ws, "-", "_")) {
+			return errors.New("ESPACE_BASE_CANONIQUE doit être le nom canonique de l'espace (…_ws_<espace>)")
+		}
+		cfg, err := configCluster(os.Getenv("ESPACE_CLUSTER_DSN"))
+		if err != nil {
+			return err
+		}
+		nouvelle, err := ouvrir(database.DSNBase(cfg, canon))
+		if err != nil {
+			return err
+		}
+		defer nouvelle.Close()
+		if err := sharedmove.NettoyerResidu(ctx, sys, admin, ws, nouvelle); err != nil {
 			return err
 		}
 		fmt.Printf("nettoyé : lignes partagées de %s retirées (espace non placé, sans bail ni retour)\n", ws)

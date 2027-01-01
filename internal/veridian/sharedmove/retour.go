@@ -46,15 +46,19 @@ var RetourStatements = []string{`CREATE TABLE IF NOT EXISTS veridian_espace_reto
 	base_temp    TEXT NOT NULL,
 	base_archive TEXT NOT NULL DEFAULT '',
 	gel_outil    TEXT NOT NULL,
+	lignes       BIGINT NOT NULL DEFAULT 0,
 	depuis       TIMESTAMPTZ NOT NULL DEFAULT now()
 )`, `CREATE TABLE IF NOT EXISTS veridian_espace_residu (
 	workspace_id TEXT PRIMARY KEY,
+	lignes       BIGINT NOT NULL DEFAULT 0,
 	depuis       TIMESTAMPTZ NOT NULL DEFAULT now()
 )`}
 
 var (
 	// ErrRetourPasPlace : rien à ramener, l'espace n'est pas dans la base partagée.
 	ErrRetourPasPlace = errors.New("espace non placé dans la base partagée : rien à ramener")
+	// ErrEspaceBascule : l'espace a été basculé vers sa base dédiée : l'effacement partiel ne touche plus à ses lignes.
+	ErrEspaceBascule = errors.New("espace basculé : seul « espace nettoyer » retire ses lignes partagées")
 	// ErrResidu : l'espace a été ramené et des lignes partagées restent : nettoyer avant de le remettre dans la partagée.
 	ErrResidu = errors.New("espace ramené : des lignes partagées restent, lancer « espace nettoyer » d'abord")
 	// ErrPlacementIllisible : le COMMIT de la bascule a échoué et le placement ne se relit pas : code 2, rien n'est touché.
@@ -332,11 +336,13 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	for e.etape != "canonique" {
 		switch e.etape {
 		case "gele":
-			if err = copier(work, r, e.temp); err != nil {
+			var copiees int64
+			copiees, err = copier(work, r, e.temp)
+			if err != nil {
 				return res, err
 			}
 			e.etape = "copiee"
-			if err = setEtape(work, r.Systeme, r.Ws, e.etape); err != nil {
+			if err = setCopie(work, r.Systeme, r.Ws, copiees); err != nil {
 				return res, err
 			}
 			if arret("apres_copie") {
@@ -395,6 +401,12 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	}
 }
 
+// setCopie : l'étape « copiee » et le nombre de lignes copiées, écrits ensemble.
+func setCopie(ctx context.Context, sys *sql.DB, ws string, lignes int64) error {
+	_, err := sys.ExecContext(ctx, `UPDATE veridian_espace_retour SET etape = 'copiee', lignes = $2 WHERE workspace_id = $1`, ws, lignes)
+	return err
+}
+
 // setEtape : écrit l'étape dans la base système. Sans cette écriture, un passage suivant ne voit pas l'avancée.
 func setEtape(ctx context.Context, sys *sql.DB, ws, etape string) error {
 	_, err := sys.ExecContext(ctx, `UPDATE veridian_espace_retour SET etape = $2 WHERE workspace_id = $1`, ws, etape)
@@ -412,41 +424,42 @@ func leverGelEtEtat(ctx context.Context, admin, sys *sql.DB, ws string) error {
 }
 
 // copier : construit la base temporaire, restaure l'export de la partagée, compare par clé, pose les déclencheurs dédiés.
-func copier(ctx context.Context, r Retour, temp string) error {
+func copier(ctx context.Context, r Retour, temp string) (int64, error) {
 	if _, err := r.Cluster.ExecContext(ctx, `DROP DATABASE IF EXISTS `+pq.QuoteIdentifier(temp)+` WITH (FORCE)`); err != nil {
-		return fmt.Errorf("base temporaire précédente : %w", err)
+		return 0, fmt.Errorf("base temporaire précédente : %w", err)
 	}
 	dst, err := r.Creer(ctx, temp)
 	if err != nil {
-		return fmt.Errorf("création de la base temporaire : %w", err)
+		return 0, fmt.Errorf("création de la base temporaire : %w", err)
 	}
 	defer func() { _ = dst.Close() }()
-	if err := verifierCopie(ctx, r, dst); err != nil {
-		return err
+	lignes, err := verifierCopie(ctx, r, dst)
+	if err != nil {
+		return 0, err
 	}
 	if err := avecEspace(ctx, r.Admin, r.Ws, nil, func(tx *sql.Tx) error {
 		_, e := poserDeclencheurs(ctx, dst, tx, r.Ws)
 		return e
 	}); err != nil {
-		return fmt.Errorf("déclencheurs : %w", err)
+		return 0, fmt.Errorf("déclencheurs : %w", err)
 	}
-	return nil
+	return lignes, nil
 }
 
 // verifierCopie : export de la partagée, restauration dans dst, clés étrangères, comparaison par clé. Une seule connexion
 // partagée à la fois, détenue le temps de l'export et de la comparaison.
-func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
+func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) (int64, error) {
 	// Le propriétaire exporte et compare la partagée, chaque lecture d'espace dans la transaction de l'espace.
 	prop := r.Admin
 	var version int64
 	if err := avecProprietaire(ctx, prop, nil, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version)
 	}); err != nil {
-		return fmt.Errorf("version : %w", err)
+		return 0, fmt.Errorf("version : %w", err)
 	}
 	f, err := OuvrirArchive(r.Archive)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	man, err := ExporterVersion(ctx, prop, r.Ws, SourcePartagee, f, version)
 	if cerr := f.Close(); err == nil {
@@ -454,23 +467,23 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
 	}
 	if err != nil {
 		_ = os.Remove(r.Archive)
-		return fmt.Errorf("export : %w", err)
+		return 0, fmt.Errorf("export : %w", err)
 	}
 	in, err := os.Open(r.Archive)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	_, rerr := Restaurer(ctx, dst, r.Ws, in, Options{Version: version, Dediee: true})
 	_ = in.Close()
 	if rerr != nil {
-		return fmt.Errorf("restauration : %w", rerr)
+		return 0, fmt.Errorf("restauration : %w", rerr)
 	}
 	if _, total, err := Orphelins(ctx, dst, r.Ws); err != nil || total > 0 {
-		return fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v", total, err)
+		return 0, fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v", total, err)
 	}
 	// La visibilité d'abord : le propriétaire et la porte voient le même nombre de lignes, et l'export n'est pas vide.
 	if err := verifierVisibilite(ctx, prop, r.Partagee, r.Ws, man.Lignes); err != nil {
-		return err
+		return 0, err
 	}
 	var rep Rapport
 	if err := avecEspace(ctx, prop, r.Ws, nil, func(tx *sql.Tx) error {
@@ -478,12 +491,12 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
 		rep, e = Comparer(ctx, tx, r.Ws, dst, r.Ws)
 		return e
 	}); err != nil {
-		return fmt.Errorf("comparaison : %w", err)
+		return 0, fmt.Errorf("comparaison : %w", err)
 	}
 	if rep.Verdict != Identique {
-		return fmt.Errorf("comparaison %s", rep.Verdict)
+		return 0, fmt.Errorf("comparaison %s", rep.Verdict)
 	}
-	return nil
+	return man.Lignes, nil
 }
 
 // archiver : décide d'après les bases. Canonique absente : rien (déjà archivée, ou espace né dans la partagée).
@@ -573,10 +586,11 @@ func basculerRetour(ctx context.Context, sys *sql.DB, ws, outil string) (bool, e
 		return false, err
 	}
 	for _, s := range []string{
+		`INSERT INTO veridian_espace_residu (workspace_id, lignes) SELECT workspace_id, lignes FROM veridian_espace_retour
+			WHERE workspace_id = $1 ON CONFLICT (workspace_id) DO NOTHING`,
 		`DELETE FROM veridian_espace_partage WHERE workspace_id = $1`,
 		`DELETE FROM veridian_espace_bail WHERE workspace_id = $1`,
 		`DELETE FROM veridian_espace_retour WHERE workspace_id = $1`,
-		`INSERT INTO veridian_espace_residu (workspace_id) VALUES ($1) ON CONFLICT (workspace_id) DO NOTHING`,
 	} {
 		if _, err := tx.ExecContext(ctx, s, ws); err != nil {
 			return false, fmt.Errorf("bascule : %w", err)
@@ -666,14 +680,16 @@ func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
 
 // NettoyerResidu retire les lignes partagées d'un espace ramené. Refuse si l'espace est placé, si un bail le tient, ou si
 // un retour est en cours. Le gel part d'abord (il bloquerait la suppression), puis les lignes, puis le résidu.
-func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string) error {
-	var residu, placee int
-	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = $1`, ws).Scan(&residu); err != nil {
+func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string, nouvelle *sql.DB) error {
+	var residu int
+	var lignes int64
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(MAX(lignes), 0) FROM veridian_espace_residu WHERE workspace_id = $1`, ws).Scan(&residu, &lignes); err != nil {
 		return err
 	}
 	if residu == 0 {
 		return nil
 	}
+	var placee int
 	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&placee); err != nil {
 		return err
 	}
@@ -690,6 +706,20 @@ func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string) error {
 	if bail > 0 || retour > 0 {
 		return errors.New("nettoyage refusé : un déplacement ou un retour tient cet espace")
 	}
+	// La nouvelle copie doit répondre et avoir AU MOINS les lignes basculées : sans elle, on efface la seule copie.
+	if nouvelle == nil {
+		return errors.New("nettoyage refusé : la nouvelle copie n'est pas donnée")
+	}
+	if err := nouvelle.PingContext(ctx); err != nil {
+		return fmt.Errorf("nettoyage refusé : la nouvelle copie ne répond pas : %w", err)
+	}
+	total, err := comptesToutes(ctx, nouvelle)
+	if err != nil {
+		return fmt.Errorf("nettoyage refusé : la nouvelle copie ne se lit pas : %w", err)
+	}
+	if total == 0 || total < lignes {
+		return fmt.Errorf("nettoyage refusé : la nouvelle copie a %d ligne(s), %d au moins attendues (basculement)", total, lignes)
+	}
 	if err := LeverGelShared(ctx, admin, ws); err != nil {
 		return err
 	}
@@ -701,8 +731,28 @@ func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string) error {
 	}); err != nil {
 		return err
 	}
-	_, err := sys.ExecContext(ctx, `DELETE FROM veridian_espace_residu WHERE workspace_id = $1`, ws)
+	_, err = sys.ExecContext(ctx, `DELETE FROM veridian_espace_residu WHERE workspace_id = $1`, ws)
 	return err
+}
+
+// comptesToutes : le nombre total de lignes de la base dédiée (elle ne porte qu'un espace), toutes tables non exclues.
+func comptesToutes(ctx context.Context, q Querier) (int64, error) {
+	tables, err := Catalogue(ctx, q)
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, t := range tables {
+		if Excluded(t.Name) {
+			continue
+		}
+		var n int64
+		if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+quoteTable(t.Name)).Scan(&n); err != nil {
+			return 0, fmt.Errorf("%s : %w", t.Name, err)
+		}
+		total += n
+	}
+	return total, nil
 }
 
 // verifierPasResidu : l'aller est refusé tant que le résidu d'un retour est là.

@@ -57,7 +57,7 @@ func allerEtNeDansLaPartagee(t *testing.T, m *monde, src *sql.DB, ws string) str
 	require.NoError(t, err)
 	require.NoError(t, insereMessage(src, "", "msg-"+ws))
 	_, err = Deplacer(ctx, Deplacement{Ws: ws, Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
-		Admin: m.admin, Archive: archiveTest(t)})
+		Admin: m.admin, Ecriture: m.deplaceDB, Archive: archiveTest(t)})
 	require.NoError(t, err)
 	return nom
 }

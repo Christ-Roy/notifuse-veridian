@@ -40,14 +40,24 @@ func verifierVisibilite(ctx context.Context, prop *sql.DB, door *tenantdb.Pool, 
 	if err != nil {
 		return fmt.Errorf("visibilité : porte : %w", err)
 	}
+	return comparerVisibilite(ws, vue, vuPorte, total, totalPorte, attendu)
+}
+
+// comparerVisibilite : la décision pure. Une différence dans UNE table suffit à refuser ; zéro ligne partout aussi.
+func comparerVisibilite(ws string, vue, porte map[string]int64, total, totalPorte, attendu int64) error {
 	var noms []string
 	for n := range vue {
 		noms = append(noms, n)
 	}
+	for n := range porte {
+		if _, ok := vue[n]; !ok {
+			noms = append(noms, n)
+		}
+	}
 	sort.Strings(noms)
 	for _, n := range noms {
-		if vue[n] != vuPorte[n] {
-			return fmt.Errorf("visibilité : %s : %d ligne(s) vues par le propriétaire, %d par la porte : refus", n, vue[n], vuPorte[n])
+		if vue[n] != porte[n] {
+			return fmt.Errorf("visibilité : %s : %d ligne(s) vues par le propriétaire, %d par la porte : refus", n, vue[n], porte[n])
 		}
 	}
 	if total != totalPorte {
