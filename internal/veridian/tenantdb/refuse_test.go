@@ -66,10 +66,10 @@ func TestBasePartagee_ReglageDeSessionRefuse(t *testing.T) {
 	require.Equal(t, "b", v)
 }
 
-// Épreuve au hasard (infra, 01/01/2027) : 50 espaces, 20 connexions, erreurs, ROLLBACK, annulations et coupures. Chaque ligne
+// Épreuve au hasard (infra, 01/01/2027) : 150 espaces, 20 connexions, erreurs, ROLLBACK, annulations et coupures. Chaque ligne
 // lue est vérifiée : une seule ligne d'un autre espace, et la base partagée ne va pas en production.
 func TestBasePartagee_AuHasard(t *testing.T) {
-	const espaces, connexions, gestes = 50, 20, 120
+	const espaces, connexions, gestes = 150, 20, 70
 	pool, nu, espace := partagee(t, connexions)
 	graine := time.Now().UnixNano()
 	t.Logf("graine %d", graine)
@@ -90,7 +90,7 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 	var lues, fuites, reussis, rates atomic.Int64
 	var wg sync.WaitGroup
 	for e := 0; e < espaces; e++ {
-		ws := fmt.Sprintf("ws-%02d", e)
+		ws := fmt.Sprintf("ws-%03d", e)
 		db := espace(ws)
 		wg.Add(1)
 		go func() {
@@ -152,7 +152,7 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 				case 6:
 					court, s := context.WithTimeout(ctx, time.Duration(h.Intn(6))*time.Millisecond)
 					if x, e := db.BeginTx(court, nil); e == nil {
-						_, _ = x.ExecContext(court, `UPDATE c SET n = n + 1`)
+						_, _ = x.ExecContext(court, `UPDATE c SET n = n + 1, auteur = $1`, ws) // signé : une modification chez un autre se voit à la fin
 						_ = x.Commit()
 					}
 					s()
@@ -172,6 +172,8 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 	t.Logf("%d gestes réussis, %d ratés (coupures), %d lignes lues, %d connexions ouvertes", reussis.Load(), rates.Load(), lues.Load(), pool.Stats().OpenConnections)
 	require.Zero(t, fuites.Load(), "lignes d'un autre espace lues")
 	require.Zero(t, count(t, nu, `SELECT COUNT(*) FROM c WHERE left(email, length(workspace_id) + 1) <> workspace_id || '-'`), "lignes écrites chez un autre espace")
+	require.Zero(t, count(t, nu, `SELECT COUNT(*) FROM c WHERE auteur <> workspace_id`), "lignes modifiées par un autre espace")
+	require.Positive(t, count(t, nu, `SELECT COUNT(*) FROM c WHERE auteur = workspace_id`), "des modifications signées ont abouti")
 	require.Zero(t, count(t, nu, `SELECT COUNT(*) FROM c WHERE email LIKE '%annulee'`))
 	require.Greater(t, lues.Load(), int64(500), "l'épreuve a vraiment lu")
 	require.Greater(t, reussis.Load(), int64(espaces*gestes/2), "l'épreuve a vraiment travaillé")
