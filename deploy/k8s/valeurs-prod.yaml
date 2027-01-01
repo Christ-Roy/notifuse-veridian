@@ -56,6 +56,8 @@ composants:
       DB_MAX_CONNECTIONS_PER_DB: 2
       DB_CONNECTION_MAX_IDLE_TIME: 15s
       DB_CONNECTION_MAX_LIFETIME: 5m
+      # Fiche 119, étape 2 : chaque connexion à la base d'un espace porte app.workspace_id. Retirer la ligne = retour en arrière.
+      VERIDIAN_TENANT_CONTEXT: "on"
       # Activité Mail vers le Hub : liste blanche d'espaces (fiche 98). Vider = ouvrir à tous (décision).
       VERIDIAN_ACTIVITE_ENABLED: true
       VERIDIAN_ACTIVITE_WORKSPACES: robertbrunon
