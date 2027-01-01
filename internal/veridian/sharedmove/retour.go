@@ -429,10 +429,8 @@ func copier(ctx context.Context, r Retour, temp string) error {
 // verifierCopie : export de la partagée, restauration dans dst, clés étrangères, comparaison par clé. Une seule connexion
 // partagée à la fois, détenue le temps de l'export et de la comparaison.
 func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
-	db, err := r.Partagee.Workspace(r.Ws)
-	if err != nil {
-		return err
-	}
+	// Le propriétaire exporte et compare la partagée : la porte n'accepte pas les réglages de session de l'export.
+	db := r.Admin
 	var version int64
 	if err := r.Admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version); err != nil {
 		return fmt.Errorf("version : %w", err)

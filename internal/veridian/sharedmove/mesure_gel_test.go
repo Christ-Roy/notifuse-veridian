@@ -27,11 +27,12 @@ func TestMesureCoutGelParInsertion(t *testing.T) {
 func mesureDeclencheur(t *testing.T, m *monde, ws string) (float64, float64) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := m.pool.Workspace(ws)
-	require.NoError(t, err)
-	tx, err := db.BeginTx(ctx, nil)
+	// Le propriétaire, avec le contexte de l'espace posé dans la transaction (la porte refuse EXPLAIN).
+	tx, err := m.admin.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws)
+	require.NoError(t, err)
 
 	mesurer := func(n int, phase string) []float64 {
 		var out []float64

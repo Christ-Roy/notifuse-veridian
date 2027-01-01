@@ -141,9 +141,8 @@ func TestAllerRetourSur55Tables(t *testing.T) {
 	require.NoError(t, err)
 	var version int64
 	require.NoError(t, admin.QueryRow(`SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version))
-	gamma, err := pool.Workspace("gamma")
-	require.NoError(t, err)
-	bilan, err := sharedmove.Restaurer(ctx, gamma, "gamma", bytes.NewReader(buf.Bytes()), sharedmove.Options{Version: version})
+	// Le propriétaire restaure : la porte n'accepte pas les réglages de session de la restauration.
+	bilan, err := sharedmove.Restaurer(ctx, admin, "gamma", bytes.NewReader(buf.Bytes()), sharedmove.Options{Version: version})
 	if err != nil {
 		t.Logf("version de l'archive %d, base partagée %d", man.Version, version)
 	}

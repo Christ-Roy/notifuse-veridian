@@ -63,10 +63,11 @@ var ErrEnEnvoi = errors.New("espace en envoi : campagne en cours ou file prête 
 // y écrire.
 func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	res = Resultat{Verdict: NonAbouti, Archive: d.Archive}
-	db, err := d.Partagee.Workspace(d.Ws)
-	if err != nil {
-		return res, err
+	// Opérations d'outil sur la base partagée : le propriétaire, jamais la porte (elle n'accepte que lecture et écriture).
+	if d.Admin == nil {
+		return res, errors.New("base partagée propriétaire requise")
 	}
+	db := d.Admin
 	var deja int64
 	if err := d.Systeme.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, d.Ws).Scan(&deja); err != nil {
 		return res, fmt.Errorf("placement : %w", err)
@@ -617,8 +618,16 @@ func effacerCopiePartielle(ctx context.Context, sys *sql.DB, db *sql.DB, ws stri
 	if placee > 0 {
 		return ErrNettoyageRefuse
 	}
-	if _, err := sharedschema.Delete(ctx, db, ws); err != nil {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, $2, true)`, sharedschema.SettingName, ws); err != nil {
+		return err
+	}
+	if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {
 		return fmt.Errorf("effacement de la copie partielle : %w", err)
 	}
-	return nil
+	return tx.Commit()
 }
