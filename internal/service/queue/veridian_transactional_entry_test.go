@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -351,4 +352,27 @@ func TestTransactionalEntry_BoiteRefuseeAttendSansUserDEssai(t *testing.T) {
 	require.Len(t, file.reports, 2)
 	assert.True(t, file.reports[0].RefundAttempt)
 	assert.Equal(t, domain.VeridianReasonMailboxAuthRefused, file.reports[1].Reason)
+}
+
+// Mail de service : base coupée juste après l'envoi, puis revenue. La reprise finit le travail sans renvoyer le mail.
+func TestTransactionalEntry_BaseCoupeeApresLEnvoiUnSeulMail(t *testing.T) {
+	veridianSansAttente(t)
+	env := newVeridianThrottleTestEnv(t)
+	ws := transactionalTestWorkspace(true)
+	entry := transactionalTestEntry("tx")
+	entry.ID = "t-coupee" // le souvenir est commun au processus : identifiant propre à l'essai
+	veridianAllowAutomationSend(t, env, "auto-1", "client@gmail.com")
+	var prevenus int
+	env.worker.onEmailSent = func(string, domain.EmailQueueSourceType, string, string, string) { prevenus++ }
+
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "t-coupee").Return(nil).Times(2)
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), false).Return(nil).Times(1)
+	coupee := env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "t-coupee").Return(errors.New("base coupée")).Times(veridianMarqueEssais)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "t-coupee").Return(nil).Times(1).After(coupee)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil).Times(1)
+
+	env.worker.processEntry(ws, entry)
+	assert.Zero(t, prevenus, "rien n'est annoncé tant que la ligne n'est pas marquée")
+	env.worker.processEntry(ws, entry)
+	assert.Equal(t, 1, prevenus)
 }
