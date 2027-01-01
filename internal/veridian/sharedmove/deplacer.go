@@ -280,9 +280,9 @@ func jeton() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func nomBase(ctx context.Context, db *sql.DB) (string, error) {
+func nomBase(ctx context.Context, dediee *sql.DB) (string, error) {
 	var nom string
-	err := db.QueryRowContext(ctx, `SELECT current_database()`).Scan(&nom)
+	err := dediee.QueryRowContext(ctx, `SELECT current_database()`).Scan(&nom)
 	return nom, err
 }
 
@@ -561,7 +561,7 @@ func verifierPasDEnvoi(ctx context.Context, dediee *sql.DB) error {
 // générateur). Contrôle : mêmes noms de déclencheurs dédiés, même nombre de lignes partagées.
 // poserDeclencheurs : lit les automations dans la base dédiée, pose les déclencheurs dédiés et partagés. db = la transaction
 // de l'espace sur la partagée (avecEspace) ; jamais le propriétaire nu.
-func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db Querier, ws string) (int, error) {
+func poserDeclencheurs(ctx context.Context, dediee *sql.DB, tx Querier, ws string) (int, error) {
 	rows, err := dediee.QueryContext(ctx, `SELECT id, trigger_config::text, COALESCE(root_node_id, '') FROM automations
 		WHERE status = 'live' AND deleted_at IS NULL ORDER BY id`)
 	if err != nil {
@@ -596,7 +596,7 @@ func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db Querier, ws strin
 		if kind == "custom_event" && cfg.CustomEventName != nil && *cfg.CustomEventName != "" {
 			kind += "." + *cfg.CustomEventName
 		}
-		if err := sharedtriggers.Poser(ctx, db, sharedtriggers.Declencheur{AutomationID: a.id, EventKind: kind,
+		if err := sharedtriggers.Poser(ctx, tx, sharedtriggers.Declencheur{AutomationID: a.id, EventKind: kind,
 			Condition: ts.WHENClause, RootNodeID: a.root, Frequency: string(cfg.Frequency)}); err != nil {
 			return 0, fmt.Errorf("automation %s : %w", a.id, err)
 		}
@@ -627,7 +627,7 @@ func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db Querier, ws strin
 		}
 	}
 	var partages int64
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+sharedtriggers.Table+` WHERE workspace_id = $1`, ws).Scan(&partages); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+sharedtriggers.Table+` WHERE workspace_id = $1`, ws).Scan(&partages); err != nil {
 		return len(autos), err
 	}
 	if partages != int64(len(autos)) {

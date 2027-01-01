@@ -416,7 +416,10 @@ func GrantRestore(ctx context.Context, admin *sql.DB, role string) error {
 	if role == "notifuse_app" {
 		return errors.New("refus : le rôle qui sert les clients ne reçoit jamais le droit de suspendre les déclencheurs")
 	}
-	_, err := admin.ExecContext(ctx, `GRANT SET ON PARAMETER session_replication_role TO `+pq.QuoteIdentifier(role))
+	err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx, `GRANT SET ON PARAMETER session_replication_role TO `+pq.QuoteIdentifier(role))
+		return e
+	})
 	return err
 }
 

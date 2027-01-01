@@ -1,5 +1,16 @@
 # 128 · Déplacer un espace, et le ramener (base dédiée ↔ base partagée)
 
+> **PIÈGE EN TÊTE (Robert / coordinateur, 2027-01-01). Lire avant toute requête sur la base partagée.**
+> Le propriétaire de production (`notifuse`) n'est NI superutilisateur NI `BYPASSRLS`, et les tables de la base partagée sont
+> en `FORCE ROW LEVEL SECURITY` : sans `app.workspace_id` dans la session, il lit ZÉRO ligne, SANS erreur. Un export vide,
+> une comparaison 0 contre 0 et un basculement sur une base vide paraîtraient alors des succès. Le gel, lui, ne verrait
+> aucun envoi `processing`.
+> Règles : toute donnée d'un espace passe par `avecEspace` (transaction + `set_config` local) ; les objets hors RLS (registre,
+> gel, catalogue) par `avecProprietaire`. Aucune requête directe sur le propriétaire ailleurs : le test
+> `TestSharedmoveNePasteAdminNu` le vérifie. Avant toute bascule, la visibilité est contrôlée (`verifierVisibilite`) : le
+> propriétaire et la porte doivent compter pareil, table par table, et un espace vide n'est jamais un succès.
+> Les essais utilisent `monde.proprio` (propriétaire sans superutilisateur) ; `monde.admin` ne sert qu'à juger.
+
 Outil : `cmd/espace` (paquet `internal/veridian/sharedmove`). Conception : `119-base-partagee.md`.
 Statut : aller (`deplacer`) prouvé par lots ; retour (`ramener`, `nettoyer`) en cours de preuve : voir « Ce qui n'est pas prouvé ».
 

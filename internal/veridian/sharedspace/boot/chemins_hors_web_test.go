@@ -370,3 +370,28 @@ func TestVerrousDeTable_TousConnus(t *testing.T) {
 	}))
 	require.Empty(t, connus, "ne verrouillent plus de table : retirer leur ligne")
 }
+
+// Classe de défaut (propriétaire sous RLS forcée) : le propriétaire de production lit zéro ligne sans app.workspace_id.
+// Toute requête de sharedmove sur le propriétaire passe par avecEspace ou avecProprietaire (espace_tx.go) ; une requête
+// directe sur un nom de propriétaire, ailleurs, fait échouer ce test.
+func TestSharedmoveNePasteAdminNu(t *testing.T) {
+	dir := filepath.Join("../../../..", "internal/veridian/sharedmove")
+	nu := regexp.MustCompile(`\b(db|admin|Admin|prop|proprio|owner)\.(Query|QueryContext|QueryRowContext|Exec|ExecContext|Begin|BeginTx|Prepare)\(`)
+	var trouves []string
+	require.NoError(t, filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.HasSuffix(p, "espace_tx.go") {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for n, l := range strings.Split(string(b), "\n") {
+			if nu.MatchString(l) {
+				trouves = append(trouves, fmt.Sprintf("%s:%d", filepath.Base(p), n+1))
+			}
+		}
+		return nil
+	}))
+	require.Empty(t, trouves, "requête directe sur le propriétaire hors avecEspace / avecProprietaire")
+}
