@@ -206,7 +206,11 @@ func orderBy(t Table) string {
 	return strings.Join(parts, ", ")
 }
 
+// isTexte : un type texte scalaire (un tableau de texte n'a pas de collation).
 func isTexte(typ string) bool {
+	if strings.HasSuffix(typ, "[]") {
+		return false
+	}
 	return strings.HasPrefix(typ, "text") || strings.HasPrefix(typ, "character") || strings.HasPrefix(typ, "name")
 }
 

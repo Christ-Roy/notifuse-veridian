@@ -25,6 +25,14 @@ func valeurN(table string, c Column, k int, longue bool) (any, error) {
 		return fmt.Sprintf("%064x", k+1), nil
 	}
 	switch {
+	case strings.HasSuffix(typ, "[]"):
+		// tableaux d'abord : « text[] » commence par « text » mais n'est pas un texte
+		if isTexte(strings.TrimSuffix(typ, "[]")) {
+			return fmt.Sprintf(`{"a b","c\"d",""%s}`, fmt.Sprintf(`,"%d"`, k)), nil
+		}
+		if strings.HasPrefix(typ, "integer") || strings.HasPrefix(typ, "bigint") || strings.HasPrefix(typ, "smallint") {
+			return fmt.Sprintf("{%d,2}", k+1), nil
+		}
 	case isTexte(typ):
 		if longue && k == 0 && strings.HasPrefix(typ, "text") && !strings.Contains(typ, "(") {
 			// très long texte : 3 000 caractères, accents compris
@@ -62,13 +70,6 @@ func valeurN(table string, c Column, k int, longue bool) (any, error) {
 		return fmt.Sprintf("8f1e2d3c-4b5a-4f6e-8d7c-0a1b2c3d4e%02x", k), nil
 	case typ == "inet" || typ == "cidr":
 		return fmt.Sprintf("10.0.0.%d", k+1), nil
-	case strings.HasSuffix(typ, "[]"):
-		if isTexte(strings.TrimSuffix(typ, "[]")) {
-			return fmt.Sprintf(`{"a b","c\"d",""%s}`, fmt.Sprintf(`,"%d"`, k)), nil
-		}
-		if strings.HasPrefix(typ, "integer") || strings.HasPrefix(typ, "bigint") || strings.HasPrefix(typ, "smallint") {
-			return fmt.Sprintf("{%d,2}", k+1), nil
-		}
 	}
 	return nil, fmt.Errorf("%s.%s : type %q non géré par le remplissage de test", table, c.Name, typ)
 }
