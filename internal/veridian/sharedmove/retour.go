@@ -629,7 +629,6 @@ func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
 		return nil
 	}
 	var present bool
-	var present bool
 	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT to_regclass('`+sharedschema.GelTable+`') IS NOT NULL`).Scan(&present)
 	}); err != nil {
