@@ -2,7 +2,6 @@ package sharedmove
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 	"time"
 
