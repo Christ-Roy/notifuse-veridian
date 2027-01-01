@@ -243,8 +243,6 @@ const (
 	sqlRetireLot = `DELETE FROM contact_segments cs
 		USING (SELECT u.email, u.segment_id FROM unnest($1::text[], $2::text[]) AS u(email, segment_id) ORDER BY 1, 2) u
 		WHERE cs.email = u.email AND cs.segment_id = u.segment_id`
-	// marqueEmails : le tableau des contacts du paquet, posé en dernier paramètre de la requête de correspondance.
-	marqueEmails = "@@EMAILS@@"
 )
 
 // traiteLot évalue un paquet de contacts contre tous les segments, écrit leurs appartenances et retire le paquet de la file,
@@ -298,18 +296,24 @@ func (p *ContactSegmentQueueProcessor) correspondances(ctx context.Context, tx *
 		if segmentArgs == nil {
 			segmentArgs = make([]interface{}, 0)
 		}
-		sqlSegment := p.rebindPlaceholders(*segment.GeneratedSQL, len(args)+1)
-		parties = append(parties, fmt.Sprintf("SELECT '%s' AS segment_id, x.email FROM (%s) x WHERE x.email = ANY(%s)",
-			strings.ReplaceAll(segment.ID, "'", "''"), sqlSegment, marqueEmails))
-		args = append(args, segmentArgs...)
+		segID := strings.ReplaceAll(segment.ID, "'", "''")
+		for _, email := range emails {
+			// Même filtre par contact que l'ancien code : « AND email = $n » dans la requête du segment, qui ne touche que la
+			// ligne du contact. Une erreur propre à un contact ne touche ainsi que ce contact, et non toute la table.
+			filtre := fmt.Sprintf("%s AND email = $%d", *segment.GeneratedSQL, len(segmentArgs)+1)
+			filtreRebinde := p.rebindPlaceholders(filtre, len(args)+1)
+			emailIdx := len(args) + len(segmentArgs) + 1
+			args = append(args, segmentArgs...)
+			args = append(args, email)
+			parties = append(parties, fmt.Sprintf("SELECT '%s' AS segment_id, $%d::text AS email WHERE EXISTS (%s)", segID, emailIdx, filtreRebinde))
+		}
 	}
 	if len(parties) == 0 {
 		return correspond, nil
 	}
-	args = append(args, pq.Array(emails))
-	requete := strings.ReplaceAll(strings.Join(parties, " UNION ALL "), marqueEmails, fmt.Sprintf("$%d::text[]", len(args)))
 
-	rows, err := tx.QueryContext(ctx, requete, args...)
+	// Une seule requête pour tout le paquet : UNION ALL des couples segment|contact.
+	rows, err := tx.QueryContext(ctx, strings.Join(parties, " UNION ALL "), args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to evaluate segments: %w", err)
 	}
