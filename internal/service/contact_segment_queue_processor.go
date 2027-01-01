@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -49,7 +50,22 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 		return 0, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// Start a transaction to hold locks during processing
+	// Les segments se lisent AVANT la transaction. Sur la base partagée, une transaction tient une connexion : une lecture faite
+	// pendant qu'elle est ouverte en emprunte une seconde, et deux espaces dans ce cas se bloquent (fiche 119, voisins).
+	segments, err := p.segmentRepo.GetSegments(ctx, workspaceID, false)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get segments: %w", err)
+	}
+
+	// Filter for active segments only
+	activeSegments := make([]*domain.Segment, 0)
+	for _, segment := range segments {
+		if segment.Status == string(domain.SegmentStatusActive) {
+			activeSegments = append(activeSegments, segment)
+		}
+	}
+
+	// Start a transaction to hold locks during processing. Tout ce qui suit passe par CETTE connexion.
 	tx, err := workspaceDB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("failed to begin transaction: %w", err)
@@ -74,20 +90,6 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 		"count":        len(emails),
 	}).Info("Processing contact segment queue")
 
-	// Get all active segments for this workspace
-	segments, err := p.segmentRepo.GetSegments(ctx, workspaceID, false)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get segments: %w", err)
-	}
-
-	// Filter for active segments only
-	activeSegments := make([]*domain.Segment, 0)
-	for _, segment := range segments {
-		if segment.Status == string(domain.SegmentStatusActive) {
-			activeSegments = append(activeSegments, segment)
-		}
-	}
-
 	if len(activeSegments) == 0 {
 		p.logger.WithField("workspace_id", workspaceID).Debug("No active segments found, clearing queue")
 		// Remove from queue since there are no segments to update
@@ -103,9 +105,9 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 
 	processedEmails := make([]string, 0, len(emails))
 
-	// Process each queued contact
+	// Process each queued contact, dans la transaction
 	for _, email := range emails {
-		if err := p.processContact(ctx, workspaceID, workspaceDB, email, activeSegments); err != nil {
+		if err := p.processContactInTx(ctx, workspaceID, tx, email, activeSegments); err != nil {
 			p.logger.WithFields(map[string]interface{}{
 				"email": email,
 				"error": err.Error(),
@@ -207,15 +209,59 @@ func (p *ContactSegmentQueueProcessor) removeBatchFromQueueInTx(ctx context.Cont
 	return nil
 }
 
-// processContact processes a single contact against all segments
-// Uses a single query to evaluate all segments at once for better performance
-func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, workspaceID string, workspaceDB *sql.DB, email string, segments []*domain.Segment) error {
+// Écritures d'appartenance : dans la transaction de la file, sous un point de sauvegarde chacune. Une écriture qui échoue est
+// journalisée et n'abîme pas la suite, comme le faisait une connexion à part (une écriture réussit ou échoue seule).
+const (
+	sqlAjouteAuSegment = `INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT ON CONSTRAINT contact_segments_pkey
+		DO UPDATE SET version = $3, computed_at = $5`
+	sqlRetireDuSegment = `DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`
+)
+
+// processContactInTx évalue un contact contre tous les segments et met ses appartenances à jour, dans la transaction donnée.
+// Aucune connexion n'est empruntée en dehors d'elle.
+func (p *ContactSegmentQueueProcessor) processContactInTx(ctx context.Context, workspaceID string, tx *sql.Tx, email string, segments []*domain.Segment) error {
 	if len(segments) == 0 {
 		return nil
 	}
 
-	// Build a single query that checks all segments at once using UNION ALL
-	// Each segment's stored SQL is used to check if the contact matches
+	fullQuery, allArgs, ok := p.buildMatchQuery(email, segments)
+	if !ok {
+		return nil
+	}
+
+	matching, err := p.matchingSegmentsInTx(ctx, tx, fullQuery, allArgs)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	for _, segment := range segments {
+		if matching[segment.ID] {
+			if err := sousPointDeSauvegarde(ctx, tx, sqlAjouteAuSegment, email, segment.ID, segment.Version, now, now); err != nil {
+				p.logger.WithFields(map[string]interface{}{
+					"segment_id": segment.ID,
+					"email":      email,
+					"workspace":  workspaceID,
+					"error":      err.Error(),
+				}).Warn("Failed to add contact to segment")
+			}
+		} else {
+			if err := sousPointDeSauvegarde(ctx, tx, sqlRetireDuSegment, email, segment.ID); err != nil {
+				// It's OK if the contact wasn't in the segment, ignore the error
+				p.logger.WithFields(map[string]interface{}{
+					"segment_id": segment.ID,
+					"email":      email,
+				}).Debug("Contact not in segment or already removed")
+			}
+		}
+	}
+	return nil
+}
+
+// buildMatchQuery assemble, pour un contact, la requête qui rend les segments auxquels il appartient. ok=false : aucun segment évaluable.
+func (p *ContactSegmentQueueProcessor) buildMatchQuery(email string, segments []*domain.Segment) (string, []interface{}, bool) {
 	var queryParts []string
 	var allArgs []interface{}
 	argOffset := 1
@@ -250,7 +296,7 @@ func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, works
 	}
 
 	if len(queryParts) == 0 {
-		return nil
+		return "", nil, false
 	}
 
 	// Combine all parts with UNION ALL
@@ -258,53 +304,58 @@ func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, works
 	for i := 1; i < len(queryParts); i++ {
 		fullQuery += " UNION ALL (" + queryParts[i] + ")"
 	}
+	return fullQuery, allArgs, true
+}
 
-	// Execute the combined query to get all matching segment IDs
-	rows, err := workspaceDB.QueryContext(ctx, fullQuery, allArgs...)
+// matchingSegmentsInTx rend les identifiants des segments qui correspondent. La lecture est sous un point de sauvegarde : son
+// échec n'abîme pas la transaction, le contact reste en file et sera repris.
+func (p *ContactSegmentQueueProcessor) matchingSegmentsInTx(ctx context.Context, tx *sql.Tx, query string, args []interface{}) (map[string]bool, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT segment_lecture"); err != nil {
+		return nil, err
+	}
+	matching := make(map[string]bool)
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err == nil {
+		for rows.Next() {
+			var segmentID string
+			if err = rows.Scan(&segmentID); err != nil {
+				break
+			}
+			matching[segmentID] = true
+		}
+		if err == nil {
+			err = rows.Err()
+		}
+		// Fermée AVANT toute écriture : une même connexion ne porte pas une lecture ouverte et une écriture.
+		if cerr := rows.Close(); err == nil {
+			err = cerr
+		}
+	}
 	if err != nil {
-		return fmt.Errorf("failed to evaluate segments: %w", err)
-	}
-	defer func() {
-		_ = rows.Close()
-	}()
-
-	matchingSegments := make(map[string]bool)
-	for rows.Next() {
-		var segmentID string
-		if err := rows.Scan(&segmentID); err != nil {
-			return fmt.Errorf("failed to scan segment ID: %w", err)
+		if _, rerr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT segment_lecture"); rerr != nil {
+			return nil, rerr
 		}
-		matchingSegments[segmentID] = true
+		return nil, fmt.Errorf("failed to evaluate segments: %w", err)
 	}
-
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("error iterating segment matches: %w", err)
+	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT segment_lecture"); err != nil {
+		return nil, err
 	}
+	return matching, nil
+}
 
-	// Now update segment memberships based on matches
-	for _, segment := range segments {
-		if matchingSegments[segment.ID] {
-			// Contact matches - add to segment
-			if err := p.segmentRepo.AddContactToSegment(ctx, workspaceID, email, segment.ID, segment.Version); err != nil {
-				p.logger.WithFields(map[string]interface{}{
-					"segment_id": segment.ID,
-					"email":      email,
-					"error":      err.Error(),
-				}).Warn("Failed to add contact to segment")
-			}
-		} else {
-			// Contact doesn't match - remove from segment if exists
-			if err := p.segmentRepo.RemoveContactFromSegment(ctx, workspaceID, email, segment.ID); err != nil {
-				// It's OK if the contact wasn't in the segment, ignore the error
-				p.logger.WithFields(map[string]interface{}{
-					"segment_id": segment.ID,
-					"email":      email,
-				}).Debug("Contact not in segment or already removed")
-			}
+// sousPointDeSauvegarde exécute une écriture sous un point de sauvegarde : en cas d'échec, la transaction revient à l'état d'avant.
+func sousPointDeSauvegarde(ctx context.Context, tx *sql.Tx, query string, args ...interface{}) error {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT segment_ecriture"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		if _, rerr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT segment_ecriture"); rerr != nil {
+			return rerr
 		}
+		return err
 	}
-
-	return nil
+	_, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT segment_ecriture")
+	return err
 }
 
 // rebindPlaceholders rebinds SQL placeholders starting from the given offset

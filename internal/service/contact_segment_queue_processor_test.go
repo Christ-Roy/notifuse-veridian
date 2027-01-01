@@ -97,6 +97,8 @@ func TestContactSegmentQueueProcessor_ProcessQueue_BeginTxError(t *testing.T) {
 	assert.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
+	mockSegmentRepo.EXPECT().GetSegments(ctx, "workspace1", false).Return(nil, nil)
+
 	mock.ExpectBegin().WillReturnError(errors.New("begin tx failed"))
 
 	mockWorkspaceRepo.EXPECT().
@@ -132,6 +134,7 @@ func TestContactSegmentQueueProcessor_ProcessQueue_NoPendingContacts(t *testing.
 	)
 
 	ctx := context.Background()
+	mockSegmentRepo.EXPECT().GetSegments(ctx, "workspace1", false).Return(nil, nil)
 
 	// Create a mock DB
 	db, mock, err := sqlmock.New()
@@ -177,27 +180,15 @@ func TestContactSegmentQueueProcessor_ProcessQueue_GetSegmentsError(t *testing.T
 	)
 
 	ctx := context.Background()
-
-	// Create a mock DB
 	db, mock, err := sqlmock.New()
-	var count int
 	assert.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	mock.ExpectBegin()
-	rows := sqlmock.NewRows([]string{"email"}).AddRow("test@test.com")
-	mock.ExpectQuery("SELECT email").WillReturnRows(rows)
-	mock.ExpectRollback()
+	mockWorkspaceRepo.EXPECT().GetConnection(ctx, "workspace1").Return(db, nil)
+	mockSegmentRepo.EXPECT().GetSegments(ctx, "workspace1", false).Return(nil, errors.New("segments unavailable"))
 
-	mockWorkspaceRepo.EXPECT().
-		GetConnection(ctx, "workspace1").
-		Return(db, nil)
-
-	mockSegmentRepo.EXPECT().
-		GetSegments(ctx, "workspace1", false).
-		Return(nil, errors.New("db error"))
-
-	count, err = processor.ProcessQueue(ctx, "workspace1")
+	// Les segments se lisent avant la transaction : aucune transaction ne doit s'ouvrir.
+	count, err := processor.ProcessQueue(ctx, "workspace1")
 	assert.Error(t, err)
 	assert.Equal(t, 0, count)
 	assert.Contains(t, err.Error(), "failed to get segments")
@@ -280,14 +271,10 @@ func TestContactSegmentQueueProcessor_ProcessQueue_Success(t *testing.T) {
 	)
 
 	ctx := context.Background()
-
-	// Create a mock DB
 	db, mock, err := sqlmock.New()
-	var count int
 	assert.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	// Setup segment
 	sql := "SELECT email FROM contacts WHERE email LIKE $1"
 	segment := &domain.Segment{
 		ID:            "segment1",
@@ -297,33 +284,24 @@ func TestContactSegmentQueueProcessor_ProcessQueue_Success(t *testing.T) {
 		GeneratedSQL:  &sql,
 		GeneratedArgs: domain.JSONArray{"%test%"},
 	}
+	ok := sqlmock.NewResult(0, 0)
 
+	// Toute la file passe par la transaction : point de sauvegarde pour la lecture, un pour l'écriture, puis la suppression.
 	mock.ExpectBegin()
-	// Mock getting pending emails
-	emailRows := sqlmock.NewRows([]string{"email"}).AddRow("test@test.com")
-	mock.ExpectQuery("SELECT email").WillReturnRows(emailRows)
-
-	// Mock segment evaluation query
-	segmentRows := sqlmock.NewRows([]string{"segment_id"}).AddRow("segment1")
-	mock.ExpectQuery("SELECT 'segment1' as segment_id").WillReturnRows(segmentRows)
-
-	// Mock delete from queue
+	mock.ExpectQuery("SELECT email").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("test@test.com"))
+	mock.ExpectExec("SAVEPOINT segment_lecture").WillReturnResult(ok)
+	mock.ExpectQuery("SELECT 'segment1' as segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id"}).AddRow("segment1"))
+	mock.ExpectExec("RELEASE SAVEPOINT segment_lecture").WillReturnResult(ok)
+	mock.ExpectExec("SAVEPOINT segment_ecriture").WillReturnResult(ok)
+	mock.ExpectExec("INSERT INTO contact_segments").WillReturnResult(ok)
+	mock.ExpectExec("RELEASE SAVEPOINT segment_ecriture").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	mockWorkspaceRepo.EXPECT().
-		GetConnection(ctx, "workspace1").
-		Return(db, nil)
+	mockWorkspaceRepo.EXPECT().GetConnection(ctx, "workspace1").Return(db, nil)
+	mockSegmentRepo.EXPECT().GetSegments(ctx, "workspace1", false).Return([]*domain.Segment{segment}, nil)
 
-	mockSegmentRepo.EXPECT().
-		GetSegments(ctx, "workspace1", false).
-		Return([]*domain.Segment{segment}, nil)
-
-	mockSegmentRepo.EXPECT().
-		AddContactToSegment(ctx, "workspace1", "test@test.com", "segment1", int64(1)).
-		Return(nil)
-
-	count, err = processor.ProcessQueue(ctx, "workspace1")
+	count, err := processor.ProcessQueue(ctx, "workspace1")
 	assert.NoError(t, err)
 	assert.Equal(t, 1, count)
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -353,14 +331,10 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveFromSegment(t *testing.
 	)
 
 	ctx := context.Background()
-
-	// Create a mock DB
 	db, mock, err := sqlmock.New()
-	var count int
 	assert.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	// Setup segment
 	sql := "SELECT email FROM contacts WHERE email LIKE $1"
 	segment := &domain.Segment{
 		ID:            "segment1",
@@ -370,33 +344,24 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveFromSegment(t *testing.
 		GeneratedSQL:  &sql,
 		GeneratedArgs: domain.JSONArray{"%test%"},
 	}
+	ok := sqlmock.NewResult(0, 0)
 
 	mock.ExpectBegin()
-	// Mock getting pending emails
-	emailRows := sqlmock.NewRows([]string{"email"}).AddRow("test@test.com")
-	mock.ExpectQuery("SELECT email").WillReturnRows(emailRows)
-
-	// Mock segment evaluation query - no rows returned means contact doesn't match
-	segmentRows := sqlmock.NewRows([]string{"segment_id"})
-	mock.ExpectQuery("SELECT 'segment1' as segment_id").WillReturnRows(segmentRows)
-
-	// Mock delete from queue
+	mock.ExpectQuery("SELECT email").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("test@test.com"))
+	// Aucune ligne : le contact ne correspond pas, son appartenance est retirée dans la transaction.
+	mock.ExpectExec("SAVEPOINT segment_lecture").WillReturnResult(ok)
+	mock.ExpectQuery("SELECT 'segment1' as segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id"}))
+	mock.ExpectExec("RELEASE SAVEPOINT segment_lecture").WillReturnResult(ok)
+	mock.ExpectExec("SAVEPOINT segment_ecriture").WillReturnResult(ok)
+	mock.ExpectExec("DELETE FROM contact_segments").WillReturnResult(ok)
+	mock.ExpectExec("RELEASE SAVEPOINT segment_ecriture").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	mockWorkspaceRepo.EXPECT().
-		GetConnection(ctx, "workspace1").
-		Return(db, nil)
+	mockWorkspaceRepo.EXPECT().GetConnection(ctx, "workspace1").Return(db, nil)
+	mockSegmentRepo.EXPECT().GetSegments(ctx, "workspace1", false).Return([]*domain.Segment{segment}, nil)
 
-	mockSegmentRepo.EXPECT().
-		GetSegments(ctx, "workspace1", false).
-		Return([]*domain.Segment{segment}, nil)
-
-	mockSegmentRepo.EXPECT().
-		RemoveContactFromSegment(ctx, "workspace1", "test@test.com", "segment1").
-		Return(nil)
-
-	count, err = processor.ProcessQueue(ctx, "workspace1")
+	count, err := processor.ProcessQueue(ctx, "workspace1")
 	assert.NoError(t, err)
 	assert.Equal(t, 1, count)
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -427,14 +392,10 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveBatchError(t *testing.T
 	)
 
 	ctx := context.Background()
-
-	// Create a mock DB
 	db, mock, err := sqlmock.New()
-	var count int
 	assert.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	// Setup segment
 	sql := "SELECT email FROM contacts WHERE email LIKE $1"
 	segment := &domain.Segment{
 		ID:            "segment1",
@@ -444,30 +405,23 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveBatchError(t *testing.T
 		GeneratedSQL:  &sql,
 		GeneratedArgs: domain.JSONArray{"%test%"},
 	}
+	ok := sqlmock.NewResult(0, 0)
 
 	mock.ExpectBegin()
-	emailRows := sqlmock.NewRows([]string{"email"}).AddRow("test@test.com")
-	mock.ExpectQuery("SELECT email").WillReturnRows(emailRows)
-
-	segmentRows := sqlmock.NewRows([]string{"segment_id"}).AddRow("segment1")
-	mock.ExpectQuery("SELECT 'segment1' as segment_id").WillReturnRows(segmentRows)
-
+	mock.ExpectQuery("SELECT email").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("test@test.com"))
+	mock.ExpectExec("SAVEPOINT segment_lecture").WillReturnResult(ok)
+	mock.ExpectQuery("SELECT 'segment1' as segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id"}).AddRow("segment1"))
+	mock.ExpectExec("RELEASE SAVEPOINT segment_lecture").WillReturnResult(ok)
+	mock.ExpectExec("SAVEPOINT segment_ecriture").WillReturnResult(ok)
+	mock.ExpectExec("INSERT INTO contact_segments").WillReturnResult(ok)
+	mock.ExpectExec("RELEASE SAVEPOINT segment_ecriture").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnError(errors.New("delete failed"))
 	mock.ExpectRollback()
 
-	mockWorkspaceRepo.EXPECT().
-		GetConnection(ctx, "workspace1").
-		Return(db, nil)
+	mockWorkspaceRepo.EXPECT().GetConnection(ctx, "workspace1").Return(db, nil)
+	mockSegmentRepo.EXPECT().GetSegments(ctx, "workspace1", false).Return([]*domain.Segment{segment}, nil)
 
-	mockSegmentRepo.EXPECT().
-		GetSegments(ctx, "workspace1", false).
-		Return([]*domain.Segment{segment}, nil)
-
-	mockSegmentRepo.EXPECT().
-		AddContactToSegment(ctx, "workspace1", "test@test.com", "segment1", int64(1)).
-		Return(nil)
-
-	count, err = processor.ProcessQueue(ctx, "workspace1")
+	count, err := processor.ProcessQueue(ctx, "workspace1")
 	assert.Error(t, err)
 	assert.Equal(t, 0, count)
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -495,7 +449,7 @@ func TestContactSegmentQueueProcessor_ProcessContact_NoSegments(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer func() { _ = db.Close() }()
 
-	err := processor.processContact(ctx, "workspace1", db, "test@test.com", []*domain.Segment{})
+	err := processor.processContactInTx(ctx, "workspace1", nil, "test@test.com", []*domain.Segment{})
 	assert.NoError(t, err)
 }
 
@@ -532,7 +486,7 @@ func TestContactSegmentQueueProcessor_ProcessContact_NoGeneratedSQL(t *testing.T
 		GeneratedSQL: nil, // No SQL
 	}
 
-	err := processor.processContact(ctx, "workspace1", db, "test@test.com", []*domain.Segment{segment})
+	err := processor.processContactInTx(ctx, "workspace1", nil, "test@test.com", []*domain.Segment{segment})
 	assert.NoError(t, err)
 }
 
