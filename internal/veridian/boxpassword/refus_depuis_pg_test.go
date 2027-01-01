@@ -128,3 +128,15 @@ func TestRefusDepuis_RefusAnterieurReprisAuDernierPassage(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, got, "ancienne")
 }
+
+// Une ligne sans date (écrite sans la colonne, ou par un ancien binaire) n'est jamais rendue : dans le doute, aucune retenue.
+func TestRefusDepuis_LigneSansDateNonRendue(t *testing.T) {
+	ctx := context.Background()
+	db := migratedRefus(t)
+	_, err := db.Exec(`INSERT INTO veridian_box_refusal (integration_id, fingerprint, refusals, next_try_at)
+		VALUES ('sans-date', REPEAT('b', 64), 2, clock_timestamp() + interval '1 hour')`)
+	require.NoError(t, err)
+	got, err := repository.NewVeridianBoxRefusalRepositoryWithDB(db).BoxRefusedSince(ctx, "ws")
+	require.NoError(t, err)
+	require.NotContains(t, got, "sans-date")
+}
