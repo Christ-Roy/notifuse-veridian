@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -161,5 +162,11 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 	require.Greater(t, lues.Load(), int64(500), "l'épreuve a vraiment lu")
 	require.Greater(t, reussis.Load(), int64(espaces*gestes/2), "l'épreuve a vraiment travaillé")
 	require.Greater(t, count(t, nu, `SELECT COUNT(DISTINCT workspace_id) FROM c`), espaces*9/10)
-	require.Zero(t, pool.Stats().InUse)
+	// Une transaction annulée par son contexte se referme en arrière-plan (database/sql) : bientôt zéro, et pour de bon.
+	if !assert.Eventually(t, func() bool { return pool.Stats().InUse == 0 }, 10*time.Second, 20*time.Millisecond) {
+		t.Fatalf("connexions jamais rendues : %+v", pool.Stats())
+	}
+	for i := 0; i < connexions; i++ { // et toutes resservent
+		require.NoError(t, espace(fmt.Sprintf("apres-%d", i)).QueryRow(`SELECT 1`).Scan(new(int)))
+	}
 }
