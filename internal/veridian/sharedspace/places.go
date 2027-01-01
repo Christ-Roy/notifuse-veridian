@@ -139,6 +139,18 @@ func Erase(ctx context.Context, system *sql.DB, workspaceID string) (known bool,
 		return false, fmt.Errorf("effacement de l'espace : %w", err)
 	}
 	n, err := res.RowsAffected()
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	// Espace ramené : sa ligne de placement a été retirée au retour, mais ses anciennes lignes restent dans la partagée
+	// tant qu'un résidu le dit. La marque d'effacement est reposée ici, pour que le balayage les efface aussi.
+	res, err = system.ExecContext(ctx, `INSERT INTO veridian_espace_partage (workspace_id, etat, efface_le)
+		SELECT workspace_id, 'efface', NOW() FROM veridian_espace_residu WHERE workspace_id = $1
+		ON CONFLICT (workspace_id) DO UPDATE SET etat = 'efface', efface_le = COALESCE(veridian_espace_partage.efface_le, NOW())`, workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("marque d'effacement d'un espace ramené : %w", err)
+	}
+	n, err = res.RowsAffected()
 	return n > 0, err
 }
 

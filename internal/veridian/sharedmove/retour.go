@@ -624,18 +624,25 @@ func basculerRetour(ctx context.Context, sys *sql.DB, ws, outil string) (bool, e
 // LeverGelsPartagesEchus : un gel partagé dont le bail est échu (ou absent) et dont l'espace est encore partagé est levé,
 // TOUJOURS ; son état part avec lui (copie périmée). Un espace basculé garde son gel. À appeler par la maintenance.
 func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
+	_, err := LeverGelsPartagesEchusLeves(ctx, sys, admin)
+	return err
+}
+
+// LeverGelsPartagesEchusLeves : comme LeverGelsPartagesEchus, et rend les espaces dont le gel a été levé (pour le journal).
+func LeverGelsPartagesEchusLeves(ctx context.Context, sys, admin *sql.DB) ([]string, error) {
+	var leves []string
 	// Pas de partagée configurée, ou pas encore de table de gel : aucun gel partagé n'existe, rien à lever.
 	if admin == nil {
-		return nil
+		return nil, nil
 	}
 	var present bool
 	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT to_regclass('`+sharedschema.GelTable+`') IS NOT NULL`).Scan(&present)
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	if !present {
-		return nil
+		return nil, nil
 	}
 	var ws []string
 	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
@@ -653,28 +660,29 @@ func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
 		}
 		return rows.Err()
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	for _, w := range ws {
 		var bailValide, posee bool
 		if err := sys.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM veridian_espace_bail WHERE workspace_id = $1 AND echeance > now())`, w).Scan(&bailValide); err != nil {
-			return err
+			return leves, err
 		}
 		if bailValide {
 			continue
 		}
 		if err := sys.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM veridian_espace_partage WHERE workspace_id = $1)`, w).Scan(&posee); err != nil {
-			return err
+			return leves, err
 		}
 		if !posee {
 			continue // basculé : le gel reste
 		}
 		if err := leverGelEtEtat(ctx, admin, sys, w); err != nil {
-			return fmt.Errorf("levée du gel de %s : %w", w, err)
+			return leves, fmt.Errorf("levée du gel de %s : %w", w, err)
 		}
+		leves = append(leves, w)
 		_, _ = sys.ExecContext(ctx, `DELETE FROM veridian_espace_bail WHERE workspace_id = $1 AND echeance <= now()`, w)
 	}
-	return nil
+	return leves, nil
 }
 
 // NettoyerResidu retire les lignes partagées d'un espace ramené. Refuse si l'espace est placé, si un bail le tient, ou si
