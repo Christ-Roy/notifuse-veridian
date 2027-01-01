@@ -1,0 +1,270 @@
+package boot_test
+
+// Fiche 132, couche HTTP : les VRAIS handlers (Enregistrer) sur la VRAIE base. Seule l'identité est fournie par un faux :
+// membre, droit de lecture, droit d'écriture, clé d'API. Chaque code annoncé est joué ; aucun envoi de mail.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/mailbox/mailapi"
+	"github.com/Notifuse/notifuse/internal/veridian/mailbox/module"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
+	"github.com/Notifuse/notifuse/internal/veridian/recontact"
+	"github.com/Notifuse/notifuse/pkg/logger"
+)
+
+// faux : l'identité d'un appelant, selon son rôle. membre : humain sans droit d'écriture ; admin : humain administrateur ;
+// cle : clé d'API (lecture seule) ; sans_droit : membre sans droit de lecture ; dehors : pas membre.
+type faux struct{ role string }
+
+func (f faux) AuthenticateUserForWorkspace(ctx context.Context, _ string) (context.Context, *domain.User, *domain.UserWorkspace, error) {
+	switch f.role {
+	case "dehors":
+		return ctx, nil, nil, errors.New("pas membre")
+	case "cle":
+		return ctx, &domain.User{ID: "cle-1", Email: "cle@exemple.test", Type: domain.UserTypeAPIKey}, &domain.UserWorkspace{Role: domain.VeridianRoleMember}, nil
+	case "admin":
+		return ctx, &domain.User{ID: "adm-1", Email: "admin@exemple.test", Type: domain.UserTypeUser}, &domain.UserWorkspace{Role: domain.VeridianRoleOwner}, nil
+	default: // membre, sans_droit
+		return ctx, &domain.User{ID: "mem-1", Email: "membre@exemple.test", Type: domain.UserTypeUser}, &domain.UserWorkspace{Role: domain.VeridianRoleMember}, nil
+	}
+}
+
+func (f faux) Authorize(ctx context.Context, _ string, _ domain.PermissionResource, perm domain.PermissionType) (context.Context, mailapi.Actor, error) {
+	refus := errors.New("droit refusé")
+	switch f.role {
+	case "dehors", "sans_droit":
+		return ctx, mailapi.Actor{}, refus
+	case "cle":
+		if perm == domain.PermissionTypeRead {
+			return ctx, mailapi.Actor{Kind: "agent"}, nil
+		}
+		return ctx, mailapi.Actor{}, refus
+	case "admin":
+		return ctx, mailapi.Actor{Kind: "humain", Owner: true}, nil
+	default: // membre : lecture oui, écriture non
+		if perm == domain.PermissionTypeRead {
+			return ctx, mailapi.Actor{Kind: "humain"}, nil
+		}
+		return ctx, mailapi.Actor{}, refus
+	}
+}
+
+var _ mailapi.Authorizer = faux{}
+
+// serveur monte les routes « Recontacter » avec l'identité du rôle donné, sur l'espace donné.
+func serveur(m *monde, role string, maintenant time.Time) http.Handler {
+	mux := http.NewServeMux()
+	recontact.Enregistrer(mux, recontact.Deps{
+		Repo: m.espace, Membre: faux{role: role}, Authz: faux{role: role},
+		Box: module.NewStore(m.espace), Log: logger.NewLogger(),
+		Horloge: func() time.Time { return maintenant },
+	})
+	return mux
+}
+
+func appel(h http.Handler, method, chemin, corps string) (int, string) {
+	req := httptest.NewRequest(method, chemin, strings.NewReader(corps))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// codeErreur lit le code stable d'un refus.
+func codeErreur(t *testing.T, corps string) string {
+	t.Helper()
+	var m map[string]string
+	require.NoError(t, json.Unmarshal([]byte(corps), &m), corps)
+	return m["code"]
+}
+
+var maintenantTest = time.Date(2027, time.January, 1, 10, 0, 0, 0, time.UTC)
+
+// Liste : codes, forme du 200, et absence de texte pour qui ne peut pas le lire.
+func TestHTTP_Liste(t *testing.T) {
+	m, _ := espaceAvecReponse(t, "http-liste")
+	// Réponse « plus tard » sans date : elle figure dans « sans date », avec sa suggestion pour qui peut lire.
+	reponseAvecTexte(t, m, "http-liste", "rep-texte", "Rappelez-moi en mars, merci.", "plus_tard", time.Now().UTC().Add(-time.Minute))
+	chemin := "/api/veridian/contacts.aRecontacter?workspace_id=http-liste&jour=2027-01-01"
+
+	code, _ := appel(serveur(m, "dehors", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusForbidden, code)
+	code, corps := appel(serveur(m, "dehors", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, "acces", codeErreur(t, corps))
+
+	code, corps = appel(serveur(m, "sans_droit", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "droit", codeErreur(t, corps))
+
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, "/api/veridian/contacts.aRecontacter", "")
+	require.Equal(t, http.StatusBadRequest, code, "workspace_id absent")
+	require.Equal(t, "parametres", codeErreur(t, corps))
+
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, "/api/veridian/contacts.aRecontacter?workspace_id=http-liste&jour=2027-13-45", "")
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "parametres", codeErreur(t, corps))
+
+	code, _ = appel(serveur(m, "membre", maintenantTest), http.MethodPost, chemin, "")
+	require.Equal(t, http.StatusMethodNotAllowed, code, "méthode fausse refusée")
+
+	// Un lecteur humain voit le texte et la suggestion.
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusOK, code, corps)
+	var forme map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(corps), &forme))
+	require.ElementsMatch(t, []string{"jour", "dues", "sans_date", "compte"}, keysOf(forme), "forme du 200 de la liste")
+	require.Contains(t, corps, `"reponse":`, "le lecteur voit le texte")
+	require.Contains(t, corps, `"suggestion":`, "le lecteur voit la suggestion")
+
+	// Une clé d'API peut lister, mais ne voit ni texte, ni suggestion, ni identifiant de message (corps brut).
+	code, corps = appel(serveur(m, "cle", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusOK, code, corps)
+	for _, interdit := range []string{`"reponse":`, `"suggestion":`, `"reponse_message_id":`} {
+		require.NotContains(t, corps, interdit, "pour qui ne peut pas lire : %s absent du corps brut", interdit)
+	}
+	require.Contains(t, corps, `"email":"`+communMail+`"`, "la personne reste visible sans son texte")
+}
+
+// Comptage : code, forme du 200, refus, méthode.
+func TestHTTP_Compte(t *testing.T) {
+	m, _ := espaceAvecReponse(t, "http-compte")
+	chemin := "/api/veridian/contacts.aRecontacter.compte?workspace_id=http-compte&jour=2027-01-01"
+	code, corps := appel(serveur(m, "sans_droit", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "droit", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusOK, code, corps)
+	var forme map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(corps), &forme))
+	require.ElementsMatch(t, []string{"jour", "dues", "sans_date"}, keysOf(forme), "forme du 200 du comptage")
+	code, _ = appel(serveur(m, "membre", maintenantTest), http.MethodPost, chemin, "")
+	require.Equal(t, http.StatusMethodNotAllowed, code)
+}
+
+// Pose de date : chaque refus et le 200 exact.
+func TestHTTP_PoseDeDate(t *testing.T) {
+	route := "/api/veridian/contacts.recontacter"
+	corpsDate := `{"workspace_id":"%s","email":"` + communMail + `","date":"2027-03-01"}`
+
+	m, _ := espaceAvecReponse(t, "http-pose")
+	code, corps := appel(serveur(m, "membre", maintenantTest), http.MethodPost, route, `{pas du json`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "corps_invalide", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-pose","email":"","date":"2027-03-01"}`)
+	require.Equal(t, "parametres", codeErreur(t, corps), "code %d", code)
+	code, corps = appel(serveur(m, "dehors", maintenantTest), http.MethodPost, route, strings.Replace(corpsDate, "%s", "http-pose", 1))
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "acces", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "cle", maintenantTest), http.MethodPost, route, strings.Replace(corpsDate, "%s", "http-pose", 1))
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "cle_api", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodPost, route, strings.Replace(corpsDate, "%s", "http-pose", 1))
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "droit", codeErreur(t, corps), "un membre sans écriture ne pose pas de date")
+	code, corps = appel(serveur(m, "admin", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-pose","email":"`+communMail+`","date":"2027-13-45"}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "date", codeErreur(t, corps))
+
+	// 200 exact : la date posée et rien d'autre.
+	code, corps = appel(serveur(m, "admin", maintenantTest), http.MethodPost, route, strings.Replace(corpsDate, "%s", "http-pose", 1))
+	require.Equal(t, http.StatusOK, code, corps)
+	require.JSONEq(t, `{"date_posee":"2027-03-01"}`, corps)
+	code, corps = appel(serveur(m, "admin", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-pose","email":"`+communMail+`","retirer":true}`)
+	require.Equal(t, http.StatusOK, code)
+	require.JSONEq(t, `{"date_posee":null}`, corps)
+	code, _ = appel(serveur(m, "admin", maintenantTest), http.MethodGet, route, "")
+	require.Equal(t, http.StatusMethodNotAllowed, code)
+
+	// Opposée : 409 opposition_active.
+	mo, dbo := espaceAvecReponse(t, "http-pose-opp")
+	_, err := opposition.Record(context.Background(), dbo, communMail, "recu", opposition.MotifNePlusEcrire, "phrase", time.Now())
+	require.NoError(t, err)
+	code, corps = appel(serveur(mo, "admin", maintenantTest), http.MethodPost, route, strings.Replace(corpsDate, "%s", "http-pose-opp", 1))
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, "opposition_active", codeErreur(t, corps))
+
+	// Sans réponse : 409 pas_de_reponse.
+	mr, dbr := espaceAvecReponse(t, "http-pose-sans")
+	_, err = dbr.Exec(`DELETE FROM veridian_contact_reply WHERE contact_email = $1`, communMail)
+	require.NoError(t, err)
+	code, corps = appel(serveur(mr, "admin", maintenantTest), http.MethodPost, route, strings.Replace(corpsDate, "%s", "http-pose-sans", 1))
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, "pas_de_reponse", codeErreur(t, corps))
+}
+
+// Levée : chaque refus et le 200 exact.
+func TestHTTP_Levee(t *testing.T) {
+	route := "/api/veridian/contacts.lever"
+
+	m, _ := espaceAvecReponse(t, "http-levee")
+	code, corps := appel(serveur(m, "admin", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee","email":"`+communMail+`","confirme":false}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "confirmation", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee","email":"`+communMail+`","confirme":true}`)
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "droit", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "cle", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee","email":"`+communMail+`","confirme":true}`)
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "cle_api", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "dehors", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee","email":"`+communMail+`","confirme":true}`)
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, "acces", codeErreur(t, corps))
+	code, corps = appel(serveur(m, "admin", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee","email":"`+communMail+`","confirme":true}`)
+	require.Equal(t, http.StatusOK, code, corps)
+	require.JSONEq(t, `{"levee":true,"par":"admin@exemple.test"}`, corps)
+	code, _ = appel(serveur(m, "admin", maintenantTest), http.MethodGet, route, "")
+	require.Equal(t, http.StatusMethodNotAllowed, code)
+
+	mo, dbo := espaceAvecReponse(t, "http-levee-opp")
+	_, err := opposition.Record(context.Background(), dbo, communMail, "recu", opposition.MotifNePlusEcrire, "phrase", time.Now())
+	require.NoError(t, err)
+	code, corps = appel(serveur(mo, "admin", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee-opp","email":"`+communMail+`","confirme":true}`)
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, "opposition_active", codeErreur(t, corps))
+
+	mr, dbr := espaceAvecReponse(t, "http-levee-sans")
+	_, err = dbr.Exec(`DELETE FROM veridian_contact_reply WHERE contact_email = $1`, communMail)
+	require.NoError(t, err)
+	code, corps = appel(serveur(mr, "admin", maintenantTest), http.MethodPost, route, `{"workspace_id":"http-levee-sans","email":"`+communMail+`","confirme":true}`)
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, "pas_de_reponse", codeErreur(t, corps))
+}
+
+// Le jour : le fuseau de l'espace, pas UTC. 23 h 30 UTC = 00 h 30 à Paris le jour suivant.
+func TestHTTP_JourDansLeFuseauDeLEspace(t *testing.T) {
+	soir := time.Date(2026, time.December, 31, 23, 30, 0, 0, time.UTC)
+	chemin := func(ws string) string { return "/api/veridian/contacts.aRecontacter?workspace_id=" + ws }
+
+	mParis, dbParis := espaceAvecReponseFuseau(t, "jour-paris", "Europe/Paris")
+	require.NoError(t, recontact.PoseDate(context.Background(), dbParis, communMail, jourDe(2027, time.January, 1), "admin@exemple.test", time.Now()))
+	code, corps := appel(serveur(mParis, "membre", soir), http.MethodGet, chemin("jour-paris"), "")
+	require.Equal(t, http.StatusOK, code, corps)
+	require.Contains(t, corps, `"jour":"2027-01-01"`, "Paris : c'est déjà le 1er janvier")
+	require.Contains(t, corps, `"email":"`+communMail+`"`, "Paris : la date du 1er janvier est échue")
+
+	mUTC, dbUTC := espaceAvecReponseFuseau(t, "jour-utc", "UTC")
+	require.NoError(t, recontact.PoseDate(context.Background(), dbUTC, communMail, jourDe(2027, time.January, 1), "admin@exemple.test", time.Now()))
+	code, corps = appel(serveur(mUTC, "membre", soir), http.MethodGet, chemin("jour-utc"), "")
+	require.Equal(t, http.StatusOK, code, corps)
+	require.Contains(t, corps, `"jour":"2026-12-31"`, "UTC : encore le 31 décembre")
+	require.NotContains(t, corps, `"email":"`+communMail+`"`, "UTC : la date du 1er janvier n'est pas encore échue")
+}
+
+func keysOf(m map[string]json.RawMessage) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+

@@ -22,14 +22,18 @@ directement, `MarkReplied` range « vide » comme humain), rien, mail de confian
 ## reply_branch : erreur de lecture
 C'est un AIGUILLAGE, pas une garde. Une lecture en échec rend l'erreur (`handleError` : `retry_count`, `scheduled_at`,
 échec ordinaire après `MaxRetries`) ; personne n'est rangé côté « a répondu » par une base muette.
-Essais : `internal/service/automation_node_executor_test.go` (erreur rendue, erreur puis lecture bonne, erreurs répétées).
+Essais unitaires : `internal/service/automation_node_executor_test.go` (erreur rendue, erreur puis lecture bonne, erreurs répétées).
+Essais par le VRAI moteur (`internal/veridian/sharedspace/boot/moteur_erreur_lecture_test.go`) : lecture en échec → `Execute`
+rend nil car `handleError` traite l'échec et persiste la tentative (`retry_count` +1, `scheduled_at` repoussé, nœud `rb1`
+conservé) ; lecture revenue → la bonne branche ; échecs répétés → au 3e (MaxRetries), `status = failed`, état d'échec ordinaire.
 
 ## Date posée, liste, comptage (V113)
 - Table `veridian_contact_recontact` (une ligne par contact, date, `pose_par`). Posée et retirée seulement par une personne.
 - Filtre unique (`Candidats`, `candidatsSQL`) : personnes qui ont répondu humainement, sans opposition active, et dont la levée
   ne couvre pas la dernière réponse. « Dues » : date posée arrivée (≤ jour). « Sans date » : réponse au motif `plus_tard`.
 - `Comptage` = même filtre. Le texte et la suggestion ne sortent que pour qui peut lire les messages.
-- Jour : UTC, par défaut le jour courant. Réglage du fuseau de l'espace : à faire.
+- Jour par défaut : le jour calendaire courant dans le fuseau de l'espace (`Settings.Timezone`) ; UTC si le fuseau est vide ou
+  invalide (`JourDeLEspace`). Un paramètre `jour` explicite prime. Essai : 23 h 30 UTC, espace Europe/Paris → le lendemain.
 
 ## Contrat des routes (pour la console)
 - `GET /api/veridian/contacts.aRecontacter?workspace_id=&jour=AAAA-MM-JJ` → 200
@@ -71,6 +75,18 @@ C'est voulu (« c'est noté »). La console affichera un avertissement avant d'�
   Témoin bloqué ; levée puis envoi ; levée puis nouvelle réponse (rien ne part) ; opposition passe avant la levée ;
   levée sans réponse refusée ; une levée ne libère que sa personne ; `replystop` ne repose pas la réponse levée.
 - `internal/veridian/recontact/date_test.go` : règles de la date suggérée.
+
+## Ligne sans type (décision)
+`MarkReplied` range une réponse « vide » comme `human` ; une ligne sans type n'existe donc que par écriture directe. `HasReplied`
+filtre `reply_type = 'human'` : une telle ligne ne bloque pas. Le prédicat suit `HasReplied` exactement (essai
+`bloque_equivalence_test.go`, cas « ancienne_ligne_sans_type »). Le commentaire du domaine (« vide = humain ») est en désaccord
+avec ce filtre : à trancher séparément, pas ici.
+
+## Couche HTTP (essais)
+`internal/veridian/sharedspace/boot/recontact_http_test.go` : les vrais handlers (`Enregistrer`) sur la vraie base. Seule
+l'identité est fournie par un faux (membre, administrateur, clé d'API, sans droit, non membre). Chaque code annoncé est joué ;
+les méthodes fausses reçoivent 405 ; le corps brut d'une clé d'API ne contient ni `"reponse":`, ni `"suggestion":`, ni
+`"reponse_message_id":`.
 
 ## Trou connu (à dire à la console)
 « Lui écrire » ouvre la boîte existante, sans blocage : l'avertissement « a demandé à ne plus être contacté le JJ/MM » est à la charge

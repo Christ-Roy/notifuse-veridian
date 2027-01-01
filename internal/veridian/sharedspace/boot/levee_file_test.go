@@ -26,10 +26,16 @@ import (
 // rangée dans le signal) et une séquence en file pour elle.
 func espaceAvecReponse(t *testing.T, ws string) (*monde, *sql.DB) {
 	t.Helper()
+	return espaceAvecReponseFuseau(t, ws, "UTC")
+}
+
+// espaceAvecReponseFuseau : comme espaceAvecReponse, dans le fuseau donné (le jour de la liste en dépend).
+func espaceAvecReponseFuseau(t *testing.T, ws, fuseau string) (*monde, *sql.DB) {
+	t.Helper()
 	m := monter(t)
 	ctx := context.Background()
 	require.NoError(t, m.espace.Create(ctx, &domain.Workspace{ID: ws, Name: ws,
-		Settings: domain.WorkspaceSettings{Timezone: "UTC", SecretKey: "secret"},
+		Settings: domain.WorkspaceSettings{Timezone: fuseau, SecretKey: "secret"},
 		Integrations: []domain.Integration{{ID: "smtp", Name: "Profil", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
 			Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 6000, SMTP: &domain.SMTPSettings{Host: "smtp.exemple.fr", Port: 587, UseTLS: true},
 			VeridianProviderClassRates: map[string]float64{"corporate_selfhost": 6000},

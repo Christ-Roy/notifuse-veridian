@@ -9,16 +9,16 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
-// Route de levée : POST /api/veridian/contacts.lever. Administrateur de l'espace, confirmation obligatoire, jamais une
+// Levée (fiche 132) : POST /api/veridian/contacts.lever. Administrateur de l'espace, confirmation obligatoire, jamais une
 // clé d'API. Refus stables : 409 avec code opposition_active ou pas_de_reponse.
 type api struct {
-	repo   domain.WorkspaceRepository
-	auth   *service.AuthService
-	logger logger.Logger
+	repo    domain.WorkspaceRepository
+	auth    membre
+	logger  logger.Logger
+	horloge func() time.Time
 }
 
 type leverRequest struct {
@@ -31,6 +31,11 @@ func writeErr(w http.ResponseWriter, status int, code, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "error": msg})
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func (a *api) lever(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +54,7 @@ func (a *api) lever(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, user, uw, err := a.auth.AuthenticateUserForWorkspace(r.Context(), req.WorkspaceID)
-	if err != nil {
+	if err != nil || user == nil {
 		writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
 		return
 	}
@@ -66,7 +71,7 @@ func (a *api) lever(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "espace", "espace indisponible")
 		return
 	}
-	err = Lever(ctx, db, email, user.Email, time.Now().UTC())
+	err = Lever(ctx, db, email, user.Email, a.horloge())
 	switch {
 	case errors.Is(err, ErrOpposee):
 		writeErr(w, http.StatusConflict, "opposition_active", "cette personne a demandé à ne plus être contactée : la levée est refusée")
@@ -80,11 +85,5 @@ func (a *api) lever(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.logger.WithField("workspace_id", req.WorkspaceID).Info("Levée : blocage levé pour la réponse vue")
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"levee": true, "par": user.Email})
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	writeJSON(w, map[string]any{"levee": true, "par": user.Email})
 }

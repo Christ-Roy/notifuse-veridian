@@ -31,35 +31,62 @@ type listeAPI struct {
 	box   Ouvreur
 }
 
-func parseJour(s string) (time.Time, error) {
-	if strings.TrimSpace(s) == "" {
-		return time.Now().UTC(), nil
+// lectureCtx : identité d'abord (non membre : 403 acces), puis droit de lecture des messages, comme messages.get
+// (sans ce droit : 403 droit). Rend le contexte authentifié, le fuseau de l'espace, et si la personne peut voir le texte
+// (humain, pas une clé d'API).
+func (l *listeAPI) lectureCtx(r *http.Request, ws string) (context.Context, bool, error) {
+	ctx, user, _, err := l.api.auth.AuthenticateUserForWorkspace(r.Context(), ws)
+	if err != nil || user == nil {
+		return nil, false, errAcces
 	}
-	return time.Parse("2006-01-02", strings.TrimSpace(s))
+	ctx, actor, err := l.authz.Authorize(ctx, ws, domain.PermissionResourceMessageHistory, domain.PermissionTypeRead)
+	if err != nil {
+		return nil, false, errDroit
+	}
+	return ctx, actor.Kind == "humain" && user.Type != domain.UserTypeAPIKey, nil
 }
 
-// lectureCtx : la liste exige le droit de lire les messages (message_history:read), comme messages.get. Sans ce droit,
-// ni la liste ni le comptage : ils exposent des personnes et des dates de réponses. Rend le contexte authentifié et si
-// la personne peut voir le texte (humain, pas une clé d'API).
-func (l *listeAPI) lectureCtx(r *http.Request, ws string) (context.Context, bool, error) {
-	ctx, actor, err := l.authz.Authorize(r.Context(), ws, domain.PermissionResourceMessageHistory, domain.PermissionTypeRead)
-	if err != nil {
-		return nil, false, err
+var (
+	errAcces = errors.New("acces")
+	errDroit = errors.New("droit")
+)
+
+// refusLecture écrit le refus de lecture avec son code stable.
+func refusLecture(w http.ResponseWriter, err error) {
+	if errors.Is(err, errDroit) {
+		writeErr(w, http.StatusForbidden, "droit", "droit de lecture des messages requis")
+		return
 	}
-	return ctx, actor.Kind == "humain", nil
+	writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
+}
+
+// jourEspace : le jour demandé, sinon le jour courant dans le fuseau de l'espace (UTC si vide ou invalide).
+func (l *listeAPI) jourEspace(ctx context.Context, ws, demande string) (time.Time, error) {
+	if strings.TrimSpace(demande) != "" {
+		return time.Parse("2006-01-02", strings.TrimSpace(demande))
+	}
+	fuseau := ""
+	if w, err := l.api.repo.GetByID(ctx, ws); err == nil && w != nil {
+		fuseau = w.Settings.Timezone
+	}
+	return JourDeLEspace(l.api.horloge(), fuseau), nil
 }
 
 // liste : GET /api/veridian/contacts.aRecontacter
 func (l *listeAPI) liste(w http.ResponseWriter, r *http.Request) {
 	ws := r.URL.Query().Get("workspace_id")
-	jour, err := parseJour(r.URL.Query().Get("jour"))
-	if ws == "" || err != nil {
-		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id requis, jour au format AAAA-MM-JJ")
+	if ws == "" {
+		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id requis")
 		return
 	}
 	ctx, peut, err := l.lectureCtx(r, ws)
 	if err != nil {
-		writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
+		refusLecture(w, err)
+		return
+	}
+	jour, err := l.jourEspace(ctx, ws, r.URL.Query().Get("jour"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "parametres", "jour au format AAAA-MM-JJ")
 		return
 	}
 	db, err := l.api.repo.GetConnection(ctx, ws)
@@ -82,14 +109,18 @@ func (l *listeAPI) liste(w http.ResponseWriter, r *http.Request) {
 // compte : GET /api/veridian/contacts.aRecontacter.compte
 func (l *listeAPI) compte(w http.ResponseWriter, r *http.Request) {
 	ws := r.URL.Query().Get("workspace_id")
-	jour, err := parseJour(r.URL.Query().Get("jour"))
-	if ws == "" || err != nil {
-		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id requis, jour au format AAAA-MM-JJ")
+	if ws == "" {
+		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id requis")
 		return
 	}
 	ctx, _, err := l.lectureCtx(r, ws)
 	if err != nil {
-		writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
+		refusLecture(w, err)
+		return
+	}
+	jour, err := l.jourEspace(ctx, ws, r.URL.Query().Get("jour"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "parametres", "jour au format AAAA-MM-JJ")
 		return
 	}
 	db, err := l.api.repo.GetConnection(ctx, ws)
@@ -123,7 +154,7 @@ func (l *listeAPI) poser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, user, uw, err := l.api.auth.AuthenticateUserForWorkspace(r.Context(), req.WorkspaceID)
-	if err != nil {
+	if err != nil || user == nil {
 		writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
 		return
 	}
@@ -154,7 +185,7 @@ func (l *listeAPI) poser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "date", "date au format AAAA-MM-JJ")
 		return
 	}
-	err = PoseDate(ctx, db, email, jour, user.Email, time.Now().UTC())
+	err = PoseDate(ctx, db, email, jour, user.Email, l.api.horloge())
 	switch {
 	case errors.Is(err, ErrOpposee):
 		writeErr(w, http.StatusConflict, "opposition_active", "cette personne a demandé à ne plus être contactée : aucune date ne se pose")
