@@ -27,6 +27,12 @@ var gelStatements = []string{
 		depuis       TIMESTAMPTZ NOT NULL DEFAULT now(),
 		outil        TEXT NOT NULL
 	)`,
+	// Lecture seule pour le rôle applicatif, et seulement la ligne de son espace. Aucune écriture : la table n'a pas de
+	// déclencheur de gel (exclue du catalogue), et le propriétaire, seul, la modifie. Le propriétaire contourne la politique.
+	`ALTER TABLE ` + GelTable + ` ENABLE ROW LEVEL SECURITY`,
+	`DROP POLICY IF EXISTS veridian_gel_lecture ON ` + GelTable,
+	`CREATE POLICY veridian_gel_lecture ON ` + GelTable + ` FOR SELECT USING (workspace_id = NULLIF(current_setting('app.workspace_id', true), ''))`,
+	`REVOKE ALL ON ` + GelTable + ` FROM PUBLIC`,
 	`CREATE OR REPLACE FUNCTION ` + GelFunction + `() RETURNS trigger LANGUAGE plpgsql AS $f$
 DECLARE ws TEXT := NULLIF(current_setting('app.workspace_id', true), '');
 BEGIN
@@ -94,7 +100,7 @@ func ensureGel(ctx context.Context, q querier, rels []relation) error {
 // SansGel rend les tables d'espace (qui portent workspace_id) qui n'ont PAS leur déclencheur de gel. Vide = conforme.
 func SansGel(ctx context.Context, q querier) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> '`+LedgerTable+`'
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('`+LedgerTable+`', '`+GelTable+`')
 		AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped)
 		AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = '`+gelPrefixe+`' || c.relname
 			AND NOT t.tgisinternal AND t.tgenabled <> 'D' AND (t.tgtype & 1) = 0 AND (t.tgtype & 2) = 2

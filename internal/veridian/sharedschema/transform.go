@@ -51,7 +51,7 @@ func contains(list []string, s string) bool {
 func listRelations(ctx context.Context, q querier) ([]relation, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.oid::bigint, c.relname::text, c.relkind::text, c.relispartition
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> '`+LedgerTable+`'
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('`+LedgerTable+`', '`+GelTable+`')
 		ORDER BY c.relispartition, c.relname`)
 	if err != nil {
 		return nil, err

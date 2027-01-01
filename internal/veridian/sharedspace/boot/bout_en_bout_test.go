@@ -186,7 +186,7 @@ func TestUnEspaceVitDansLaBasePartagee(t *testing.T) {
 func lignes(t *testing.T, admin *sql.DB, ws string) map[string]int {
 	t.Helper()
 	rows, err := admin.Query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relname <> 'veridian_migrations'`)
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relname NOT IN ('veridian_migrations', 'veridian_espace_gel')`)
 	require.NoError(t, err)
 	var tables []string
 	for rows.Next() {

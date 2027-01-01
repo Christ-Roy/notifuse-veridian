@@ -53,6 +53,11 @@ func GrantAppRole(ctx context.Context, db *sql.DB, role string) error {
 			stmts = append(stmts, `REVOKE ALL ON `+qualified(t)+` FROM `+who)
 			continue
 		}
+		if t == GelTable {
+			// Le gel : lecture seule pour le rôle applicatif (sa politique limite la ligne à son espace).
+			stmts = append(stmts, `REVOKE ALL ON `+qualified(t)+` FROM `+who, `GRANT SELECT ON `+qualified(t)+` TO `+who)
+			continue
+		}
 		stmts = append(stmts,
 			`REVOKE TRUNCATE, REFERENCES, TRIGGER ON `+qualified(t)+` FROM `+who,
 			`GRANT SELECT, INSERT, UPDATE, DELETE ON `+qualified(t)+` TO `+who)

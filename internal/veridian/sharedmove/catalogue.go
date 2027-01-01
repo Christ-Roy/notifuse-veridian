@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/lib/pq"
 )
 
@@ -177,7 +178,9 @@ func order(tables []Table, byName map[string]int) ([]Table, error) {
 }
 
 // Excluded : tables que le déplacement ne copie jamais (registre, table reconstruite).
-func Excluded(name string) bool { return name == LedgerTable || name == SharedOnlyTable }
+func Excluded(name string) bool {
+	return name == LedgerTable || name == SharedOnlyTable || name == sharedschema.GelTable
+}
 
 // rowsOf lit une requête et rend ses lignes en texte (chaque valeur NULL = "" avec nul). Les lignes sont fermées
 // avant le retour : une connexion ne sert qu'à une requête à la fois.
