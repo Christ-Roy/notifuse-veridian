@@ -174,7 +174,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	bilan, rerr := Restaurer(ctx, db, d.Ws, in, Options{Version: version})
 	_ = in.Close()
 	if rerr != nil {
-		err = errors.Join(fmt.Errorf("restauration : %w", rerr)
+		err = fmt.Errorf("restauration : %w", rerr)
 		return res, err
 	}
 	res.Lignes = bilan.Lignes
