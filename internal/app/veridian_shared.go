@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,7 +26,13 @@ func init() {
 func veridianSharedConfigured(h platform.Host) error {
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
 	defer stop()
-	return pkgDatabase.VeridianRequireDedicated(ctx, h.DB(), "")
+	err := pkgDatabase.VeridianRequireDedicated(ctx, h.DB(), "")
+	if err != nil && !errors.Is(err, pkgDatabase.ErrSharedNotConfigured) {
+		// Lecture ratée : on ne sait pas. Le démarrage continue, chaque connexion refait ce contrôle et, elle, refuse si elle ne sait pas lire.
+		h.Logger().WithField("error", err.Error()).Warn("base partagée : placement des espaces illisible au démarrage")
+		return nil
+	}
+	return err
 }
 
 // veridianIsShared : l'espace vit-il dans la base partagée ? Un dépôt qui ne sait pas répondre (mocks) n'a que des bases dédiées.
