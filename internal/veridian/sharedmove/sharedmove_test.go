@@ -522,3 +522,47 @@ func TestOctetsDansPieceJointe(t *testing.T) {
 	require.NoError(t, m.admin.QueryRow(`SELECT content FROM message_attachments WHERE workspace_id = 'pj' AND checksum = 'hexa-1'`).Scan(&recu))
 	require.Equal(t, hexa, recu, "une valeur qui ressemble à de l'hexadécimal n'est pas réécrite")
 }
+
+// degelerAncien : l'ancien dégel (RESET seul, sans verrou ni coupure). Gardé ici pour reproduire le défaut.
+func degelerAncien(ctx context.Context, admin *sql.DB, nom string) error {
+	c, err := admin.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer jeter(c)
+	if _, err := c.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+		return err
+	}
+	_, err = c.ExecContext(ctx, `ALTER DATABASE `+quoteIdent(nom)+` RESET default_transaction_read_only`)
+	return err
+}
+
+// Sensibilité : avec l'ancien dégel, la session ouverte pendant le gel SERT ENCORE : le défaut est reproduit.
+func TestDegelAncienOrdreReproduitLeDefaut(t *testing.T) {
+	ctx := context.Background()
+	src := dedie(t)
+	nom, err := nomBase(ctx, src)
+	require.NoError(t, err)
+	liberer, err := geler(ctx, src, nom)
+	require.NoError(t, err)
+	require.NoError(t, liberer())
+	garde, err := src.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { _ = garde.Close() }()
+	require.NoError(t, degelerAncien(ctx, src, nom))
+	var un int
+	require.NoError(t, garde.QueryRowContext(ctx, `SELECT 1`).Scan(&un), "l'ancien dégel laisse la session servir")
+}
+
+// Sensibilité : un paramètre nu (chaîne Go) dans une colonne bytea est encodé en octets bruts par lib/pq : le texte
+// exporté `\x…` est alors écrit deux fois. Le défaut est reproduit tel quel.
+func TestParametreNuDoubleEncodage(t *testing.T) {
+	ctx := context.Background()
+	src := dedie(t)
+	texte := `\x5c783030`
+	_, err := src.ExecContext(ctx, `INSERT INTO message_attachments (checksum, content, size_bytes) VALUES ($1, $2, 1)`, "nu-1", texte)
+	require.NoError(t, err)
+	var recu []byte
+	require.NoError(t, src.QueryRowContext(ctx, `SELECT content FROM message_attachments WHERE checksum = 'nu-1'`).Scan(&recu))
+	require.Equal(t, []byte(texte), recu, "un paramètre nu écrit les octets du texte (le défaut que le cast évite)")
+}
