@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -340,7 +341,15 @@ func (f *faux) lu() []string {
 	defer f.mu.Unlock()
 	j := f.journal
 	f.journal = nil
-	return j
+	// Les deux réglages de délai posés à l'ouverture de chaque connexion physique (fiche 119, voisins) ne sont pas
+	// des allers-retours de l'appelant : le relevé les écarte.
+	var sans []string
+	for _, q := range j {
+		if !strings.HasPrefix(q, "SET statement_timeout = ") && !strings.HasPrefix(q, "SET lock_timeout = ") {
+			sans = append(sans, q)
+		}
+	}
+	return sans
 }
 
 func (f *faux) Connect(context.Context) (driver.Conn, error) { f.ouverts++; return &fauxConn{f}, nil }
@@ -439,4 +448,197 @@ func TestConnexionMorte_JeteeEtRejouee(t *testing.T) {
 	require.Greater(t, f.ouverts, 1, "rejouée sur une connexion neuve")
 	require.Equal(t, f.ouverts, f.fermes)
 	require.Zero(t, p.Stats().OpenConnections)
+}
+
+// Voisins (fiche 119, « Ce qui peut gêner les voisins ») : une requête trop longue ou un verrou de schéma d'un client ne doit
+// pas retenir les autres. Un gros espace tient la seule connexion commune ; le petit attend. Mesure : son temps d'attente.
+
+// attenteDuPetit lance une requête longue chez le gros espace, puis mesure combien attend le petit espace pour une lecture.
+func attenteDuPetit(t *testing.T, sleepSec int) (time.Duration, error, error) {
+	t.Helper()
+	_, _, espace := partagee(t, 1)
+	gros, petit := espace("gros"), espace("petit")
+	done := make(chan error, 1)
+	go func() {
+		_, err := gros.Exec(`SELECT pg_sleep(` + strconv.Itoa(sleepSec) + `)`)
+		done <- err
+	}()
+	time.Sleep(400 * time.Millisecond) // le gros a pris la connexion
+	debut := time.Now()
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	var n int
+	errPetit := petit.QueryRowContext(ctx, `SELECT COUNT(*) FROM c`).Scan(&n)
+	attente := time.Since(debut)
+	return attente, errPetit, <-done
+}
+
+// Le plafond coupe la requête du gros (code stable) et rend la connexion au petit vite.
+func TestVoisins_RequeteTropLongueCoupee(t *testing.T) {
+	old := statementTimeout
+	statementTimeout = 2 * time.Second
+	t.Cleanup(func() { statementTimeout = old })
+
+	attente, errPetit, errGros := attenteDuPetit(t, 8)
+	require.NoError(t, errPetit)
+	require.ErrorIs(t, errGros, ErrRequeteTropLongue)
+	require.Contains(t, errGros.Error(), CodeRequeteTropLongue)
+	require.Less(t, attente, 4*time.Second, "le petit attend %s : le plafond n'a pas coupé le gros", attente)
+}
+
+// Contre-épreuve : sans plafond, le petit attend toute la requête du gros. Si ce test ne rougit pas, le précédent ne prouve rien.
+func TestVoisins_ContreEpreuveSansPlafond(t *testing.T) {
+	old := statementTimeout
+	statementTimeout = 0
+	t.Cleanup(func() { statementTimeout = old })
+
+	attente, errPetit, errGros := attenteDuPetit(t, 8)
+	require.NoError(t, errPetit)
+	require.NoError(t, errGros)
+	require.Greater(t, attente, 6*time.Second, "sans plafond le petit aurait dû attendre le gros")
+}
+
+// Un verrou de schéma pris par un autre (ALTER en cours) ne bloque pas la lecture au-delà du délai : erreur stable.
+func TestVoisins_VerrouTropLongNommeSansBloquer(t *testing.T) {
+	old := lockTimeout
+	lockTimeout = time.Second
+	t.Cleanup(func() { lockTimeout = old })
+
+	_, nu, espace := partagee(t, 2)
+	tx, err := nu.Begin()
+	require.NoError(t, err)
+	_, err = tx.Exec(`LOCK TABLE c IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	petit := espace("petit")
+	debut := time.Now()
+	var n int
+	err = petit.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n)
+	require.True(t, errors.Is(err, ErrVerrouTropLong), "erreur inattendue : %v", err)
+	require.Less(t, time.Since(debut), 5*time.Second)
+}
+
+// Une transaction d'un espace tient sa connexion ; une lecture du MÊME espace faite pendant qu'elle est ouverte en emprunte une
+// seconde. Avec une seule connexion commune, elle attend pour toujours : le délai la rend en erreur nommée (fiche 119, voisins).
+func TestVoisins_LectureImbriqueePendantUneTransaction(t *testing.T) {
+	old := borrowTimeout
+	borrowTimeout = time.Second
+	t.Cleanup(func() { borrowTimeout = old })
+
+	_, _, espace := partagee(t, 1)
+	a := espace("a")
+	tx, err := a.Begin()
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	var n int
+	err = a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n)
+	require.ErrorIs(t, err, ErrPoolExhausted)
+
+	// Même travail, tout passé par la transaction : aucune seconde connexion, rien n'attend.
+	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
+}
+
+// Équité (fiche 119, F) : douze gros espaces ont deux requêtes chacun, soit 24 demandes pour 20 connexions. Le petit espace, qui
+// n'en a qu'une, doit passer vite : la seconde connexion d'un gros espace ne lui prend pas la réserve. Contre-épreuve : sans
+// réserve, le petit attend qu'une requête des gros se termine.
+func voisinsGros(t *testing.T, on bool, reserve func(int) int) time.Duration {
+	t.Helper()
+	old := deuxiemeReserve
+	deuxiemeReserve = reserve
+	t.Cleanup(func() { deuxiemeReserve = old })
+	ActiverReserve(on)
+	t.Cleanup(func() { ActiverReserve(false) })
+
+	_, _, espace := partagee(t, 20)
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		gros := espace("gros" + strconv.Itoa(i))
+		for j := 0; j < 2; j++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, _ = gros.Exec(`SELECT pg_sleep(4)`)
+			}()
+		}
+	}
+	time.Sleep(500 * time.Millisecond)
+	petit := espace("petit")
+	debut := time.Now()
+	var n int
+	require.NoError(t, petit.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
+	attente := time.Since(debut)
+	wg.Wait()
+	return attente
+}
+
+func TestVoisins_ReserveLesPlacesDuPetit(t *testing.T) {
+	attente := voisinsGros(t, true, func(max int) int { return max / 4 })
+	require.Less(t, attente, 2*time.Second, "le petit attend %s derrière les gros", attente)
+}
+
+func TestVoisins_ContreEpreuveSansReserve(t *testing.T) {
+	attente := voisinsGros(t, false, func(int) int { return 0 })
+	require.Greater(t, attente, 2*time.Second, "sans réserve le petit aurait dû attendre : %s", attente)
+}
+
+// Détecteur de doubles emprunts (fiche 119, point 1) : une lecture du même espace pendant sa transaction est refusée tout de suite,
+// l'erreur nomme les deux piles, et le double est enregistré. Une transaction qui fait tout par elle-même passe.
+func TestDetecteur_DoubleEmpruntNommeLeCoupable(t *testing.T) {
+	ActiverDetecteurDoubles()
+	t.Cleanup(DesactiverDetecteurDoubles)
+
+	_, _, espace := partagee(t, 2)
+	a := espace("a")
+	tx, err := a.Begin()
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	var n int
+	err = a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n)
+	require.ErrorIs(t, err, ErrDoubleEmprunt)
+	require.Contains(t, err.Error(), "PREMIER EMPRUNT")
+	require.Contains(t, err.Error(), "SECOND EMPRUNT")
+	require.Len(t, DoublesEmprunts(), 1)
+
+	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
+}
+
+// Page fermée (fiche 119, point 4) : une requête coupée PAR L'APPELANT (contexte annulé) n'est pas un délai. Elle garde son erreur
+// d'origine (annulation), n'est pas nommée trop longue, et la base l'arrête vraiment (pg_sleep ne tient pas la connexion).
+func TestVoisins_PageFermeeNEstPasUnDelai(t *testing.T) {
+	_, _, espace := partagee(t, 2)
+	a := espace("a")
+	ctx, annule := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer annule()
+	debut := time.Now()
+	_, err := a.ExecContext(ctx, `SELECT pg_sleep(8)`)
+	require.Error(t, err)
+	require.False(t, errors.Is(err, ErrRequeteTropLongue), "une annulation de l'appelant ne doit pas porter le code délai : %v", err)
+	require.Less(t, time.Since(debut), 4*time.Second, "la requête doit être arrêtée à l'annulation")
+	var n int
+	require.NoError(t, a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n), "la connexion doit être rendue saine")
+}
+
+// Délai par transaction (fiche 119, point 3) : une requête plus longue que le plafond par défaut passe dans AvecDelai, et
+// tombe hors de lui. Le plafond par défaut reste en place pour les autres requêtes de la connexion.
+func TestVoisins_AvecDelaiLaissePasserLeTravailLong(t *testing.T) {
+	old := statementTimeout
+	statementTimeout = time.Second
+	t.Cleanup(func() { statementTimeout = old })
+
+	_, _, espace := partagee(t, 2)
+	a := espace("a")
+	ctx := context.Background()
+
+	err := a.QueryRowContext(ctx, `SELECT pg_sleep(2)`).Scan(new(string))
+	require.ErrorIs(t, err, ErrRequeteTropLongue, "hors transaction, le plafond de 1 s coupe")
+
+	require.NoError(t, AvecDelai(ctx, a, 10*time.Second, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT pg_sleep(2)`).Scan(new(string))
+	}), "dans AvecDelai, 10 s suffisent")
+
+	err = a.QueryRowContext(ctx, `SELECT pg_sleep(2)`).Scan(new(string))
+	require.ErrorIs(t, err, ErrRequeteTropLongue, "après la transaction, le plafond habituel revient")
 }
