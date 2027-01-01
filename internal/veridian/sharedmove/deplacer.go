@@ -15,6 +15,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedtriggers"
 	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 	"github.com/lib/pq"
