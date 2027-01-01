@@ -246,7 +246,6 @@ func executer(args []string) error {
 			return err
 		}
 		return nil
-	}
 	case "nettoyer":
 		if len(rest) != 0 {
 			return errors.New("usage : espace nettoyer <espace>")

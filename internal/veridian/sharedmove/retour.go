@@ -527,8 +527,8 @@ func canoniser(ctx context.Context, r Retour, e etatRetour) error {
 	return nil
 }
 
-// placementPose : lit le placement (ok = lisible).
-func placementPose(ctx context.Context, sys *sql.DB, ws string) (posee, ok bool) {
+// placementLu : lit le placement (ok = lisible).
+func placementLu(ctx context.Context, sys *sql.DB, ws string) (posee, ok bool) {
 	var n int
 	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&n); err != nil {
 		return false, false
@@ -577,7 +577,7 @@ func basculerRetour(ctx context.Context, sys *sql.DB, ws, outil string) (bool, e
 	if cerr == nil {
 		return true, nil
 	}
-	posee, ok := placementPose(ctx, sys, ws)
+	posee, ok := placementLu(ctx, sys, ws)
 	switch {
 	case !ok:
 		return false, fmt.Errorf("%w (%v)", ErrPlacementIllisible, cerr)
