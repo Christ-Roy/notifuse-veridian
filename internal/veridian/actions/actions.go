@@ -274,7 +274,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.Log.WithField("error", ferr.Error()).Error("actions: résultat non gardé")
 			}
 		}
-		h.log(origin, name, ws, "fait")
+		issue := "fait"
+		if c.readOnly { // le 01/01, une simulation notée « fait » a été prise pour une écriture réelle
+			issue = "sans écriture"
+		}
+		h.log(origin, name, ws, issue)
 		writeJSON(w, http.StatusOK, map[string]any{"action": name, "rejoue": false, "simulation": c.readOnly, "resultat": json.RawMessage(out)})
 		return
 	}

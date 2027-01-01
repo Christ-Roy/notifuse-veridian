@@ -488,3 +488,29 @@ func TestJeton_AudienceMCP_AccepteeSiConfiguree(t *testing.T) {
 	st, _ = e.post(imp, e.hub.token(t, func(c *mcp.Claims) { c.Audience = jwt.ClaimStrings{mcpAud}; c.Act = nil }), "cle-000004", body)
 	assert.Equal(t, 401, st, "un vrai jeton MCP n'a pas de act")
 }
+
+// journalDesActions retient la valeur `issue` de chaque ligne écrite par le gestionnaire.
+type journalDesActions struct {
+	logger.Logger
+	issues *[]string
+}
+
+func (j journalDesActions) WithFields(f map[string]interface{}) logger.Logger {
+	if s, ok := f["issue"].(string); ok {
+		*j.issues = append(*j.issues, s)
+	}
+	return j.Logger.WithFields(f)
+}
+
+// Le 01/01/2027, une simulation notée « fait » a été lue comme un import réel. Seule une écriture porte « fait ».
+func TestJournal_UneSimulationNeSeDitPasFaite(t *testing.T) {
+	e := newEnv(t)
+	var issues []string
+	e.mux = http.NewServeMux()
+	Mount(e.mux, &Handler{Verifier: &mcp.Verifier{JWKSURL: e.hub.url, Issuer: testIss, Audience: testAud}, Store: e.st, Dispatcher: e.d, Log: journalDesActions{logger.NewLogger(), &issues}})
+	st, _ := e.post(imp, e.hub.token(t, nil), "", `{"dry_run":true,"list_ids":["l1"],"contacts":[{"email":"a@x.test"}]}`)
+	assert.Equal(t, 200, st)
+	st, _ = e.post(imp, e.hub.token(t, nil), "cle-journal-1", `{"list_ids":["l1"],"contacts":[{"email":"a@x.test"}]}`)
+	assert.Equal(t, 200, st)
+	assert.Equal(t, []string{"sans écriture", "fait"}, issues)
+}
