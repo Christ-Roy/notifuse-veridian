@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,289 @@ import (
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
+
+// archiveTest : dossier d'archive hors /tmp et hors dépôt (le dossier personnel), nettoyé à la fin du test.
+func archiveTest(t *testing.T) string {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	dir, err := os.MkdirTemp(home, "espace-test-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, "archive.jsonl")
+}
+
+func seqDe(t *testing.T, db *sql.DB, table, col string) string {
+	t.Helper()
+	var s string
+	require.NoError(t, db.QueryRow(`SELECT pg_get_serial_sequence($1, $2)`, "public."+table, col).Scan(&s))
+	require.NotEmpty(t, s, "%s.%s a une séquence", table, col)
+	return s
+}
+
+// Curseurs (a) : séquence commune à 500, espace importé jusqu'à 20000, consommateur au curseur 20000 : un message neuf
+// est vu, une seule fois, et sa valeur est au-dessus du curseur.
+func TestCurseurNeSautePas(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	commune := seqDe(t, m.admin, "veridian_mail_message", "seq")
+	_, err := m.admin.ExecContext(ctx, `SELECT setval($1, 500)`, commune)
+	require.NoError(t, err)
+
+	src := dedie(t)
+	_, err = src.ExecContext(ctx, `SELECT setval($1, 19998)`, seqDe(t, src, "veridian_mail_message", "seq"))
+	require.NoError(t, err)
+	remplir(t, src, "", 2) // messages 19999 et 20000
+	var buf bytes.Buffer
+	man, err := Exporter(ctx, src, "alpha", SourceDediee, &buf)
+	require.NoError(t, err)
+	alpha, err := m.pool.Workspace("alpha")
+	require.NoError(t, err)
+	_, err = Restaurer(ctx, alpha, "alpha", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	require.NoError(t, err)
+
+	const curseur = 20000
+	var avant int64
+	require.NoError(t, m.admin.QueryRow(`SELECT COUNT(*) FROM veridian_mail_message WHERE workspace_id = 'alpha' AND seq > $1`, curseur).Scan(&avant))
+	require.Zero(t, avant, "rien au-delà du curseur avant le message neuf")
+	require.NoError(t, copieLigne(alpha, "alpha", "veridian_mail_message"))
+	var apres int64
+	var neuf int64
+	require.NoError(t, m.admin.QueryRow(`SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM veridian_mail_message WHERE workspace_id = 'alpha' AND seq > $1`, curseur).Scan(&apres, &neuf))
+	require.Equal(t, int64(1), apres, "le message neuf est vu une fois")
+	require.Greater(t, neuf, int64(curseur))
+}
+
+// Curseurs (b) : séquence commune à 50000, espace importé jusqu'à 199 : la séquence ne recule pas.
+func TestSequenceNeRecullePas(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	commune := seqDe(t, m.admin, "veridian_mail_message", "seq")
+	_, err := m.admin.ExecContext(ctx, `SELECT setval($1, 50000)`, commune)
+	require.NoError(t, err)
+	src := dedie(t)
+	_, err = src.ExecContext(ctx, `SELECT setval($1, 197)`, seqDe(t, src, "veridian_mail_message", "seq"))
+	require.NoError(t, err)
+	remplir(t, src, "", 2)
+	var buf bytes.Buffer
+	man, err := Exporter(ctx, src, "beta", SourceDediee, &buf)
+	require.NoError(t, err)
+	beta, err := m.pool.Workspace("beta")
+	require.NoError(t, err)
+	_, err = Restaurer(ctx, beta, "beta", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	require.NoError(t, err)
+	var suivant int64
+	require.NoError(t, m.admin.QueryRow(`SELECT nextval($1)`, commune).Scan(&suivant))
+	require.Greater(t, suivant, int64(50000), "la séquence commune n'a pas reculé")
+}
+
+// Curseurs (c) : deux espaces portent les mêmes numéros ; chacun garde ses lignes, la comparaison reste stricte.
+func TestDeuxEspacesMemesSeq(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	for _, ws := range []string{"gamma1", "gamma2"} {
+		src := dedie(t)
+		_, err := src.ExecContext(ctx, `SELECT setval($1, 19998)`, seqDe(t, src, "veridian_mail_message", "seq"))
+		require.NoError(t, err)
+		remplir(t, src, "", 2)
+		var buf bytes.Buffer
+		man, err := Exporter(ctx, src, ws, SourceDediee, &buf)
+		require.NoError(t, err)
+		db, err := m.pool.Workspace(ws)
+		require.NoError(t, err)
+		_, err = Restaurer(ctx, db, ws, bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+		require.NoError(t, err)
+		rep, err := Comparer(ctx, src, "", db, ws)
+		require.NoError(t, err)
+		require.Equal(t, Identique, rep.Verdict, "%s : %+v", ws, rep.Ecarts)
+	}
+}
+
+// Curseurs (d) : une insertion concurrente d'un autre espace pendant l'avancée : aucune erreur, aucune collision dans
+// un même espace, aucun recul.
+func TestInsertionConcurrenteDuSetval(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	_, err := src.ExecContext(ctx, `SELECT setval($1, 19998)`, seqDe(t, src, "veridian_mail_message", "seq"))
+	require.NoError(t, err)
+	remplir(t, src, "", 2)
+	var buf bytes.Buffer
+	man, err := Exporter(ctx, src, "delta2", SourceDediee, &buf)
+	require.NoError(t, err)
+	beta, err := m.pool.Workspace("beta2")
+	require.NoError(t, err)
+	remplir(t, beta, "beta2", 2)
+
+	errs := make(chan error, 40)
+	go func() {
+		for i := 0; i < 30; i++ {
+			errs <- copieLigne(beta, "beta2", "veridian_mail_message")
+		}
+		close(errs)
+	}()
+	delta, err := m.pool.Workspace("delta2")
+	require.NoError(t, err)
+	_, err = Restaurer(ctx, delta, "delta2", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	require.NoError(t, err)
+	for e := range errs {
+		require.NoError(t, e)
+	}
+	for _, ws := range []string{"beta2", "delta2"} {
+		var doublons int64
+		require.NoError(t, m.admin.QueryRow(`SELECT COUNT(*) - COUNT(DISTINCT seq) FROM veridian_mail_message WHERE workspace_id = $1`, ws).Scan(&doublons))
+		require.Zero(t, doublons, "%s : aucune collision de numéro dans un espace", ws)
+	}
+	var plusGrand, suivant int64
+	require.NoError(t, m.admin.QueryRow(`SELECT MAX(seq) FROM veridian_mail_message`).Scan(&plusGrand))
+	require.NoError(t, m.admin.QueryRow(`SELECT nextval($1)`, seqDe(t, m.admin, "veridian_mail_message", "seq")).Scan(&suivant))
+	require.Greater(t, suivant, plusGrand, "la séquence est au-delà de tout numéro donné")
+}
+
+// Clé unique : dans la base partagée, toute contrainte ou index unique qui porte une colonne à séquence porte aussi
+// workspace_id. Lu au catalogue, toutes les tables.
+func TestSerieDansCleUniqueAvecWorkspace(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	tables, err := Catalogue(ctx, m.admin)
+	require.NoError(t, err)
+	serie := map[string]bool{}
+	for _, tb := range tables {
+		for _, c := range tb.Columns {
+			if c.Serial {
+				serie[tb.Name+"."+c.Name] = true
+			}
+		}
+	}
+	require.NotEmpty(t, serie)
+	rows, err := m.admin.QueryContext(ctx, `SELECT c.relname::text, ARRAY(SELECT a.attname::text FROM unnest(i.indkey::int2[]) k(n)
+		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.n)
+		FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'public' AND i.indisunique`)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var table string
+		var cols pq.StringArray
+		require.NoError(t, rows.Scan(&table, &cols))
+		porte := false
+		for _, c := range cols {
+			if serie[table+"."+c] {
+				porte = true
+			}
+		}
+		if porte {
+			require.True(t, contient(cols, WorkspaceColumn), "%s : unique %v porte une séquence sans workspace_id", table, cols)
+		}
+	}
+	require.NoError(t, rows.Err())
+}
+
+// Gel qui se lève seul : l'outil meurt après le gel. Le gel tient tant que le bail vit, puis tombe à l'échéance.
+func TestGelSeLeveSeul(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	remplir(t, src, "", 2)
+	nom, err := nomBase(ctx, src)
+	require.NoError(t, err)
+	_, err = Deplacer(ctx, Deplacement{Ws: "omega", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
+		Admin: m.admin, Archive: archiveTest(t), Duree: time.Second,
+		etape: func(n string) bool { return n == "apres_gel" }})
+	require.Error(t, err)
+	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
+	require.Error(t, err, "outil mort : le gel tient encore")
+	time.Sleep(2 * time.Second)
+	levés, err := LeverGelsExpires(ctx, m.sys, func(string) (*sql.DB, error) { return src, nil })
+	require.NoError(t, err)
+	require.Equal(t, []string{nom}, levés)
+	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
+	require.NoError(t, err, "gel levé à l'échéance : la base dédiée réécrit")
+}
+
+// Outil lent : un bail expiré ne bascule jamais, même si l'outil est encore vivant. Rien n'est placé, rien ne reste
+// copié, la base dédiée reprend ses écritures.
+func TestBailPerduRefuseLaBascule(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	remplir(t, src, "", 2)
+	_, err := Deplacer(ctx, Deplacement{Ws: "psi", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
+		Admin: m.admin, Archive: archiveTest(t), Duree: time.Second,
+		etape: func(n string) bool {
+			if n == "avant_bascule" {
+				_, _ = m.sys.ExecContext(ctx, `UPDATE veridian_espace_bail SET echeance = now() - interval '1 second' WHERE workspace_id = 'psi'`)
+				time.Sleep(700 * time.Millisecond)
+			}
+			return false
+		}})
+	require.ErrorIs(t, err, ErrBailPerdu)
+	var place int
+	require.NoError(t, m.sys.QueryRow(`SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = 'psi'`).Scan(&place))
+	require.Zero(t, place, "aucun placement posé")
+	require.Zero(t, compteurs(t, m.admin, "psi", true)["contacts"], "la copie partielle est effacée")
+	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
+	require.NoError(t, err, "l'échec rend la base dédiée écrivable")
+}
+
+// Déplacement complet : gel, copie, contrôles, bascule, base dédiée gelée après coup.
+func TestDeplacerAller(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	remplir(t, src, "", 2)
+	res, err := Deplacer(ctx, Deplacement{Ws: "theta", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
+		Admin: m.admin, Archive: archiveTest(t)})
+	require.NoError(t, err)
+	require.Equal(t, Identique, res.Verdict)
+	require.NotEmpty(t, res.Retour)
+	var place int
+	require.NoError(t, m.sys.QueryRow(`SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = 'theta'`).Scan(&place))
+	require.Equal(t, 1, place)
+	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
+	require.Error(t, err, "après bascule, la base dédiée reste gelée")
+}
+
+// copieLigne : une ligne de la table, copiée avec une clé texte changée ; la colonne à séquence revient à sa valeur
+// par défaut (nextval). Retourne l'erreur (utilisable depuis une goroutine).
+func copieLigne(db Querier, ws, table string) error {
+	ctx := context.Background()
+	tables, err := Catalogue(ctx, db)
+	if err != nil {
+		return err
+	}
+	var tb Table
+	for _, t := range tables {
+		if t.Name == table {
+			tb = t
+		}
+	}
+	if tb.Name == "" || len(tb.PK) == 0 {
+		return fmt.Errorf("table %s introuvable ou sans clé", table)
+	}
+	var cols, sel []string
+	for _, c := range tb.Columns {
+		if c.Serial {
+			continue
+		}
+		cols = append(cols, pq.QuoteIdentifier(c.Name))
+		if contient(tb.PK, c.Name) {
+			if !isTexte(c.Type) {
+				return fmt.Errorf("%s.%s : clé non textuelle", table, c.Name)
+			}
+			sel = append(sel, pq.QuoteIdentifier(c.Name)+` || '-c' || md5(random()::text)`)
+		} else {
+			sel = append(sel, pq.QuoteIdentifier(c.Name))
+		}
+	}
+	cols = append(cols, pq.QuoteIdentifier(WorkspaceColumn))
+	sel = append(sel, "$1")
+	q := `INSERT INTO ` + quoteTable(table) + ` (` + strings.Join(cols, ", ") + `) SELECT ` + strings.Join(sel, ", ") +
+		` FROM ` + quoteTable(table) + ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1 LIMIT 1`
+	_, err = db.ExecContext(ctx, q, ws)
+	return err
+}
+
 
 // monde : une base partagée montée par le code de production (boot.Prepare, droits du rôle applicatif, droit SET sur
 // session_replication_role), un rôle propriétaire et un rôle applicatif, et une base système de placement.
@@ -492,24 +777,3 @@ func TestOrphelinsRougissent(t *testing.T) {
 	require.Greater(t, total, int64(0), "le contrôle d'orphelins voit la clé cassée")
 }
 
-// Colonnes renumérotées : nommées une à une, avec l'ordre relatif conservé après copie.
-func TestColonnesRenumerotees(t *testing.T) {
-	ctx := context.Background()
-	m := monter(t)
-	src := dedie(t)
-	remplir(t, src, "", 3)
-	var buf bytes.Buffer
-	man, err := Exporter(ctx, src, "lambda", SourceDediee, &buf)
-	require.NoError(t, err)
-	lambda, err := m.pool.Workspace("lambda")
-	require.NoError(t, err)
-	_, err = Restaurer(ctx, lambda, "lambda", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
-	require.NoError(t, err)
-	rep, err := Comparer(ctx, src, "", lambda, "lambda")
-	require.NoError(t, err)
-	require.Equal(t, Identique, rep.Verdict, fmt.Sprintf("%+v", rep.Ecarts))
-	require.NotEmpty(t, rep.Renumerotees, "les colonnes à séquence sont nommées")
-	for _, r := range rep.Renumerotees {
-		require.True(t, r.OrdreConserve, "%s.%s : ordre relatif rompu", r.Table, r.Colonne)
-	}
-}

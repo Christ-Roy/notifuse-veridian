@@ -40,22 +40,12 @@ type Ecart struct {
 	Exemples    []string
 }
 
-// Renumerotee : une colonne à séquence, nommée. OrdreConserve : l'ordre relatif des lignes, trié par cette colonne,
-// est le même à la source et à la destination (sans lui, un curseur relu ne voit plus le même fil).
-type Renumerotee struct {
-	Table         string
-	Colonne       string
-	OrdreConserve bool
-}
-
-// Rapport : le verdict et le détail. Lignes = lignes lues côté source. Renumerotees : la liste nommée des colonnes
-// à séquence, colonne par colonne, avec le contrôle d'ordre.
+// Rapport : le verdict et le détail. Lignes = lignes lues côté source.
 type Rapport struct {
-	Verdict      Verdict
-	Tables       int
-	Lignes       int64
-	Ecarts       []Ecart
-	Renumerotees []Renumerotee
+	Verdict Verdict
+	Tables  int
+	Lignes  int64
+	Ecarts  []Ecart
 }
 
 const exemplesMax = 5
@@ -64,8 +54,8 @@ const exemplesMax = 5
 // filtrée sur ws). Par clé primaire, toutes colonnes, toutes tables. Une table sans clé utilisable (clé contenant une
 // séquence) est comparée par contenu, en multi-ensemble : une ligne identique compte pour une, peu importe son rang.
 //
-// Les colonnes renumérotées (séquences) ne sont pas comparées : la base leur donne de nouvelles valeurs à l'arrivée.
-// Le workspace_id de la destination n'est pas comparé non plus : il vaut ws partout.
+// Toutes les colonnes sont comparées, séquences comprises : les valeurs d'origine sont copiées telles quelles.
+// Le workspace_id de la destination n'est pas comparé : il vaut ws partout.
 func Comparer(ctx context.Context, src Querier, srcWS string, dst Querier, ws string) (Rapport, error) {
 	rep := Rapport{Verdict: NonAbouti}
 	if ws == "" {
@@ -92,7 +82,7 @@ func Comparer(ctx context.Context, src Querier, srcWS string, dst Querier, ws st
 		if !ok {
 			return rep, fmt.Errorf("comparaison : %s absente de la destination : non abouti", s.Name)
 		}
-		if err := memesColonnesCol(s.Copied(), d.Copied()); err != nil {
+		if err := memesColonnesCol(s.Columns, d.Columns); err != nil {
 			return rep, fmt.Errorf("comparaison : %s : %w : non abouti", s.Name, err)
 		}
 		if !d.HasWS || (srcWS != "" && !s.HasWS) {
@@ -105,17 +95,6 @@ func Comparer(ctx context.Context, src Querier, srcWS string, dst Querier, ws st
 		rep.Lignes += lignes
 		if ec.Manquantes+ec.EnTrop+ec.Differentes > 0 {
 			rep.Ecarts = append(rep.Ecarts, ec)
-		}
-		for _, col := range s.Renumbered() {
-			ok, err := ordreConserve(ctx, src, srcWS, dst, ws, s, col)
-			if err != nil {
-				return rep, fmt.Errorf("comparaison : %s.%s : %w : non abouti", s.Name, col, err)
-			}
-			rep.Renumerotees = append(rep.Renumerotees, Renumerotee{Table: s.Name, Colonne: col, OrdreConserve: ok})
-			if !ok {
-				rep.Ecarts = append(rep.Ecarts, Ecart{Table: s.Name, Differentes: 1,
-					Exemples: []string{"ordre relatif rompu sur " + s.Name + "." + col}})
-			}
 		}
 	}
 	rep.Verdict = Identique
@@ -150,14 +129,14 @@ func comparerTable(ctx context.Context, src Querier, srcWS string, s Table, dst 
 	cle := s.Key()
 	keyed := cle != nil
 	var valeurs []string
-	for _, c := range s.Copied() {
+	for _, c := range s.Columns {
 		if !contient(cle, c.Name) {
 			valeurs = append(valeurs, c.Name)
 		}
 	}
 	if !keyed {
 		valeurs = nil
-		for _, c := range s.Copied() {
+		for _, c := range s.Columns {
 			valeurs = append(valeurs, c.Name)
 		}
 	}
@@ -342,66 +321,3 @@ func contient(liste []string, s string) bool {
 	return false
 }
 
-// ordreConserve lit, de chaque côté, l'identité de chaque ligne triée par la colonne à séquence, et compare les deux
-// suites. Identité = la clé, ou le contenu si la table n'a pas de clé utilisable. Toutes les lignes, pas d'échantillon.
-func ordreConserve(ctx context.Context, src Querier, srcWS string, dst Querier, ws string, s Table, serie string) (bool, error) {
-	ident := s.Key()
-	if ident == nil {
-		for _, c := range s.Copied() {
-			ident = append(ident, c.Name)
-		}
-	}
-	a, err := suiteParSerie(ctx, src, s.Name, srcWS != "", srcWS, ident, serie)
-	if err != nil {
-		return false, err
-	}
-	b, err := suiteParSerie(ctx, dst, s.Name, true, ws, ident, serie)
-	if err != nil {
-		return false, err
-	}
-	if len(a) != len(b) {
-		return false, nil
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
-func suiteParSerie(ctx context.Context, q Querier, table string, filtre bool, ws string, ident []string, serie string) ([][32]byte, error) {
-	sel := make([]string, len(ident))
-	for i, c := range ident {
-		sel[i] = pq.QuoteIdentifier(c) + "::text"
-	}
-	query := "SELECT " + strings.Join(sel, ", ") + " FROM " + quoteTable(table)
-	var args []any
-	if filtre {
-		query += " WHERE " + pq.QuoteIdentifier(WorkspaceColumn) + " = $1"
-		args = append(args, ws)
-	}
-	query += " ORDER BY " + pq.QuoteIdentifier(serie)
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	vals := make([]*string, len(ident))
-	ptrs := make([]any, len(ident))
-	for i := range vals {
-		ptrs[i] = &vals[i]
-	}
-	var out [][32]byte
-	for rows.Next() {
-		if err := rows.Scan(ptrs...); err != nil {
-			return nil, err
-		}
-		b, err := json.Marshal(vals)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, sha256.Sum256(b))
-	}
-	return out, rows.Err()
-}

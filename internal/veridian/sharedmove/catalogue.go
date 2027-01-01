@@ -34,8 +34,8 @@ const (
 	SharedOnlyTable = "veridian_automation_declencheur"
 )
 
-// Column : une colonne copiée. Serial = valeur par défaut nextval() ou identité : à la restauration, la base attribue
-// une valeur neuve (voir restaurer.go, « curseurs »).
+// Column : une colonne copiée. Serial = valeur par défaut nextval() ou identité. Sa valeur d'origine est COPIÉE telle
+// quelle, puis la séquence commune est avancée au-delà (voir restaurer.go, « curseurs »).
 type Column struct {
 	Name    string
 	Type    string
@@ -59,50 +59,12 @@ type Table struct {
 	FKs     []FK
 }
 
-// Renumbered : les colonnes que la restauration laisse à la base (séquences).
-func (t Table) Renumbered() []string {
-	var out []string
-	for _, c := range t.Columns {
-		if c.Serial {
-			out = append(out, c.Name)
-		}
-	}
-	return out
-}
-
-// Key : la clé de comparaison, sans les colonnes renumérotées (elles ne sont pas une identité, voir comparer.go).
+// Key : la clé primaire (nil si la table n'en a pas : la comparaison passe alors par le contenu, en multi-ensemble).
 func (t Table) Key() []string {
-	var out []string
-	for _, k := range t.PK {
-		if !t.isSerial(k) {
-			out = append(out, k)
-		}
-	}
-	if len(out) != len(t.PK) {
-		// Une clé qui contient une séquence n'a plus d'identité stable : la comparaison passe alors par le contenu.
+	if len(t.PK) == 0 {
 		return nil
 	}
-	return out
-}
-
-func (t Table) isSerial(col string) bool {
-	for _, c := range t.Columns {
-		if c.Name == col {
-			return c.Serial
-		}
-	}
-	return false
-}
-
-// Copied : les colonnes écrites à la restauration (sans les renumérotées).
-func (t Table) Copied() []Column {
-	var out []Column
-	for _, c := range t.Columns {
-		if !c.Serial {
-			out = append(out, c)
-		}
-	}
-	return out
+	return t.PK
 }
 
 // ErrCycle : des clés étrangères bouclent, aucun ordre parents-avant-enfants n'existe.

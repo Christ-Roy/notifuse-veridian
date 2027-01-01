@@ -187,15 +187,9 @@ func ecrireLignes(ctx context.Context, q Querier, t Table, ws string, src Source
 	return count, h.sum(), nil
 }
 
-// orderBy : d'abord les colonnes à séquence (ordre d'insertion d'origine : la restauration les renumérote dans cet
-// ordre, donc l'ordre relatif survit), puis la clé, dans un ordre qui ne dépend pas de la collation (COLLATE "C").
+// orderBy : la clé, dans un ordre qui ne dépend pas de la collation de la base (COLLATE "C" pour le texte).
 func orderBy(t Table) string {
 	var parts []string
-	for _, c := range t.Columns {
-		if c.Serial {
-			parts = append(parts, pq.QuoteIdentifier(c.Name))
-		}
-	}
 	for _, k := range t.PK {
 		typ := ""
 		for _, c := range t.Columns {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/lib/pq"
@@ -22,12 +23,13 @@ type Options struct {
 	Version int64
 }
 
-// Reprise : le bilan d'une table restaurée.
+// Reprise : le bilan d'une table restaurée. Maxima : la plus grande valeur importée de chaque colonne à séquence.
 type Reprise struct {
 	Table     string
 	Lignes    int64
 	Empreinte string
 	Sautee    bool
+	Maxima    map[string]int64
 }
 
 // Bilan : ce qu'une restauration a fait, table par table, après vérification du manifeste.
@@ -40,16 +42,16 @@ type Bilan struct {
 // maxParams : limite de paramètres d'une requête PostgreSQL (65 535), avec marge.
 const maxParams = 60000
 
-// Restaurer écrit l'archive dans l'espace ws de la base partagée, par pool (porte de l'espace, rôle applicatif).
+// Restaurer écrit l'archive dans l'espace ws de la base partagée, par pool (porte de l'espace, rôle de déplacement).
 //
 // Un ordre par table, parents d'abord (l'archive l'écrit dans cet ordre). Chaque table est UNE transaction : une coupure
 // au milieu annule la table entière, donc une reprise ne peut jamais trouver une table à moitié écrite. Dans la
 // transaction, Suppression pose session_replication_role = replica : les déclencheurs ordinaires ne tirent pas, donc
 // aucun événement, aucun webhook, aucune inscription à une séquence ne naît de la copie (voir la fiche 128).
 //
-// Colonnes Serie (séquences) : la base leur attribue une valeur neuve à l'insertion (nextval), dans l'ordre de l'archive.
-// Pas de collision, pas de curseur qui saute : les lignes arrivent comme des événements neufs. Les identifiants (clé
-// primaire sans séquence) restent ceux de la source.
+// Colonnes à séquence : la VALEUR D'ORIGINE est insérée telle quelle (le curseur d'un consommateur reste valable, et
+// deux espaces peuvent porter le même numéro : la clé unique commence par workspace_id). Après chaque table validée,
+// la séquence commune est avancée au-delà de la plus grande valeur importée, sans jamais la reculer (avancer).
 func Restaurer(ctx context.Context, pool *sql.DB, ws string, in io.Reader, opts Options) (Bilan, error) {
 	var bilan Bilan
 	br := bufio.NewReaderSize(in, 1<<20)
@@ -178,11 +180,10 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 	var copie []int
 	names := []string{}
 	for i, c := range decl.Colonnes {
-		if !c.Serie {
-			copie = append(copie, i)
-			names = append(names, pq.QuoteIdentifier(c.Nom))
-		}
+		copie = append(copie, i)
+		names = append(names, pq.QuoteIdentifier(c.Nom))
 	}
+	maxima := map[string]int64{}
 	names = append(names, pq.QuoteIdentifier(WorkspaceColumn))
 	lot := maxParams / len(names)
 	if lot > 500 {
@@ -247,6 +248,17 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 			}
 			h.add(l.V)
 			count++
+			for i, c := range decl.Colonnes {
+				if c.Serie && vals[i] != nil {
+					v, err := strconv.ParseInt(*vals[i], 10, 64)
+					if err != nil {
+						return rep, fmt.Errorf("%w : colonne à séquence %s non entière", ErrArchive, c.Nom)
+					}
+					if v > maxima[c.Nom] {
+						maxima[c.Nom] = v
+					}
+				}
+			}
 			if rep.Sautee {
 				continue
 			}
@@ -280,7 +292,12 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 			if err := tx.Commit(); err != nil {
 				return rep, fmt.Errorf("validation : %w", err)
 			}
-			rep.Lignes, rep.Empreinte = count, sum
+			rep.Lignes, rep.Empreinte, rep.Maxima = count, sum, maxima
+			for col, max := range maxima {
+				if err := avancerSequence(ctx, pool, decl.Nom, col, max); err != nil {
+					return rep, fmt.Errorf("séquence %s.%s : %w", decl.Nom, col, err)
+				}
+			}
 			return rep, nil
 		default:
 			return rep, fmt.Errorf("%w : ligne %q dans une table", ErrArchive, probe.T)
@@ -344,4 +361,31 @@ func GrantRestore(ctx context.Context, admin *sql.DB, role string) error {
 	}
 	_, err := admin.ExecContext(ctx, `GRANT SET ON PARAMETER session_replication_role TO `+pq.QuoteIdentifier(role))
 	return err
+}
+
+// avancerSequence amène la séquence de la colonne au-delà de max, sans jamais la reculer. Seul nextval est utilisé
+// (droit USAGE, déjà accordé au rôle de déplacement) : chaque appel est atomique et strictement croissant, donc une
+// insertion concurrente d'un autre espace ne peut ni reculer la séquence ni recevoir une valeur déjà donnée. Les
+// valeurs consommées sans ligne sont des trous : les curseurs les ignorent sans erreur.
+func avancerSequence(ctx context.Context, pool *sql.DB, table, col string, max int64) error {
+	var seq sql.NullString
+	if err := pool.QueryRowContext(ctx, `SELECT pg_get_serial_sequence($1, $2)`, quoteTable(table), col).Scan(&seq); err != nil {
+		return err
+	}
+	if !seq.Valid {
+		return fmt.Errorf("%s.%s : pas de séquence", table, col)
+	}
+	for tour := 0; tour < 4; tour++ {
+		var v int64
+		if err := pool.QueryRowContext(ctx, `SELECT nextval($1::regclass)`, seq.String).Scan(&v); err != nil {
+			return err
+		}
+		if v >= max {
+			return nil
+		}
+		if _, err := pool.ExecContext(ctx, `SELECT count(nextval($1::regclass)) FROM generate_series(1, $2::bigint)`, seq.String, max-v); err != nil {
+			return err
+		}
+	}
+	return errors.New("la séquence n'a pas atteint la valeur importée")
 }

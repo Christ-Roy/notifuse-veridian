@@ -2,7 +2,9 @@ package sharedmove
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +14,6 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
-	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedtriggers"
 	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 	"github.com/lib/pq"
@@ -22,14 +23,19 @@ import (
 type Deplacement struct {
 	Ws        string
 	Dediee    *sql.DB        // base dédiée, en lecture (export, comparaison)
-	DedieeAdm *sql.DB        // base dédiée, propriétaire : gel et dégel (ALTER DATABASE)
-	Partagee  *tenantdb.Pool // base partagée, rôle de déplacement (notifuse_deplace, voir GrantRestore)
-	Systeme   *sql.DB        // base système : la table de placement
+	DedieeAdm *sql.DB        // base dédiée, propriétaire : gel, dégel, bail
+	Partagee  *tenantdb.Pool // base partagée, rôle notifuse_deplace (jamais notifuse_app)
+	Systeme   *sql.DB        // base système : placement et bail
 	Admin     *sql.DB        // base partagée, propriétaire : registre des versions
 	Archive   string         // chemin absolu de l'archive, créée en 0600
+	Duree     time.Duration  // durée du bail (0 : DureeBail)
+
+	// etape, pour les tests : appelé à chaque point d'arrêt. Rend true : l'outil « meurt » ici (aucun nettoyage, le
+	// bail et l'échéance font le travail). Un point « avant_bascule » peut aussi dormir pour simuler un outil lent.
+	etape func(nom string) bool
 }
 
-// Resultat : l'issue. Toujours rendu, avec le verdict atteint.
+// Resultat : l'issue, toujours rendue avec le verdict atteint.
 type Resultat struct {
 	Verdict      Verdict
 	Archive      string
@@ -42,18 +48,17 @@ type Resultat struct {
 // ErrEnEnvoi : l'espace a de l'envoi prêt à partir (campagne ou file). Le déplacement attend.
 var ErrEnEnvoi = errors.New("espace en envoi : campagne en cours ou file prête à partir, déplacement refusé")
 
-// Deplacer : gel réel, export, restauration, contrôles (clés étrangères, comparaison par clé), déclencheurs, bascule
-// du placement, contrôle final.
+// Deplacer : bail, gel réel, export, restauration, clés étrangères, comparaison, déclencheurs, bascule, contrôle.
 //
-// LE GEL est un verrou de base, pas une déclaration : `default_transaction_read_only = on` sur la base DÉDIÉE, puis
-// fin de toutes les sessions existantes. Toute écriture de l'espace, par n'importe quel exemplaire de Mail (ils
-// partagent la même base dédiée), échoue dès lors avec « read-only transaction » : rien ne s'écrit pendant la copie,
-// et un envoi ne peut pas prendre sa ligne de file (la prise est une écriture) donc ne part pas. Le gel attend ensuite
-// que plus aucune transaction d'écriture ne soit ouverte (pg_stat_activity.backend_xid), puis se contrôle sur la file.
+// LE GEL : `default_transaction_read_only = on` sur la base DÉDIÉE et fin des sessions existantes. Les deux
+// exemplaires de Mail partagent cette base : aucune écriture ne passe, et un envoi ne prend pas sa ligne de file (c'est
+// une écriture), donc ne part pas. LE BAIL : une ligne de veridian_espace_bail, prolongée pendant le travail. Si l'outil
+// meurt, l'échéance passe et LeverGelsExpires lève le gel. La bascule revérifie le bail dans la même transaction que le
+// placement : un outil lent dont le bail a expiré ne bascule jamais.
 //
-// Toute étape ratée : les lignes copiées sont effacées, le placement retiré, le gel LEVÉ. Après une bascule réussie, la
-// base dédiée RESTE en lecture seule : un exemplaire qui aurait encore l'ancien placement ne peut plus y écrire. Le
-// dégel (espace degeler) ne sert qu'au retour arrière.
+// Toute étape ratée (outil vivant) : lignes copiées effacées, placement retiré, bail rendu, gel LEVÉ.
+// Après une bascule réussie, la base dédiée RESTE gelée : un exemplaire qui garderait l'ancien placement ne peut plus
+// y écrire.
 func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	res = Resultat{Verdict: NonAbouti, Archive: d.Archive}
 	db, err := d.Partagee.Workspace(d.Ws)
@@ -75,20 +80,72 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, err
 	}
 	res.BaseGardee = nom
+	duree := d.Duree
+	if duree == 0 {
+		duree = DureeBail
+	}
+	for _, s := range BailStatements {
+		if _, err := d.Systeme.ExecContext(ctx, s); err != nil {
+			return res, fmt.Errorf("table de bail : %w", err)
+		}
+	}
+	outil, err := jeton()
+	if err != nil {
+		return res, err
+	}
+	if err := poserBail(ctx, d.Systeme, d.Ws, nom, outil, duree); err != nil {
+		return res, err
+	}
 
-	gele := false
-	basculee := false
-	defer func() {
-		if err != nil && gele && !basculee {
-			if derr := degeler(context.Background(), d.DedieeAdm, nom); derr != nil {
-				err = errors.Join(err, fmt.Errorf("DÉGEL ÉCHOUÉ, à faire à la main : %w", derr))
+	// Sous contrôle : le renouvellement s'arrête avec l'outil (défer cancel) ou si le bail est perdu.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		t := time.NewTicker(duree / 3)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				ok, rerr := renouvelerBail(ctx, d.Systeme, d.Ws, outil, duree)
+				if rerr != nil || !ok {
+					cancel()
+					return
+				}
 			}
 		}
 	}()
 
-	gele = true // posé avant l'appel : un gel à moitié posé doit aussi être levé
+	mort, gele, basculee := false, false, false
+	bg := context.Background()
+	defer func() {
+		if mort {
+			return // outil mort : rien ne se nettoie, le bail fait le travail
+		}
+		if err != nil && gele && !basculee {
+			if derr := degeler(bg, d.DedieeAdm, nom); derr != nil {
+				err = errors.Join(err, fmt.Errorf("DÉGEL ÉCHOUÉ, à lever à la main (espace degeler) : %w", derr))
+			}
+		}
+		if !basculee {
+			_ = supprimerBail(bg, d.Systeme, d.Ws, outil)
+		}
+	}()
+	arret := func(nom string) bool {
+		if d.etape != nil && d.etape(nom) {
+			mort = true
+			return true
+		}
+		return false
+	}
+
+	gele = true
 	if err = geler(ctx, d.DedieeAdm, nom); err != nil {
 		return res, fmt.Errorf("gel : %w", err)
+	}
+	if arret("apres_gel") {
+		return res, errors.New("outil arrêté après le gel (essai)")
 	}
 	if err = verifierPasDEnvoi(ctx, d.Dediee); err != nil {
 		return res, err
@@ -97,7 +154,6 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	if err = d.Admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version); err != nil {
 		return res, fmt.Errorf("version de la base partagée : %w", err)
 	}
-
 	if err = exporterVers(ctx, d); err != nil {
 		return res, err
 	}
@@ -108,47 +164,57 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	bilan, rerr := Restaurer(ctx, db, d.Ws, in, Options{Version: version})
 	_ = in.Close()
 	if rerr != nil {
-		err = errors.Join(fmt.Errorf("restauration : %w", rerr), annuler(ctx, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("restauration : %w", rerr), annuler(bg, db, d.Systeme, d.Ws, false))
 		return res, err
 	}
 	res.Lignes = bilan.Lignes
 
 	orph, total, oerr := Orphelins(ctx, db, d.Ws)
 	if oerr != nil || total > 0 {
-		err = errors.Join(fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr), annuler(ctx, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr), annuler(bg, db, d.Systeme, d.Ws, false))
 		return res, err
 	}
-
 	rep, cerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
 	if cerr != nil || rep.Verdict != Identique {
 		res.Verdict = rep.Verdict
-		err = errors.Join(fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr), annuler(ctx, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr), annuler(bg, db, d.Systeme, d.Ws, false))
 		return res, err
 	}
 	res.Verdict = Identique
-
 	n, derr := poserDeclencheurs(ctx, d.Dediee, db, d.Ws)
 	res.Declencheurs = n
 	if derr != nil {
-		err = errors.Join(fmt.Errorf("déclencheurs : %w", derr), annuler(ctx, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("déclencheurs : %w", derr), annuler(bg, db, d.Systeme, d.Ws, false))
 		return res, err
 	}
 
-	if berr := sharedspace.Born(ctx, d.Systeme, d.Ws); berr != nil {
-		err = errors.Join(fmt.Errorf("bascule du placement : %w", berr), annuler(ctx, db, d.Systeme, d.Ws, false))
+	if arret("avant_bascule") {
+		return res, errors.New("outil arrêté avant la bascule (essai)")
+	}
+	if berr := basculer(ctx, d.Systeme, d.Ws, outil); berr != nil {
+		err = errors.Join(berr, annuler(bg, db, d.Systeme, d.Ws, false))
 		return res, err
 	}
 	basculee = true
 	controle, kerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
 	if kerr != nil || controle.Verdict != Identique {
-		err = errors.Join(fmt.Errorf("contrôle après bascule %s : %v", controle.Verdict, kerr), annuler(ctx, db, d.Systeme, d.Ws, true))
+		// Le placement est posé : on le retire, le gel reste (la base dédiée ne doit pas reprendre d'écritures).
+		err = errors.Join(fmt.Errorf("contrôle après bascule %s : %v", controle.Verdict, kerr), annuler(bg, db, d.Systeme, d.Ws, true))
 		basculee = false
 		return res, err
 	}
 	res.Retour = fmt.Sprintf("retour arrière : DELETE FROM veridian_espace_partage WHERE workspace_id = '%s' ; "+
-		"effacer les lignes partagées ; espace degeler --base %s. La base dédiée %q reste en lecture seule et n'est jamais supprimée.",
-		d.Ws, nom, nom)
+		"effacer les lignes partagées ; espace degeler. La base dédiée %q reste gelée et n'est jamais supprimée.", d.Ws, nom)
 	return res, nil
+}
+
+// jeton : identifiant aléatoire de l'outil, pour que seul le bail de CE déplacement puisse être prolongé ou rendu.
+func jeton() (string, error) {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 func nomBase(ctx context.Context, db *sql.DB) (string, error) {
@@ -157,9 +223,11 @@ func nomBase(ctx context.Context, db *sql.DB) (string, error) {
 	return nom, err
 }
 
-// geler rend la base dédiée en lecture seule pour toutes les nouvelles transactions, coupe les sessions existantes
-// (qui reviennent en lecture seule), puis attend qu'aucune transaction d'écriture ne reste ouverte.
-// Un contrôle d'écriture est fait à la fin : le gel n'est pas déclaré, il est vérifié.
+// NomBase : le nom de la base à laquelle la connexion est ouverte.
+func NomBase(ctx context.Context, db *sql.DB) (string, error) { return nomBase(ctx, db) }
+
+// geler : base dédiée en lecture seule pour les nouvelles transactions, sessions existantes coupées (elles reviennent
+// en lecture seule), attente qu'aucune transaction d'écriture ne reste ouverte, puis contrôle du réglage.
 func geler(ctx context.Context, admin *sql.DB, nom string) error {
 	if _, err := admin.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` SET default_transaction_read_only = on`); err != nil {
 		return err
@@ -167,7 +235,7 @@ func geler(ctx context.Context, admin *sql.DB, nom string) error {
 	if _, err := admin.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
 		return fmt.Errorf("fin des sessions : %w", err)
 	}
-	for i := 0; i < 240; i++ {
+	for i := 0; ; i++ {
 		var ouvertes int
 		if err := admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_xid IS NOT NULL`).Scan(&ouvertes); err != nil {
 			return err
@@ -175,7 +243,7 @@ func geler(ctx context.Context, admin *sql.DB, nom string) error {
 		if ouvertes == 0 {
 			break
 		}
-		if i == 239 {
+		if i >= 240 {
 			return fmt.Errorf("%d transaction(s) d'écriture encore ouverte(s) après 2 minutes", ouvertes)
 		}
 		select {
@@ -184,7 +252,6 @@ func geler(ctx context.Context, admin *sql.DB, nom string) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	// Contrôle : une écriture de test en transaction ne doit pas passer (lecture seule par défaut).
 	var ro string
 	if err := admin.QueryRowContext(ctx, `SELECT current_setting('default_transaction_read_only')`).Scan(&ro); err != nil {
 		return err
@@ -195,7 +262,7 @@ func geler(ctx context.Context, admin *sql.DB, nom string) error {
 	return nil
 }
 
-// degeler lève le gel : retour arrière uniquement (après une bascule, la base dédiée reste gelée par choix).
+// degeler lève le gel. Retour arrière, ou échéance d'un bail sans bascule.
 func degeler(ctx context.Context, admin *sql.DB, nom string) error {
 	_, err := admin.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` RESET default_transaction_read_only`)
 	return err
@@ -203,9 +270,6 @@ func degeler(ctx context.Context, admin *sql.DB, nom string) error {
 
 // Degeler : commande publique (retour arrière).
 func Degeler(ctx context.Context, admin *sql.DB, nom string) error { return degeler(ctx, admin, nom) }
-
-// NomBase : le nom de la base à laquelle la connexion est ouverte.
-func NomBase(ctx context.Context, db *sql.DB) (string, error) { return nomBase(ctx, db) }
 
 // exporterVers écrit l'archive. Un échec supprime le fichier partiel (créé par cet outil, 0600).
 func exporterVers(ctx context.Context, d Deplacement) error {
@@ -225,8 +289,8 @@ func exporterVers(ctx context.Context, d Deplacement) error {
 	return nil
 }
 
-// verifierPasDEnvoi : pas de campagne en cours et pas de file d'envoi. Lu APRÈS le gel : la file ne peut plus se
-// réserver une ligne, donc ce décompte est celui de la fin.
+// verifierPasDEnvoi : pas de campagne en cours, pas de file. Lu APRÈS le gel : la file ne peut plus se réserver une
+// ligne, donc ce décompte est celui de la fin.
 func verifierPasDEnvoi(ctx context.Context, dediee *sql.DB) error {
 	var campagnes, file int64
 	if err := dediee.QueryRowContext(ctx, `SELECT COUNT(*) FROM broadcasts WHERE status IN ('processing', 'testing', 'winner_selected')`).Scan(&campagnes); err != nil {
@@ -241,8 +305,8 @@ func verifierPasDEnvoi(ctx context.Context, dediee *sql.DB) error {
 	return nil
 }
 
-// poserDeclencheurs rebâtit, dans la base partagée, un déclencheur par automation ACTIVE de la base dédiée, à partir de
-// l'automation (même générateur). Contrôle : mêmes noms de déclencheurs dédiés, même nombre de lignes partagées.
+// poserDeclencheurs rebâtit, dans la base partagée, un déclencheur par automation ACTIVE de la base dédiée (même
+// générateur). Contrôle : mêmes noms de déclencheurs dédiés, même nombre de lignes partagées.
 func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db *sql.DB, ws string) (int, error) {
 	rows, err := dediee.QueryContext(ctx, `SELECT id, trigger_config::text, COALESCE(root_node_id, '') FROM automations
 		WHERE status = 'live' AND deleted_at IS NULL ORDER BY id`)
