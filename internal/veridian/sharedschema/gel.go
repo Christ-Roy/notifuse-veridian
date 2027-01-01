@@ -50,14 +50,34 @@ func GelTriggerName(table string) (string, error) {
 	return nom, nil
 }
 
-// ensureGel pose la table, la fonction et un déclencheur par instruction sur chaque table donnée. Idempotent.
+// ensureGel ne pose QUE ce que SansGel signale : la table et la fonction si une table manque, puis le déclencheur des
+// seules tables qui n'en ont pas. Un CREATE TRIGGER prend un verrou sur la table : le faire à chaque démarrage, sur
+// toutes les tables, ferait attendre les écritures de tous les espaces. lock_timeout court : un verrou qui ne vient pas
+// rend une erreur visible plutôt qu'une attente.
 func ensureGel(ctx context.Context, q querier, rels []relation) error {
+	sans, err := SansGel(ctx, q)
+	if err != nil {
+		return err
+	}
+	if len(sans) == 0 {
+		return nil
+	}
+	manque := map[string]bool{}
+	for _, nom := range sans {
+		manque[nom] = true
+	}
 	for _, s := range gelStatements {
 		if _, err := q.ExecContext(ctx, s); err != nil {
 			return fmt.Errorf("gel : %w", err)
 		}
 	}
+	if _, err := q.ExecContext(ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
+		return fmt.Errorf("gel : délai de verrou : %w", err)
+	}
 	for _, r := range rels {
+		if !manque[r.name] {
+			continue
+		}
 		nom, err := GelTriggerName(r.name)
 		if err != nil {
 			return err
