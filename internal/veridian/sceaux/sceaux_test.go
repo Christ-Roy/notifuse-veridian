@@ -142,7 +142,7 @@ func TestLiens(t *testing.T) {
 			}
 			req := httptest.NewRequest(http.MethodGet, c.cible, nil)
 			req.Host = "mail.exemple:443"
-			Liens(a, anc, func(context.Context, string) []string { return []string{"", "Suivi.Client.fr"} }, nil).ServeHTTP(w, req)
+			Liens(a, anc, func(context.Context, string) []string { return []string{"mail.exemple", "Suivi.Client.fr"} }, nil).ServeHTTP(w, req)
 			if c.attendu == 0 {
 				if a.appels != 1 {
 					t.Fatalf("devait passer à l'amont : code %d", w.Code)
@@ -172,5 +172,76 @@ func TestMotifHote(t *testing.T) {
 		if ok != attendu {
 			t.Errorf("%s : %v, attendu %v", host, ok, attendu)
 		}
+	}
+}
+
+// L'en-tête Host vient du client : il ne désigne jamais un de nos hôtes. Un lien forgé qui vise l'hôte de son propre
+// en-tête doit être refusé, l'hôte de l'API et les domaines de l'espace étant seuls « chez nous ».
+func TestLiensHoteDeLEnteteNeSuffitPas(t *testing.T) {
+	poser(t)
+	forge := jetonR(t, "msg1", "ws1", "https://evil.example/")
+	a := &amont{}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/r/"+forge, nil)
+	req.Host = "evil.example"
+	propres := func(context.Context, string) []string { return []string{"mail.exemple"} }
+	Liens(a, ancienFixe(false, nil, new([]string)), propres, nil).ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden || a.appels != 0 {
+		t.Fatalf("code %d, amont appelé %d fois : un hôte choisi par l'appelant ne doit pas passer", w.Code, a.appels)
+	}
+}
+
+// Un espace inconnu n'atteint jamais l'amont : aucune connexion n'est ouverte pour lui.
+func TestEspaceInconnuRefuse(t *testing.T) {
+	poser(t)
+	vrai := jetonR(t, "msg1", "ws-fantome", "https://client.fr/offre")
+	visitSigne := "/visit?mid=msg1&wid=ws-fantome&ts=1700000000&url=" + url.QueryEscape("https://client.fr/") +
+		"&s=" + sceau.SignerLien(sceau.CanonVisit("msg1", "ws-fantome", "1700000000", "https://client.fr/"))
+	cas := []struct {
+		nom     string
+		cible   string
+		existe  bool
+		panne   error
+		attendu int
+	}{
+		{"/r/ scellé, espace inconnu", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), false, nil, 403},
+		{"/visit scellé, espace inconnu", visitSigne, false, nil, 403},
+		{"/r/ scellé, espace connu", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), true, nil, 0},
+		{"/r/ scellé, base illisible : le vrai lien passe", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), false, errors.New("base en panne"), 0},
+		{"jeton illisible : pas de connexion", "/r/abc", false, nil, 0},
+		{"autre route", "/api/health", false, nil, 0},
+	}
+	for _, c := range cas {
+		t.Run(c.nom, func(t *testing.T) {
+			a := &amont{}
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, c.cible, nil)
+			req.Host = "mail.exemple"
+			existe := func(context.Context, string) (bool, error) { return c.existe, c.panne }
+			Espace(existe, nil)(a).ServeHTTP(w, req)
+			if c.attendu == 0 {
+				if a.appels != 1 {
+					t.Fatalf("devait passer à l'amont : code %d", w.Code)
+				}
+			} else if w.Code != c.attendu || a.appels != 0 {
+				t.Fatalf("code %d (attendu %d), amont appelé %d fois", w.Code, c.attendu, a.appels)
+			}
+		})
+	}
+}
+
+// Un lien déjà envoyé avant les sceaux, vers le domaine de suivi aligné d'une infra, continue de marcher : le domaine
+// de suivi est un hôte propre de l'espace, servi sans sceau.
+func TestLiensDomaineDeSuiviDUneInfraServiLienAncien(t *testing.T) {
+	poser(t)
+	ancien := jetonR(t, "msg1", "ws1", "https://track.agences-veridian.fr/desinscription")
+	a := &amont{}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/r/"+ancien, nil)
+	req.Host = "mail.exemple"
+	propres := func(context.Context, string) []string { return []string{"mail.exemple", "track.agences-veridian.fr"} }
+	Liens(a, ancienFixe(false, nil, new([]string)), propres, nil).ServeHTTP(w, req)
+	if a.appels != 1 {
+		t.Fatalf("lien ancien vers le domaine de suivi refusé : code %d", w.Code)
 	}
 }

@@ -34,10 +34,12 @@ var renameSQL = map[Kind]string{
 		WHERE t.id = u.id AND t.version = (SELECT MAX(version) FROM templates WHERE id = t.id)`,
 }
 
-// Lock prend le verrou consultatif de l'arbre d'un genre jusqu'a la fin de la transaction :
+// Lock prend le verrou consultatif de l'arbre d'un genre, pour cet espace, jusqu'a la fin de la transaction :
 // deux operations simultanees sur le meme arbre se serialisent.
+// La clé porte l'espace de la session (base partagée, fiche 119), ou la base elle-même en base dédiée. Sans lui, elle ne dépendait
+// que du genre : tous les clients d'une base commune s'attendaient.
 func Lock(ctx context.Context, q Querier, kind Kind) error {
-	_, err := q.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "veridian_folders:"+string(kind))
+	_, err := q.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('veridian_folders:' || COALESCE(NULLIF(current_setting('app.workspace_id', true), ''), current_database()) || ':' || $1::text))`, string(kind))
 	return err
 }
 

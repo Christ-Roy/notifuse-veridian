@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,6 +203,55 @@ func TestVeridianContactReplyRepository_HasReplied(t *testing.T) {
 		require.Error(t, err)
 		assert.False(t, ok)
 	})
+}
+
+// Le prédicat d'arrêt : ce qu'il rend décide si un mail part. Une base muette rend « bloqué » ET l'erreur. Les règles elles-mêmes
+// (levée, opposition, réponse plus récente) se jouent sur une vraie base : internal/veridian/sharedspace/boot.
+func TestVeridianContactReplyRepository_Bloque(t *testing.T) {
+	ctx := context.Background()
+	const ws = "ws1"
+
+	for _, attendu := range []bool{true, false} {
+		wsRepo, repo, mock, db, cleanup := setupContactReplyTest(t)
+		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
+		mock.ExpectQuery(regexp.QuoteMeta(RequeteBloque())).WithArgs("prospect@acme.fr").
+			WillReturnRows(sqlmock.NewRows([]string{"bloque"}).AddRow(attendu))
+		ok, err := repo.Bloque(ctx, ws, " Prospect@ACME.fr ")
+		require.NoError(t, err)
+		assert.Equal(t, attendu, ok)
+		assert.NoError(t, mock.ExpectationsWereMet())
+		cleanup()
+	}
+
+	t.Run("requête en échec : bloqué, et l'erreur remonte", func(t *testing.T) {
+		wsRepo, repo, mock, db, cleanup := setupContactReplyTest(t)
+		defer cleanup()
+		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
+		mock.ExpectQuery(`SELECT`).WillReturnError(errors.New("db down"))
+		ok, err := repo.Bloque(ctx, ws, "a@b.io")
+		require.Error(t, err)
+		assert.True(t, ok, "une base muette ne laisse jamais partir un mail")
+	})
+
+	t.Run("espace injoignable : bloqué, et l'erreur remonte", func(t *testing.T) {
+		wsRepo, repo, _, _, cleanup := setupContactReplyTest(t)
+		defer cleanup()
+		wsRepo.EXPECT().GetConnection(ctx, ws).Return(nil, errors.New("injoignable"))
+		ok, err := repo.Bloque(ctx, ws, "a@b.io")
+		require.Error(t, err)
+		assert.True(t, ok)
+	})
+}
+
+// Une opposition passe avant toute levée : elle est la première branche du prédicat, et le seul paramètre est l'adresse.
+func TestRequeteBloque_LOppositionPasseAvantLaLevee(t *testing.T) {
+	q := RequeteBloque()
+	opposition, levee := strings.Index(q, "veridian_contact_opposition"), strings.Index(q, "veridian_contact_levee")
+	require.Positive(t, opposition)
+	require.Positive(t, levee)
+	assert.Less(t, opposition, levee, "une levée ne doit jamais l'emporter sur « ne m'écrivez plus »")
+	assert.Contains(t, q, "o.annulee_at IS NULL", "une opposition annulée ne bloque plus")
+	assert.NotContains(t, q, "$2")
 }
 
 func TestVeridianContactReplyRepository_CountRepliedSince(t *testing.T) {

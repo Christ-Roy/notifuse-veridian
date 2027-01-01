@@ -32,7 +32,7 @@ func veridianAllowAutomationSend(t *testing.T, env *veridianThrottleTestEnv, aut
 		GetByID(gomock.Any(), "ws-1", automationID).
 		Return(&domain.Automation{ID: automationID, Status: domain.AutomationStatusLive}, nil).
 		AnyTimes()
-	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", contactEmail).Return(false, nil).AnyTimes()
+	replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", contactEmail).Return(false, nil).AnyTimes()
 	// Porte « premier mail livre » (veridian_first_mail_gate.go) : lit l'historique du contact.
 	// Repli declare EN DERNIER (gomock prend la premiere attente non epuisee) : un test qui
 	// attend un historique precis doit declarer le sien AVANT d'appeler ce helper, en AnyTimes.

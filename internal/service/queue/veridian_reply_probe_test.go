@@ -29,7 +29,7 @@ func TestVeridianReplyProbe_ReadErrorAfterProbeIsReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	replyRepo := mocks.NewMockVeridianContactReplyRepository(ctrl)
-	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, errors.New("pq: lecture"))
+	replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, errors.New("pq: lecture"))
 	log := pkgmocks.NewMockLogger(ctrl)
 	log.EXPECT().WithFields(gomock.Any()).Return(log).AnyTimes()
 	SetVeridianReplyProbe(&fakeReplyProbe{})

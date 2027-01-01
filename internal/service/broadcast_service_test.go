@@ -1260,6 +1260,33 @@ func TestBroadcastService_PauseBroadcast_AuthFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to authenticate user")
 }
 
+// Un compte en lecture seule lit une campagne et ne peut ni l'arrêter, ni la planifier, ni l'effacer : refus avant tout accès au dépôt.
+func TestBroadcastService_LectureSeuleNePeutPasEcrire(t *testing.T) {
+	d := setupBroadcastSvc(t)
+	defer d.ctrl.Finish()
+	ctx := context.Background()
+	lecture := &domain.UserWorkspace{Permissions: domain.UserPermissions{domain.PermissionResourceBroadcasts: {Read: true}}}
+	d.authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "w1").Return(ctx, &domain.User{ID: "u"}, lecture, nil).Times(4)
+
+	for nom, appel := range map[string]func() error{
+		"pause": func() error {
+			return d.svc.PauseBroadcast(ctx, &domain.PauseBroadcastRequest{WorkspaceID: "w1", ID: "b1"})
+		},
+		"reprise": func() error {
+			return d.svc.ResumeBroadcast(ctx, &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"})
+		},
+		"annuler": func() error {
+			return d.svc.CancelBroadcast(ctx, &domain.CancelBroadcastRequest{WorkspaceID: "w1", ID: "b1"})
+		},
+		"effacer": func() error {
+			return d.svc.DeleteBroadcast(ctx, &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"})
+		},
+	} {
+		var refus *domain.PermissionError
+		require.ErrorAs(t, appel(), &refus, nom)
+	}
+}
+
 func TestBroadcastService_PauseBroadcast_InvalidStatus(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()

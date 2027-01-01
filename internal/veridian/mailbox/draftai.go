@@ -52,7 +52,8 @@ func insertDraftMeta(ctx context.Context, tx *sql.Tx, profileID string, uid int6
 		return errors.New("origine de brouillon inconnue")
 	}
 	if meta.SourceMessageID != "" {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "draft-source:"+meta.SourceMessageID); err != nil {
+		// Clé par ESPACE (session partagée, fiche 119) : un même Message-ID reçu par deux clients ne doit pas les faire s'attendre.
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('draft-source:' || COALESCE(NULLIF(current_setting('app.workspace_id', true), ''), current_database()) || ':' || $1::text))`, meta.SourceMessageID); err != nil {
 			return err
 		}
 		var pid string

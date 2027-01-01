@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -247,6 +248,18 @@ func TestNotificationCenterHandler_handleSubscribe(t *testing.T) {
 			},
 			expectedStatusCode: http.StatusBadRequest,
 			expectedResponse:   `{"error":"list is not public"}`,
+		},
+		{
+			name:        "valeur avec un modèle : refus clair, pas une panne",
+			method:      http.MethodPost,
+			requestBody: validRequest,
+			setupMock: func() {
+				mockListService.EXPECT().
+					SubscribeToLists(gomock.Any(), gomock.Any(), false).
+					Return(fmt.Errorf("inscription : %w", &domain.ErrChampRefuse{Champ: "contact.first_name"}))
+			},
+			expectedStatusCode: http.StatusBadRequest,
+			expectedResponse:   `{"error":"inscription : champ refusé : contact.first_name contient un modèle ou du balisage, ce qui n'est pas accepté ici"}`,
 		},
 		{
 			name:        "successful request",

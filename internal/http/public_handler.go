@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -192,6 +193,13 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 		// Return specific error for non-public lists (matches OpenAPI spec)
 		if strings.Contains(err.Error(), "list is not public") {
 			WriteJSONError(w, "list is not public", http.StatusBadRequest)
+			return
+		}
+
+		// Valeur anonyme avec modèle ou balisage : refus clair, rien n'est stocké.
+		var refus *domain.ErrChampRefuse
+		if errors.As(err, &refus) {
+			WriteJSONError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 

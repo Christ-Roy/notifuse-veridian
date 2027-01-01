@@ -25,6 +25,10 @@ func (s *stubReplyRepo) MarkReplied(_ context.Context, _ string, r *VeridianCont
 	s.replied = true
 	return nil
 }
+func (s *stubReplyRepo) Bloque(_ context.Context, _ string, _ string) (bool, error) {
+	return false, nil
+}
+
 func (s *stubReplyRepo) HasReplied(_ context.Context, _ string, _ string) (bool, error) {
 	return s.replied, nil
 }

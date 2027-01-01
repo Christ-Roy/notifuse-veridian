@@ -163,7 +163,7 @@ func (s *BroadcastService) GetBroadcast(ctx context.Context, workspaceID, broadc
 func (s *BroadcastService) UpdateBroadcast(ctx context.Context, request *domain.UpdateBroadcastRequest) (*domain.Broadcast, error) {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.ID).Error("Failed to authenticate user for workspace")
 		return nil, fmt.Errorf("failed to authenticate user: %w", err)
@@ -202,7 +202,7 @@ func (s *BroadcastService) UpdateBroadcast(ctx context.Context, request *domain.
 func (s *BroadcastService) ListBroadcasts(ctx context.Context, params domain.ListBroadcastsParams) (*domain.BroadcastListResponse, error) {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, params.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, params.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeRead)
 	if err != nil {
 		s.logger.Error("Failed to authenticate user for workspace")
 		return nil, fmt.Errorf("failed to authenticate user: %w", err)
@@ -254,7 +254,7 @@ func (s *BroadcastService) ListBroadcasts(ctx context.Context, params domain.Lis
 func (s *BroadcastService) ScheduleBroadcast(ctx context.Context, request *domain.ScheduleBroadcastRequest) error {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.ID).Error("Failed to authenticate user for workspace")
 		return fmt.Errorf("failed to authenticate user: %w", err)
@@ -444,7 +444,7 @@ func (s *BroadcastService) ScheduleBroadcast(ctx context.Context, request *domai
 func (s *BroadcastService) PauseBroadcast(ctx context.Context, request *domain.PauseBroadcastRequest) error {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.ID).Error("Failed to authenticate user for workspace")
 		return fmt.Errorf("failed to authenticate user: %w", err)
@@ -554,7 +554,7 @@ func (s *BroadcastService) PauseBroadcast(ctx context.Context, request *domain.P
 func (s *BroadcastService) ResumeBroadcast(ctx context.Context, request *domain.ResumeBroadcastRequest) error {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.ID).Error("Failed to authenticate user for workspace")
 		return fmt.Errorf("failed to authenticate user: %w", err)
@@ -701,7 +701,7 @@ func (s *BroadcastService) ResumeBroadcast(ctx context.Context, request *domain.
 func (s *BroadcastService) CancelBroadcast(ctx context.Context, request *domain.CancelBroadcastRequest) error {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.ID).Error("Failed to authenticate user for workspace")
 		return fmt.Errorf("failed to authenticate user: %w", err)
@@ -817,7 +817,7 @@ func (s *BroadcastService) CancelBroadcast(ctx context.Context, request *domain.
 func (s *BroadcastService) DeleteBroadcast(ctx context.Context, request *domain.DeleteBroadcastRequest) error {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.ID).Error("Failed to authenticate user for workspace")
 		return fmt.Errorf("failed to authenticate user: %w", err)
@@ -859,7 +859,7 @@ func (s *BroadcastService) DeleteBroadcast(ctx context.Context, request *domain.
 func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain.SendToIndividualRequest) error {
 	// Authenticate user for workspace
 	var err error
-	ctx, _, _, err = s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err = veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.BroadcastID).Error("Failed to authenticate user for workspace")
 		return fmt.Errorf("failed to authenticate user: %w", err)
@@ -1083,7 +1083,7 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 // GetTestResults retrieves A/B test results for a broadcast
 func (s *BroadcastService) GetTestResults(ctx context.Context, workspaceID, broadcastID string) (*domain.TestResultsResponse, error) {
 	// Authenticate user
-	ctx, _, _, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	ctx, err := veridianExigeDroit(ctx, s.authService, workspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeRead)
 	if err != nil {
 		return nil, err
 	}
@@ -1169,7 +1169,7 @@ func (s *BroadcastService) GetTestResults(ctx context.Context, workspaceID, broa
 // SelectWinner manually selects the winning variation for an A/B test
 func (s *BroadcastService) SelectWinner(ctx context.Context, workspaceID, broadcastID, templateID string) error {
 	// Authenticate user
-	ctx, _, _, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	ctx, err := veridianExigeDroit(ctx, s.authService, workspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -1264,7 +1264,7 @@ func (s *BroadcastService) RefreshGlobalFeed(ctx context.Context, request *domai
 	}
 
 	// Authenticate user for workspace
-	ctx, _, _, err := s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err := veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.BroadcastID).Error("Failed to authenticate user for workspace")
 		return nil, fmt.Errorf("failed to authenticate user: %w", err)
@@ -1353,7 +1353,7 @@ func (s *BroadcastService) TestRecipientFeed(ctx context.Context, request *domai
 	}
 
 	// Authenticate user for workspace
-	ctx, _, _, err := s.authService.AuthenticateUserForWorkspace(ctx, request.WorkspaceID)
+	ctx, err := veridianExigeDroit(ctx, s.authService, request.WorkspaceID, domain.PermissionResourceBroadcasts, domain.PermissionTypeRead)
 	if err != nil {
 		s.logger.WithField("broadcast_id", request.BroadcastID).Error("Failed to authenticate user for workspace")
 		return nil, fmt.Errorf("failed to authenticate user: %w", err)

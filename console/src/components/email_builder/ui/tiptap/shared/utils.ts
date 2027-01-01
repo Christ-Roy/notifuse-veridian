@@ -1,4 +1,5 @@
 import { getMarkRange, type Editor } from '@tiptap/react'
+import { veridianEchappeTexte, veridianSanitizeHtml } from '../../../../../lib/veridian_sanitize_html'
 import type { Mark, Node } from '@tiptap/pm/model'
 
 // Extend the ChainedCommands type to include our custom command
@@ -136,7 +137,7 @@ export const stripPlainSpans = (htmlContent: string): string => {
   try {
     // Use DOM parsing for accurate manipulation
     const tempDiv = document.createElement('div')
-    tempDiv.innerHTML = htmlContent
+    tempDiv.innerHTML = veridianSanitizeHtml(htmlContent, { donneesAttributs: true })
 
     // Recursively process all span elements
     const processSpans = (element: Element) => {
@@ -182,7 +183,7 @@ export const convertBlockToInline = (htmlContent: string): string => {
   try {
     // Use DOM parsing for accurate conversion
     const tempDiv = document.createElement('div')
-    tempDiv.innerHTML = htmlContent
+    tempDiv.innerHTML = veridianSanitizeHtml(htmlContent, { donneesAttributs: true })
 
     // List of block-level tags to convert to spans
     const blockTags = [
@@ -262,9 +263,11 @@ export const processInlineContent = (htmlContent: string): string => {
   try {
     // Use DOM parsing for more accurate content extraction
     const tempDiv = document.createElement('div')
-    tempDiv.innerHTML = htmlContent
+    // Le contenu est assaini une fois : la chaîne renvoyée ne peut plus porter de gestionnaire ni de script.
+    const propre = veridianSanitizeHtml(htmlContent, { donneesAttributs: true })
+    tempDiv.innerHTML = propre
 
-    let processed = htmlContent
+    let processed = propre
 
     // Find and extract content from inline document wrapper (both span and div)
     const inlineDocElement = tempDiv.querySelector('[data-inline-doc]')
@@ -280,7 +283,7 @@ export const processInlineContent = (htmlContent: string): string => {
 
       if (hasBlockElements) {
         // Convert block elements to inline before processing
-        processed = convertBlockToInline(htmlContent)
+        processed = convertBlockToInline(propre)
       } else {
         // Just remove paragraph tags if they exist
         processed = processed.replace(/<p[^>]*>/g, '').replace(/<\/p>/g, '')
@@ -358,7 +361,7 @@ export const getInitialInlineContent = (content: string): string => {
 
     // Parse the content to check for block elements
     const tempDiv = document.createElement('div')
-    tempDiv.innerHTML = processedContent
+    tempDiv.innerHTML = veridianSanitizeHtml(processedContent, { donneesAttributs: true })
 
     // Check if we have block elements that need conversion
     const blockElements = tempDiv.querySelectorAll(
@@ -389,9 +392,9 @@ export const getInitialInlineContent = (content: string): string => {
     // Ultimate fallback: extract just the text content
     try {
       const tempDiv = document.createElement('div')
-      tempDiv.innerHTML = content
+      tempDiv.innerHTML = veridianSanitizeHtml(content, { donneesAttributs: true })
       const textOnly = tempDiv.textContent || tempDiv.innerText || ''
-      return `<span data-inline-doc="">${textOnly}</span>`
+      return `<span data-inline-doc="">${veridianEchappeTexte(textOnly)}</span>`
     } catch (fallbackError) {
       console.error('Text extraction fallback failed:', fallbackError)
       return '<span data-inline-doc=""></span>' // Ultimate safe fallback

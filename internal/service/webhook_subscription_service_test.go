@@ -229,7 +229,7 @@ func TestWebhookSubscriptionService_Create(t *testing.T) {
 			tc.setupMocks(mockRepo)
 
 			result, err := service.Create(
-				context.Background(),
+				ctxInterneTest(),
 				tc.workspaceID,
 				tc.webhookName,
 				tc.webhookURL,
@@ -311,7 +311,7 @@ func TestWebhookSubscriptionService_GetByID(t *testing.T) {
 
 			tc.setupMocks(mockRepo)
 
-			result, err := service.GetByID(context.Background(), tc.workspaceID, tc.subID)
+			result, err := service.GetByID(ctxInterneTest(), tc.workspaceID, tc.subID)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -379,7 +379,7 @@ func TestWebhookSubscriptionService_List(t *testing.T) {
 
 			tc.setupMocks(mockRepo)
 
-			result, err := service.List(context.Background(), tc.workspaceID)
+			result, err := service.List(ctxInterneTest(), tc.workspaceID)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -553,7 +553,7 @@ func TestWebhookSubscriptionService_Update(t *testing.T) {
 			tc.setupMocks(mockRepo)
 
 			result, err := service.Update(
-				context.Background(),
+				ctxInterneTest(),
 				tc.workspaceID,
 				tc.subID,
 				tc.webhookName,
@@ -626,7 +626,7 @@ func TestWebhookSubscriptionService_Delete(t *testing.T) {
 
 			tc.setupMocks(mockRepo)
 
-			err := service.Delete(context.Background(), tc.workspaceID, tc.subID)
+			err := service.Delete(ctxInterneTest(), tc.workspaceID, tc.subID)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -734,7 +734,7 @@ func TestWebhookSubscriptionService_Toggle(t *testing.T) {
 
 			tc.setupMocks(mockRepo)
 
-			result, err := service.Toggle(context.Background(), tc.workspaceID, tc.subID, tc.enabled)
+			result, err := service.Toggle(ctxInterneTest(), tc.workspaceID, tc.subID, tc.enabled)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -826,7 +826,7 @@ func TestWebhookSubscriptionService_RegenerateSecret(t *testing.T) {
 
 			tc.setupMocks(mockRepo)
 
-			result, err := service.RegenerateSecret(context.Background(), tc.workspaceID, tc.subID)
+			result, err := service.RegenerateSecret(ctxInterneTest(), tc.workspaceID, tc.subID)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -960,7 +960,7 @@ func TestWebhookSubscriptionService_GetDeliveries(t *testing.T) {
 			tc.setupMocks(mockDeliveryRepo)
 
 			deliveries, total, err := service.GetDeliveries(
-				context.Background(),
+				ctxInterneTest(),
 				tc.workspaceID,
 				tc.subscriptionID,
 				tc.limit,
@@ -1070,7 +1070,7 @@ func TestValidateURL(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateWebhookURL(context.Background(), tc.url)
+			err := validateWebhookURL(ctxInterneTest(), tc.url)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -1246,7 +1246,7 @@ func TestWebhookSubscriptionService_Create_SecretGeneration(t *testing.T) {
 			})
 
 		_, err := service.Create(
-			context.Background(),
+			ctxInterneTest(),
 			"workspace123",
 			fmt.Sprintf("Webhook %d", i),
 			"https://example.com/webhook",
@@ -1280,7 +1280,7 @@ func TestWebhookSubscriptionService_Create_IDGeneration(t *testing.T) {
 			})
 
 		_, err := service.Create(
-			context.Background(),
+			ctxInterneTest(),
 			"workspace123",
 			fmt.Sprintf("Webhook %d", i),
 			"https://example.com/webhook",
@@ -1315,7 +1315,7 @@ func TestWebhookSubscriptionService_Create_DefaultValues(t *testing.T) {
 		})
 
 	_, err := service.Create(
-		context.Background(),
+		ctxInterneTest(),
 		"workspace123",
 		"Test Webhook",
 		"https://example.com/webhook",
@@ -1348,7 +1348,7 @@ func TestWebhookSubscriptionService_Update_PreservesSecret(t *testing.T) {
 		})
 
 	_, err := service.Update(
-		context.Background(),
+		ctxInterneTest(),
 		"workspace123",
 		"sub123",
 		"Updated Name",
@@ -1358,4 +1358,12 @@ func TestWebhookSubscriptionService_Update_PreservesSecret(t *testing.T) {
 		true,
 	)
 	require.NoError(t, err)
+}
+
+// VerifieDroitEcriture décide qui lit le secret de signature et qui lance un essai d'envoi.
+func TestWebhookSubscriptionService_VerifieDroitEcriture(t *testing.T) {
+	_, _, _, service, ctrl := setupWebhookSubscriptionTest(t)
+	defer ctrl.Finish()
+	require.NoError(t, service.VerifieDroitEcriture(ctxInterneTest(), "ws1"))
+	require.Error(t, service.VerifieDroitEcriture(context.Background(), "ws1"), "sans contrôle possible, c'est non")
 }

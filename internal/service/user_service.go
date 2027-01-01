@@ -101,6 +101,12 @@ func (s *UserService) SignIn(ctx context.Context, input domain.SignInInput) (str
 	}
 
 	s.tracer.AddAttribute(ctx, "user.id", user.ID)
+
+	// Une clé d'API n'ouvre jamais de session par code : elle s'authentifie par son jeton seulement.
+	if user.Type == domain.UserTypeAPIKey {
+		s.tracer.AddAttribute(ctx, "error", "api_key_user")
+		return "", &domain.ErrUserNotFound{Message: "user does not exist"}
+	}
 	s.tracer.AddAttribute(ctx, "action", "use_existing_user")
 
 	// Generate magic code
@@ -170,6 +176,12 @@ func (s *UserService) VerifyCode(ctx context.Context, input domain.VerifyCodeInp
 	}
 
 	s.tracer.AddAttribute(ctx, "user.id", user.ID)
+
+	// Une clé d'API n'ouvre jamais de session par code (même refus qu'à la connexion).
+	if user.Type == domain.UserTypeAPIKey {
+		s.tracer.AddAttribute(ctx, "error", "api_key_user")
+		return nil, &domain.ErrUserNotFound{Message: "user does not exist"}
+	}
 
 	// Find all sessions for this user
 	sessions, err := s.repo.GetSessionsByUserID(ctx, user.ID)

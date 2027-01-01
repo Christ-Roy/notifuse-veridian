@@ -77,9 +77,8 @@ internal/service/automation_trigger_generator.go | "DROP FUNCTION IF EXISTS %s()
 internal/service/automation_trigger_generator.go | "DROP TRIGGER IF EXISTS %s ON contact_timeline" | triggerName
 internal/service/automation_trigger_generator.go | `CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$ BEGIN PERFORM automation_enroll_contact( '%s', NEW.email, '%s', '%s' ); RETURN NEW; END; $$ LANGUAGE plpgsql` | functionName, escapeString(automation.ID
 internal/service/automation_trigger_generator.go | `CREATE TRIGGER %s AFTER INSERT ON contact_timeline FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()` | triggerName, whenClause, functionName,
-internal/service/contact_segment_queue_processor.go | " AND email = $" | fmt.Sprintf(
 internal/service/contact_segment_queue_processor.go | "DELETE FROM contact_segment_queue WHERE email IN (%s)" | placeholders
-internal/service/contact_segment_queue_processor.go | "SELECT '%s' as segment_id WHERE EXISTS (%s)" | segment.ID, reboundSQL
+internal/service/contact_segment_queue_processor.go | "SELECT $%d::text AS segment_id, s.email FROM (%s AND email = ANY($1::text[])) s" | idIdx, sqlSegment
 internal/service/query_builder.go | " WHERE " | strings.Join(conditions
 internal/service/query_builder.go | "%s %s $%d AND $%d" | dbColumn, sqlOp.sql, argIndex, argIndex+1
 internal/service/query_builder.go | "%s > NOW() - INTERVAL '%d days'" | dbColumn, days
@@ -203,6 +202,8 @@ internal/veridian/reconcile/inv_statut.go | `FROM message_history mh JOIN automa
 internal/veridian/reconcile/inv_statut.go | `SELECT ` | c.idExpr
 internal/veridian/reconcile/inv_stock.go | ` SELECT e.source_type, e.source_id, COALESCE(a.name, b.name, e.source_id), COUNT(*), (array_agg(DISTINCT lower(e.contact_email)))[1:5]` | queueDupFrom
 internal/veridian/reconcile/store.go | `SELECT ` | findingColumns
+internal/veridian/recontact/liste.go | ` SELECT COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL), COUNT(*) FILTER (WHERE d.contact_email IS NULL)` | candidatsDe
+internal/veridian/recontact/liste.go | ` SELECT c.email, c.reponse_le, d.recontact_a, COALESCE(d.pose_par, ''), COALESCE(d.pose_par_genre, ''), dm.id, dm.body_text, dm.interet, COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL) OVER (), COUNT(*) FILTER (WHERE d.contact_email IS NULL) OVER ()` | candidatsDe
 internal/veridian/reservoir/detach.go | ` AND NOT ` | inQueueSQL
 internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '` | KeptAbsent
 internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL

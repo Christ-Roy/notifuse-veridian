@@ -83,10 +83,10 @@ une brique neuve = une fiche + une ligne d'index.
 - `47` pricing — source de vérité
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25)
-- `129` événements Hub ; `130` aperçu pour le Hub, `a_faire`
+- `129` événements Hub ; `130` aperçu Hub, `a_faire` ; `131` opposition ; `132` recontacter ; `133` tâches permanentes
 
 **CI, tests, déploiement**
-- `48` constitution CI — règles non négociables (tiers de promotion prod)
+- `48` constitution CI (tiers de promotion prod)
 - `71` relais SMTP de soumission, certificat géré
 - `72` commandes de vérité
 - `49` commandes tests (Makefile, PostgreSQL `testpg`)
@@ -118,7 +118,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
 - `91` **ce qui dure après un retrait** : accès de boîte, flux, gel (`standing`)
 - `114` **espaces supprimés** hors de la liste
-- `89` **une personne du Hub = son `hub_user_id`, jamais son adresse** (résolveur unique)
+- `89` **une personne du Hub = son `hub_user_id`, jamais son adresse**
 - `88` organisation poussée par le Hub, lien espace → tenant, abonnement aux réponses
 - `87` actions d'une autre app (jeton `act`), « Envoyer vers Mail »
 - `86` un membre ne s'ajoute qu'au Hub : routes fermées (403)

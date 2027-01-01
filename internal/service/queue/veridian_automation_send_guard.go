@@ -45,13 +45,14 @@ func (w *EmailQueueWorker) veridianAutomationSendAllowed(workspace *domain.Works
 	}
 
 	email := strings.ToLower(strings.TrimSpace(entry.ContactEmail))
-	replied, err := w.contactReplyRepo.HasReplied(w.ctx, workspace.ID, email)
+	// Bloque (fiche 132) : seul prédicat d'arrêt. En cas d'erreur, l'entrée attend : aucun envoi sur doute.
+	replied, err := w.contactReplyRepo.Bloque(w.ctx, workspace.ID, email)
 	if err != nil {
 		w.retryAutomationGuard(workspace.ID, entry, fmt.Errorf("reply lookup: %w", err))
 		return false
 	}
 	if replied {
-		w.discardAutomationEntry(workspace.ID, entry, "contact_replied")
+		w.discardAutomationEntry(workspace.ID, entry, w.veridianBlockReason(workspace.ID, email))
 		return false
 	}
 	// 24/12/2026 : rebond dur ou plainte connus dans l'espace, toutes listes (veridian_suppression_guard.go).
@@ -70,7 +71,7 @@ func (w *EmailQueueWorker) veridianAutomationSendAllowed(workspace *domain.Works
 		return false
 	}
 	if arrived {
-		w.discardAutomationEntry(workspace.ID, entry, "contact_replied")
+		w.discardAutomationEntry(workspace.ID, entry, w.veridianBlockReason(workspace.ID, email))
 		return false
 	}
 	// VER-220 : un contact sorti de la séquence (rebond, réponse, sortie manuelle) après la mise en

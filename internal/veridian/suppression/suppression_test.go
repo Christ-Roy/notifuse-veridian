@@ -15,6 +15,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/database"
 	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 )
 
@@ -103,4 +104,37 @@ func TestChecker_ListeCommune(t *testing.T) {
 	got, err := c.Suppressed(context.Background(), "ws", "morte@a.fr")
 	require.NoError(t, err)
 	assert.Empty(t, got, "sans la liste commune, l'espace seul décide")
+}
+
+// Fiche 131 : une opposition active bloque l'envoi (« opposed »), et sa levée ne rend aucune raison.
+func TestChecker_oppositionPrimeEtSeLeve(t *testing.T) {
+	db := workspaceDB(t)
+	ctx := context.Background()
+	c := Checker{WS: oneDB{db: db}}
+	email := "opposee@example.test"
+	if ok, err := opposition.Record(ctx, db, email, "msg-1", opposition.MotifNePlusEcrire, "phrase-chiffree", time.Now()); err != nil || !ok {
+		t.Fatalf("pose : ok=%v err=%v", ok, err)
+	}
+	if got, err := c.Suppressed(ctx, "ws", email); err != nil || got != "opposed" {
+		t.Fatalf("attendu opposed, reçu %q err=%v", got, err)
+	}
+	if ok, err := opposition.Annuler(ctx, db, email, "admin@example.test", time.Now()); err != nil || !ok {
+		t.Fatalf("levée : ok=%v err=%v", ok, err)
+	}
+	if got, err := c.Suppressed(ctx, "ws", email); err != nil || got != "" {
+		t.Fatalf("après levée, plus aucune raison attendue : %q err=%v", got, err)
+	}
+}
+
+// Adresse en majuscules : l'opposition posée en minuscules (lower(contact_email)) bloque aussi la lecture en majuscules.
+func TestChecker_oppositionInsensibleALaCasse(t *testing.T) {
+	db := workspaceDB(t)
+	ctx := context.Background()
+	c := Checker{WS: oneDB{db: db}}
+	if _, err := opposition.Record(ctx, db, "casse@example.test", "msg-2", opposition.MotifNePlusEcrire, "x", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Suppressed(ctx, "ws", "Casse@Example.TEST"); err != nil || got != "opposed" {
+		t.Fatalf("attendu opposed en majuscules : %q err=%v", got, err)
+	}
 }
