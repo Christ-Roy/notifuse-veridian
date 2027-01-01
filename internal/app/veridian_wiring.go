@@ -1030,7 +1030,9 @@ func (a *App) veridianInitHandlers() error {
 		a.authService,
 		a.logger,
 	)
-	veridianAutomationEnrollService.SetBlocage(veridianBlocageInscription(a.veridianContactReplyRepo.Bloque, suppression.Checker{WS: a.workspaceRepo}.Suppressed))
+	if a.veridianContactReplyRepo != nil { // nil : assemblage partiel (essais)
+		veridianAutomationEnrollService.SetBlocage(veridianBlocageInscription(a.veridianContactReplyRepo.Bloque, suppression.Checker{WS: a.workspaceRepo}.Suppressed))
+	}
 	veridianAutomationEnrollHandler := httpHandler.NewVeridianAutomationEnrollHandler(
 		veridianAutomationEnrollService,
 		getJWTSecret,
