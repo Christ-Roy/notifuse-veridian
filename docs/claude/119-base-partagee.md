@@ -113,6 +113,7 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 - **Plafond du jour** : dans `veridian_daily_quota_counters`, `sender_domain` porte la PORTÉE du compteur (domaine, profil, séquence selon
   `quota_kind`). Le plafond par sortie sera une portée de plus (`quota_kind = 'sortie'`, portée `domaine|sortie`), réservée EN PLUS de
   celle du domaine, qui reste le total toutes sorties confondues. Une deuxième IP ne double donc rien.
+  Les deux réservations réussissent ensemble ou pas du tout : un envoi refusé par le domaine ne consomme pas la sortie (infra, 01/01).
 - **`veridian_sending_domain`** (base système, pas la base partagée) porte la clé DKIM du domaine : une ligne par sortie ferait deux clés,
   donc un DNS de plus chez le client. Les sorties d'un domaine iront dans une table à part (espace, domaine, sortie).
 - **Le fil garde sa sortie** : une colonne sur l'envoi et sur le contact, ajoutée avec le branchement du moteur.
