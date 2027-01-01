@@ -592,3 +592,23 @@ func doubleAttendu(ctx context.Context) bool {
 	v, _ := ctx.Value(cleDoubleAttendu{}).(bool)
 	return v
 }
+
+// AvecDelai exécute f dans UNE transaction dont le délai de requête est celui donné (SET LOCAL, fiche 119, point 3). Pour les
+// travaux légitimement longs (rattrapage de masse, par exemple) : le plafond par défaut reste celui des autres requêtes.
+// Le délai ne vaut que pour cette transaction : la connexion rend ensuite son réglage habituel.
+func AvecDelai(ctx context.Context, db *sql.DB, delai time.Duration, f func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return traduit(ctx, err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", delai.Milliseconds())); err != nil {
+		return traduit(ctx, err)
+	}
+	if err := f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

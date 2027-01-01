@@ -620,3 +620,25 @@ func TestVoisins_PageFermeeNEstPasUnDelai(t *testing.T) {
 	var n int
 	require.NoError(t, a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n), "la connexion doit être rendue saine")
 }
+
+// Délai par transaction (fiche 119, point 3) : une requête plus longue que le plafond par défaut passe dans AvecDelai, et
+// tombe hors de lui. Le plafond par défaut reste en place pour les autres requêtes de la connexion.
+func TestVoisins_AvecDelaiLaissePasserLeTravailLong(t *testing.T) {
+	old := statementTimeout
+	statementTimeout = time.Second
+	t.Cleanup(func() { statementTimeout = old })
+
+	_, _, espace := partagee(t, 2)
+	a := espace("a")
+	ctx := context.Background()
+
+	err := a.QueryRowContext(ctx, `SELECT pg_sleep(2)`).Scan(new(string))
+	require.ErrorIs(t, err, ErrRequeteTropLongue, "hors transaction, le plafond de 1 s coupe")
+
+	require.NoError(t, AvecDelai(ctx, a, 10*time.Second, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT pg_sleep(2)`).Scan(new(string))
+	}), "dans AvecDelai, 10 s suffisent")
+
+	err = a.QueryRowContext(ctx, `SELECT pg_sleep(2)`).Scan(new(string))
+	require.ErrorIs(t, err, ErrRequeteTropLongue, "après la transaction, le plafond habituel revient")
+}
