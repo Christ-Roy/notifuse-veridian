@@ -13,6 +13,7 @@ import (
 var clesDeDomaineJugees = map[string]string{
 	"veridian_daily_quota_counters_pkey": "sender_domain y porte la PORTÉE du compteur (domaine, profil, séquence selon quota_kind) : " +
 		"un plafond par sortie est une portée de plus, le total du domaine garde sa ligne",
+	"veridian_domaine_classe_pkey": "domaine du DESTINATAIRE et sa classe de fournisseur, rien à voir avec nos sorties",
 }
 
 const clesDeDomaineSQL = `SELECT ic.relname::text FROM pg_index i

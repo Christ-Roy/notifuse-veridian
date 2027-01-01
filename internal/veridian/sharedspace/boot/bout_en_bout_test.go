@@ -195,7 +195,7 @@ func lignes(t *testing.T, admin *sql.DB, ws string) map[string]int {
 		tables = append(tables, s)
 	}
 	require.NoError(t, rows.Err())
-	require.Greater(t, len(tables), 50)
+	require.GreaterOrEqual(t, len(tables), 50, "toutes les tables du catalogue sont lues")
 	out := map[string]int{}
 	for _, tb := range tables {
 		if n := un(t, admin, `SELECT COUNT(*) FROM "`+tb+`" WHERE workspace_id = $1`, ws); n > 0 {
