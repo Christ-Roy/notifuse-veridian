@@ -13,15 +13,22 @@ import (
 
 // Mesure : temps du seul déclencheur de gel, par insertion d'une ligne, lu dans EXPLAIN (ANALYZE, TIMING). Insensible à
 // la charge du reste de la machine. Cent insertions après chauffe ; médiane et 95e centile, en microsecondes.
-// Seuil du coordinateur (inchangé) : 50 µs par écriture.
+// Seuil du coordinateur (inchangé) : 50 µs par écriture, sur la médiane.
 func TestMesureCoutGelParInsertion(t *testing.T) {
-	ctx := context.Background()
 	m := monter(t)
-	const ws = "mesure-gel"
+	mediane, p95 := mesureDeclencheur(t, m, "mesure-gel")
+	t.Logf("déclencheur de gel seul, 100 insertions après chauffe : médiane %.1f µs, 95e centile %.1f µs", mediane, p95)
+	if mediane > 50 {
+		t.Errorf("seuil dépassé : médiane %.1f µs par écriture ; seuil 50 µs", mediane)
+	}
+}
+
+// mesureDeclencheur : 100 insertions de chauffe, puis 100 mesurées, dans une transaction annulée. Rend médiane et 95e centile (µs).
+func mesureDeclencheur(t *testing.T, m *monde, ws string) (float64, float64) {
+	t.Helper()
+	ctx := context.Background()
 	db, err := m.pool.Workspace(ws)
 	require.NoError(t, err)
-
-	// Une transaction annulée : les lignes de mesure ne restent pas.
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
@@ -30,24 +37,17 @@ func TestMesureCoutGelParInsertion(t *testing.T) {
 		var out []float64
 		for i := 0; i < n; i++ {
 			var plan string
-			err := tx.QueryRowContext(ctx, `EXPLAIN (ANALYZE, TIMING, FORMAT JSON)
+			require.NoError(t, tx.QueryRowContext(ctx, `EXPLAIN (ANALYZE, TIMING, FORMAT JSON)
 				INSERT INTO veridian_mail_message (id, direction, kind, thread_id, occurred_at, workspace_id)
-				VALUES ($1, 'out', 'sent', $2, now(), $3)`, fmt.Sprintf("%s-%d", phase, i), "fil-"+phase, ws).Scan(&plan)
-			require.NoError(t, err)
+				VALUES ($1, 'out', 'sent', $2, now(), $3)`, fmt.Sprintf("%s-%d", phase, i), "fil-"+phase, ws).Scan(&plan))
 			out = append(out, tempsGel(t, plan))
 		}
 		return out
 	}
-	mesurer(100, "chauffe") // après chauffe : on ne garde rien
+	mesurer(100, "chauffe")
 	mesures := mesurer(100, "mesure")
 	sort.Float64s(mesures)
-	mediane := mesures[len(mesures)/2]
-	p95 := mesures[(len(mesures)*95)/100]
-	t.Logf("déclencheur de gel seul, 100 insertions après chauffe : médiane %.1f µs, 95e centile %.1f µs (min %.1f, max %.1f)",
-		mediane, p95, mesures[0], mesures[len(mesures)-1])
-	if mediane > 50 {
-		t.Errorf("seuil dépassé : médiane %.1f µs par écriture ; seuil 50 µs", mediane)
-	}
+	return mesures[len(mesures)/2], mesures[(len(mesures)*95)/100]
 }
 
 // tempsGel additionne le temps des déclencheurs veridian_gel_* dans un plan EXPLAIN ANALYZE au format JSON, en µs.
