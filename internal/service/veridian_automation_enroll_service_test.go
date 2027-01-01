@@ -294,3 +294,44 @@ func TestNewVeridianAutomationEnrollService(t *testing.T) {
 	svc := NewVeridianAutomationEnrollService(repo, authSvc, log)
 	require.NotNil(t, svc)
 }
+
+// Une personne bloquée n'est pas annoncée « inscrite » (01/01/2027) : la réponse dit blocked et pourquoi, et rien n'est créé.
+func TestVeridianAutomationEnrollService_SetBlocage(t *testing.T) {
+	ctx := context.Background()
+	avecReponse := liveAutomation()
+	avecReponse.Nodes = []*domain.AutomationNode{{ID: "b", Type: domain.NodeTypeReplyBranch}}
+	for nom, c := range map[string]struct {
+		automation *domain.Automation
+		raison     string
+		err        error
+		statut     string
+	}{
+		"libre":     {liveAutomation(), "", nil, domain.VeridianEnrollEnrolled},
+		"a répondu": {liveAutomation(), domain.VeridianEnrollReasonReplied, nil, domain.VeridianEnrollBlocked},
+		"opposée":   {liveAutomation(), domain.VeridianEnrollReasonOpposed, nil, domain.VeridianEnrollBlocked},
+		"a répondu, la séquence gère la réponse": {avecReponse, domain.VeridianEnrollReasonReplied, nil, domain.VeridianEnrollEnrolled},
+		"opposée, même si la séquence la gère":   {avecReponse, domain.VeridianEnrollReasonOpposed, nil, domain.VeridianEnrollBlocked},
+		"lecture en panne":                       {liveAutomation(), "", errors.New("base coupée"), domain.VeridianEnrollError},
+	} {
+		t.Run(nom, func(t *testing.T) {
+			ctrl, svc, repo, authSvc := newEnrollTestService(t)
+			defer ctrl.Finish()
+			svc.SetBlocage(func(context.Context, string, string) (string, error) { return c.raison, c.err })
+			authSvc.EXPECT().AuthenticateUserForWorkspace(ctx, "ws1").Return(ctx, &domain.User{}, automationsWriteWorkspace(), nil)
+			repo.EXPECT().GetByID(ctx, "ws1", "auto1").Return(c.automation, nil)
+			repo.EXPECT().GetContactAutomationByEmail(ctx, "ws1", "auto1", "a@example.com").Return(nil, errors.New("contact automation not found"))
+			if c.statut == domain.VeridianEnrollEnrolled {
+				repo.EXPECT().EnrollContact(ctx, "ws1", "auto1", "root1", "a@example.com", domain.TriggerFrequencyEveryTime).Return(nil)
+			}
+			resp, err := svc.Enroll(ctx, "ws1", "auto1", []string{"a@example.com"})
+			require.NoError(t, err)
+			require.Len(t, resp.Results, 1)
+			assert.Equal(t, c.statut, resp.Results[0].Status)
+			if c.statut == domain.VeridianEnrollBlocked {
+				assert.Equal(t, c.raison, resp.Results[0].Reason)
+				assert.Equal(t, 1, resp.Skipped)
+				assert.Equal(t, 0, resp.Enrolled)
+			}
+		})
+	}
+}

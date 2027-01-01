@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 )
 
 // requetePersonne : l'état d'UNE personne, sans le filtre du jour. La liste ne porte que les dates arrivées : une date posée pour
@@ -54,7 +55,7 @@ func Personne(ctx context.Context, db Requete, ws string, ouvreur Ouvreur, email
 	it.ReponseID = &msgID.String
 	// Un message illisible n'empêche pas de montrer la date posée.
 	if enClair, err := ouvreur.OpenText(ws, corps.String); err == nil {
-		texte := mailbox.ReplyText(enClair, 300)
+		texte := mailbox.ReplyText(opposition.TexteEcrit(enClair), 300)
 		it.Reponse = &texte
 		if s, ok := SuggererDate(texte, it.ReponseLe); ok {
 			d := s.Format("2006-01-02")

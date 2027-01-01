@@ -38,6 +38,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/sceaux"
 	"github.com/Notifuse/notifuse/internal/veridian/smtprelay"
 	"github.com/Notifuse/notifuse/internal/veridian/standing"
+	"github.com/Notifuse/notifuse/internal/veridian/suppression"
 	veridiantrial "github.com/Notifuse/notifuse/internal/veridian/trial"
 	"github.com/Notifuse/notifuse/pkg/hub_discovery"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -1031,6 +1032,9 @@ func (a *App) veridianInitHandlers() error {
 		a.authService,
 		a.logger,
 	)
+	if a.veridianContactReplyRepo != nil { // nil : assemblage partiel (essais)
+		veridianAutomationEnrollService.SetBlocage(veridianBlocageInscription(a.veridianContactReplyRepo.Bloque, suppression.Checker{WS: a.workspaceRepo}.Suppressed))
+	}
 	veridianAutomationEnrollHandler := httpHandler.NewVeridianAutomationEnrollHandler(
 		veridianAutomationEnrollService,
 		getJWTSecret,

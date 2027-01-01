@@ -59,6 +59,15 @@ func fold(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// TexteEcrit : ce que la personne a écrit, sans le mail qu'elle cite. Un message fait seulement de citation rend le corps entier. Sert aussi à
+// la date suggérée (fiche 132) : « Le 1 janv. 2027, X a écrit » y passait pour une seconde date et plus rien n'était proposé.
+func TexteEcrit(body string) string {
+	if t := senderText(body); strings.TrimSpace(t) != "" {
+		return t
+	}
+	return body
+}
+
 // senderText rend ce que l'expéditeur a écrit : on s'arrête à la première citation (ligne « Le … a écrit : »,
 // « On … wrote: », « Message d'origine », en-tête « De : / Envoyé : »), à la séparation de signature et aux lignes
 // citées par « > ».
@@ -74,12 +83,21 @@ func senderText(body string) string {
 			break
 		}
 		f := fold(t)
-		if citationStart.MatchString(f) || (headerDe.MatchString(f) && suiteEntete(lines, i+1)) {
+		if citationStart.MatchString(f) || citationSurDeuxLignes(f, lines, i+1) || (headerDe.MatchString(f) && suiteEntete(lines, i+1)) {
 			break
 		}
 		keep = append(keep, raw)
 	}
 	return strings.Join(keep, "\n")
+}
+
+// citationSurDeuxLignes : « Le ven. 1 janv. 2027 à 10:00, X <x@y.fr> a » puis « écrit : ». Seulement si la première ligne porte un chiffre (la
+// date) : une phrase de la personne qui commence par « Le » n'est pas coupée.
+func citationSurDeuxLignes(f string, lines []string, next int) bool {
+	if next >= len(lines) || !strings.ContainsAny(f, "0123456789") || !(strings.HasPrefix(f, "le ") || strings.HasPrefix(f, "on ")) {
+		return false
+	}
+	return citationStart.MatchString(f + " " + fold(lines[next]))
 }
 
 var (

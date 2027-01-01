@@ -94,11 +94,12 @@ export function recontactRefus(err: unknown): RecontactRefus {
   return 'inconnu'
 }
 
-/** Résultat d'inscription par personne : `enrolled`, `already_active` ou `error`. Un 200 ne suffit pas : il faut lire ce statut. */
+/** Résultat d'inscription par personne : `enrolled`, `already_active`, `blocked` ou `error`. Un 200 ne suffit pas : il faut lire ce statut. */
 export interface InscriptionResultat {
   email: string
-  /** already_done : séquence « une seule fois » déjà suivie. already_active : déjà dans la séquence, ou mail en file. */
-  status: 'enrolled' | 'already_active' | 'already_done' | 'error'
+  /** already_done : séquence « une seule fois » déjà suivie. already_active : déjà dans la séquence, ou mail en file. blocked : a répondu ou s'oppose (reason). */
+  status: 'enrolled' | 'already_active' | 'already_done' | 'blocked' | 'error'
+  reason?: 'replied' | 'opposed'
   error?: string
 }
 

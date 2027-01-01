@@ -313,11 +313,13 @@ func TestEmailQueueWorker_ProcessEntry_Success(t *testing.T) {
 		CountSentSinceForSenderDomain(gomock.Any(), workspaceID, "example.com", gomock.Any()).
 		Return(0, nil)
 
-	// Expect calls in order
-	mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), workspaceID, entryID).Return(nil)
-	mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
-	mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(nil)
-	mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), workspaceID, entryID).Return(nil)
+	// L'ordre compte : la ligne est prise avant l'envoi, et marquée envoyée AVANT l'historique (sinon une panne entre les deux renvoie le mail).
+	gomock.InOrder(
+		mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), workspaceID, entryID).Return(nil),
+		mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil),
+		mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), workspaceID, entryID).Return(nil),
+		mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(nil),
+	)
 
 	worker := NewEmailQueueWorker(
 		mockQueueRepo,

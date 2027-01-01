@@ -93,12 +93,14 @@ func itoaTest(n int) string {
 // Les statuts sont lus par la console, la CLI et des clients d'API : les renommer les casse en silence.
 func TestVeridianEnrollStatuts_ContratPublic(t *testing.T) {
 	b, err := json.Marshal([]VeridianEnrollResult{{Email: "a@x.fr", Status: VeridianEnrollEnrolled}, {Email: "b@x.fr", Status: VeridianEnrollAlreadyActive},
-		{Email: "c@x.fr", Status: VeridianEnrollAlreadyDone}, {Email: "d@x.fr", Status: VeridianEnrollError, Error: "x"}})
+		{Email: "c@x.fr", Status: VeridianEnrollAlreadyDone}, {Email: "d@x.fr", Status: VeridianEnrollError, Error: "x"},
+		{Email: "e@x.fr", Status: VeridianEnrollBlocked, Reason: VeridianEnrollReasonReplied}, {Email: "f@x.fr", Status: VeridianEnrollBlocked, Reason: VeridianEnrollReasonOpposed}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := `[{"email":"a@x.fr","status":"enrolled"},{"email":"b@x.fr","status":"already_active"},` +
-		`{"email":"c@x.fr","status":"already_done"},{"email":"d@x.fr","status":"error","error":"x"}]`
+		`{"email":"c@x.fr","status":"already_done"},{"email":"d@x.fr","status":"error","error":"x"},` +
+		`{"email":"e@x.fr","status":"blocked","reason":"replied"},{"email":"f@x.fr","status":"blocked","reason":"opposed"}]`
 	if string(b) != want {
 		t.Fatalf("contrat changé :\n%s\n%s", b, want)
 	}

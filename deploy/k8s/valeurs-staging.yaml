@@ -5,7 +5,7 @@ app: notifuse-staging
 environnement: staging
 image:
   # Plancher : jamais une image plus ancienne que ad1ffe2ba (fiche 119, scripts/ci/check-plancher-version.py).
-  tag: "v62.0-veridian.e61021b6"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
+  tag: "v62.0-veridian.498c0453"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
 
 composants:
   notifuse:
@@ -99,6 +99,8 @@ composants:
       # Recette : la VUE D'ESSAI (alimentée par l'essai avec adresses_essais_rw), jamais la vue de prod. La prod garde
       # odh.address_verifications_envoi_30j. Garde : internal/veridian/verifgate/veridian_cibles_test.go.
       VERIDIAN_VERIFICATION_CH_TABLE: odh.address_verifications_envoi_30j_essais
+      # La CI et nos essais partent de la même adresse : à 300 appels par minute ils se refusaient l'un l'autre (429, CI rouge le 01/01/2027). La prod garde 300.
+      VERIDIAN_API_RATE_LIMIT_PER_IP: "1200"
       # Fiche 131 : « ne m'écrivez plus » dans une réponse bloque la personne partout. Tous les espaces de préproduction ; sans ces trois lignes, éteint.
       VERIDIAN_OPPOSITION: "on"
       VERIDIAN_OPPOSITION_WORKSPACES: "*"

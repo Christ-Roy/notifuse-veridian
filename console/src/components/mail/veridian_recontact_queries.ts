@@ -1,9 +1,8 @@
 // À recontacter : clés React Query, lectures et actions. Une seule lecture de la liste pour tout l'écran.
 
-import { useContext } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { AuthContext } from '../../contexts/AuthContext'
+import { useOptionalAuth } from '../../contexts/AuthContext'
 import { isWorkspaceAdministrator } from '../../lib/veridian_workspace_role'
 import { workspaceService } from '../../services/api/workspace'
 import { recontactService } from '../../services/api/veridian_recontact'
@@ -67,7 +66,7 @@ export function useOpposition(workspaceId: string | undefined, email: string | u
 /** Administrateur de l'espace (propriétaire ou admin) : seul il peut lever une opposition. */
 export function useEstAdministrateur(workspaceId: string | undefined): boolean {
   // Lecture tolérante : sans AuthProvider (essais, écrans isolés), pas de session, donc pas d'administrateur et pas de requête.
-  const user = useContext(AuthContext)?.user
+  const user = useOptionalAuth()?.user
   const q = useQuery({
     queryKey: recontactKeys.admin(workspaceId ?? ''),
     queryFn: async () => {
