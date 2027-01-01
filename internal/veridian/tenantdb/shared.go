@@ -1,0 +1,365 @@
+package tenantdb
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"sync/atomic"
+	"time"
+)
+
+// borrowTimeout borne l'attente d'une connexion de la base partagée. Sans elle, un appelant sans délai attendrait
+// pour toujours un pool épuisé ; l'erreur nomme alors la cause au lieu d'un blocage muet.
+const borrowTimeout = 30 * time.Second
+
+// ErrPoolExhausted : aucune connexion de la base partagée ne s'est libérée à temps.
+var ErrPoolExhausted = errors.New("tenantdb: base partagée, aucune connexion libre à temps")
+
+// Pool tient les vraies connexions de la base partagée. Il ne les rend JAMAIS nues : une connexion garde l'espace de
+// son dernier emprunt, seul Workspace la met à l'espace de l'appelant avant de s'en servir.
+//
+// À NE JAMAIS FAIRE : placer devant cette base un répartiteur en mode transaction (PgBouncer, CNPG Pooler). Le
+// réglage vit sur la session : la connexion du serveur passerait d'un client à l'autre sans que la porte le sache.
+type Pool struct {
+	db   *sql.DB
+	idle atomic.Int64
+}
+
+// NewPool ouvre le pool de la base partagée sur un connecteur physique.
+func NewPool(inner driver.Connector, maxOpen, maxIdle int, lifetime, idleTime time.Duration) *Pool {
+	p := &Pool{db: sql.OpenDB(&sessions{inner: inner})}
+	p.idle.Store(int64(maxIdle))
+	p.db.SetMaxOpenConns(maxOpen)
+	p.db.SetMaxIdleConns(maxIdle)
+	p.db.SetConnMaxLifetime(lifetime)
+	p.db.SetConnMaxIdleTime(idleTime)
+	return p
+}
+
+// Stats : les vraies connexions (celles d'un pool d'espace ne sont que des coquilles).
+func (p *Pool) Stats() sql.DBStats { return p.db.Stats() }
+
+// Ping vérifie que la base répond.
+func (p *Pool) Ping(ctx context.Context) error { return p.db.PingContext(ctx) }
+
+// Close ferme les vraies connexions.
+func (p *Pool) Close() error { return p.db.Close() }
+
+// purge ferme les connexions au repos. Après une bascule de la base, elles sont toutes mortes : sans purge, chaque
+// nouvel essai en tirerait une autre, morte aussi.
+func (p *Pool) purge() {
+	p.db.SetMaxIdleConns(-1)
+	p.db.SetMaxIdleConns(int(p.idle.Load()))
+}
+
+// Workspace rend le *sql.DB d'un espace. Mille espaces au repos ne tiennent aucune connexion. SetMaxOpenConns sur le
+// résultat borne ce qu'UN espace prend à la fois : c'est l'équité entre clients.
+func (p *Pool) Workspace(workspaceID string) (*sql.DB, error) {
+	if err := check(workspaceID); err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(&shell{pool: p, ws: workspaceID}), nil
+}
+
+// --- Connexion physique : elle sait quel espace elle porte.
+
+type sessions struct{ inner driver.Connector }
+
+func (s *sessions) Driver() driver.Driver { return s.inner.Driver() }
+
+func (s *sessions) Connect(ctx context.Context) (driver.Conn, error) {
+	c, err := s.inner.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, ok := c.(physical)
+	if !ok {
+		_ = c.Close()
+		return nil, fmt.Errorf("tenantdb: le pilote %T ne sait pas porter le contexte d'espace", c)
+	}
+	return &session{physical: p}, nil
+}
+
+// physical : ce que le pilote doit savoir faire (lib/pq le fait).
+type physical interface {
+	driver.Conn
+	driver.QueryerContext
+	driver.ExecerContext
+	driver.ConnBeginTx
+	driver.ConnPrepareContext
+	driver.Pinger
+	driver.SessionResetter
+	driver.Validator
+}
+
+// session : ws et la connexion vivent dans le même objet, ils ne peuvent pas se désaccorder.
+type session struct {
+	physical
+	ws     string
+	broken bool
+}
+
+func (s *session) IsValid() bool { return !s.broken && s.physical.IsValid() }
+
+// use met la connexion à l'espace demandé, hors de toute transaction (un ROLLBACK annulerait le réglage). Elle le porte
+// déjà : rien ne part. Le réglage échoue : la connexion est perdue, on ne sait plus ce qu'elle porte.
+func (s *session) use(ctx context.Context, ws string) error {
+	if s.ws == ws {
+		return nil
+	}
+	s.ws = ""
+	if _, err := s.ExecContext(ctx, "SET "+Setting+" = '"+ws+"'", nil); err != nil {
+		s.broken = true
+		return err
+	}
+	s.ws = ws
+	return nil
+}
+
+// --- Coquille : la connexion que voit database/sql pour un espace.
+
+type shell struct {
+	pool *Pool
+	ws   string
+}
+
+func (c *shell) Driver() driver.Driver { return c.pool.db.Driver() }
+func (c *shell) Connect(context.Context) (driver.Conn, error) {
+	return &conn{pool: c.pool, ws: c.ws}, nil
+}
+
+type conn struct {
+	pool *Pool
+	ws   string
+	held *sql.Conn // connexion empruntée, nil au repos
+	phys *session
+	inTx bool
+}
+
+var (
+	_ driver.QueryerContext     = (*conn)(nil)
+	_ driver.ExecerContext      = (*conn)(nil)
+	_ driver.ConnBeginTx        = (*conn)(nil)
+	_ driver.ConnPrepareContext = (*conn)(nil)
+	_ driver.Pinger             = (*conn)(nil)
+	_ driver.SessionResetter    = (*conn)(nil)
+)
+
+// take emprunte une connexion et la met à l'espace. sql.Conn la réserve jusqu'à give : personne d'autre ne s'en sert,
+// pas même le ménage du pool, qui ne touche qu'aux connexions libres.
+func (c *conn) take(ctx context.Context) error {
+	if c.held != nil {
+		return errors.New("tenantdb: connexion déjà empruntée")
+	}
+	wait, cancel := context.WithTimeout(ctx, borrowTimeout)
+	defer cancel()
+	h, err := c.pool.db.Conn(wait)
+	if err != nil {
+		if ctx.Err() == nil && wait.Err() != nil {
+			return ErrPoolExhausted
+		}
+		return err
+	}
+	c.held = h
+	if err := h.Raw(func(dc any) error { c.phys = dc.(*session); return nil }); err != nil {
+		c.give()
+		return err
+	}
+	if err := c.phys.use(ctx, c.ws); err != nil {
+		dead := c.lost(ctx, err)
+		c.give()
+		if dead { // rien de l'appelant n'est parti : database/sql peut rejouer sans risque
+			return driver.ErrBadConn
+		}
+		return err
+	}
+	return nil
+}
+
+// give rend la connexion. Abîmée, ou transaction peut-être encore ouverte : elle est jetée, aucun autre espace ne l'aura.
+func (c *conn) give() {
+	if c.held == nil {
+		return
+	}
+	if c.phys == nil || c.inTx || !c.phys.IsValid() {
+		_ = c.held.Raw(func(any) error { return driver.ErrBadConn })
+	}
+	_ = c.held.Close()
+	c.held, c.phys, c.inTx = nil, nil, false
+}
+
+// lost dit si l'échec vient d'une connexion morte (coupure, bascule de la base), et purge alors les autres connexions au
+// repos, mortes du même coup. Un appelant qui annule abîme aussi sa connexion, mais ne dit rien des autres.
+func (c *conn) lost(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || !errors.Is(err, driver.ErrBadConn) && c.phys.physical.IsValid() {
+		return false
+	}
+	c.phys.broken = true
+	c.pool.purge()
+	return true
+}
+
+func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if err := refuse(query, c.inTx); err != nil {
+		return nil, err
+	}
+	if c.inTx {
+		return c.phys.ExecContext(ctx, query, args)
+	}
+	if err := c.take(ctx); err != nil {
+		return nil, err
+	}
+	defer c.give()
+	res, err := c.phys.ExecContext(ctx, query, args)
+	c.lost(ctx, err)
+	return res, err
+}
+
+func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if err := refuse(query, c.inTx); err != nil {
+		return nil, err
+	}
+	if c.inTx {
+		return c.phys.QueryContext(ctx, query, args)
+	}
+	if err := c.take(ctx); err != nil {
+		return nil, err
+	}
+	r, err := c.phys.QueryContext(ctx, query, args)
+	if err != nil {
+		c.lost(ctx, err)
+		c.give()
+		return nil, err
+	}
+	return &rows{Rows: r, c: c}, nil
+}
+
+func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	if err := c.take(ctx); err != nil {
+		return nil, err
+	}
+	t, err := c.phys.BeginTx(ctx, opts)
+	if err != nil {
+		c.lost(ctx, err)
+		c.give()
+		return nil, err
+	}
+	c.inTx = true
+	return &tx{Tx: t, c: c}, nil
+}
+
+// Begin : obligatoire dans driver.Conn, jamais appelé par database/sql quand BeginTx existe.
+func (c *conn) Begin() (driver.Tx, error) { return c.BeginTx(context.Background(), driver.TxOptions{}) }
+
+func (c *conn) Prepare(query string) (driver.Stmt, error) {
+	return c.PrepareContext(context.Background(), query)
+}
+
+// PrepareContext : dans une transaction, la vraie préparation. Hors transaction, la requête est gardée
+// et jouée directe à chaque exécution, puisque la connexion change ; une faute de syntaxe se voit alors à l'exécution.
+func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	if err := refuse(query, c.inTx); err != nil {
+		return nil, err
+	}
+	if c.inTx {
+		return c.phys.PrepareContext(ctx, query)
+	}
+	return &stmt{c: c, query: query}, nil
+}
+
+func (c *conn) Close() error                       { c.give(); return nil }
+func (c *conn) Ping(ctx context.Context) error     { return c.pool.Ping(ctx) }
+func (c *conn) ResetSession(context.Context) error { return nil }
+
+type tx struct {
+	driver.Tx
+	c *conn
+}
+
+func (t *tx) Commit() error   { return t.end(t.Tx.Commit) }
+func (t *tx) Rollback() error { return t.end(t.Tx.Rollback) }
+
+func (t *tx) end(f func() error) error {
+	defer t.c.give()
+	err := f()
+	t.c.inTx = false // après coup : si f panique, give jette la connexion
+	return err
+}
+
+type stmt struct {
+	c     *conn
+	query string
+}
+
+var errSansContexte = errors.New("tenantdb: exécution sans contexte")
+
+func (s *stmt) Close() error                               { return nil }
+func (s *stmt) NumInput() int                              { return -1 } // le serveur juge
+func (s *stmt) Exec([]driver.Value) (driver.Result, error) { return nil, errSansContexte }
+func (s *stmt) Query([]driver.Value) (driver.Rows, error)  { return nil, errSansContexte }
+func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	return s.c.ExecContext(ctx, s.query, args)
+}
+func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	return s.c.QueryContext(ctx, s.query, args)
+}
+
+// rows rend la connexion empruntée quand la lecture se ferme (database/sql la ferme aussi à la dernière ligne).
+type rows struct {
+	driver.Rows
+	c    *conn
+	done bool
+}
+
+func (r *rows) Close() error {
+	if r.done {
+		return nil
+	}
+	r.done = true
+	defer r.c.give()
+	return r.Rows.Close()
+}
+
+func (r *rows) HasNextResultSet() bool {
+	n, ok := r.Rows.(driver.RowsNextResultSet)
+	return ok && n.HasNextResultSet()
+}
+
+func (r *rows) NextResultSet() error {
+	if n, ok := r.Rows.(driver.RowsNextResultSet); ok {
+		return n.NextResultSet()
+	}
+	return io.EOF
+}
+
+func (r *rows) ColumnTypeScanType(i int) reflect.Type {
+	if t, ok := r.Rows.(driver.RowsColumnTypeScanType); ok {
+		return t.ColumnTypeScanType(i)
+	}
+	return reflect.TypeOf((*any)(nil)).Elem()
+}
+
+func (r *rows) ColumnTypeDatabaseTypeName(i int) string {
+	if t, ok := r.Rows.(driver.RowsColumnTypeDatabaseTypeName); ok {
+		return t.ColumnTypeDatabaseTypeName(i)
+	}
+	return ""
+}
+
+func (r *rows) ColumnTypeLength(i int) (int64, bool) {
+	if t, ok := r.Rows.(driver.RowsColumnTypeLength); ok {
+		return t.ColumnTypeLength(i)
+	}
+	return 0, false
+}
+
+func (r *rows) ColumnTypePrecisionScale(i int) (int64, int64, bool) {
+	if t, ok := r.Rows.(driver.RowsColumnTypePrecisionScale); ok {
+		return t.ColumnTypePrecisionScale(i)
+	}
+	return 0, 0, false
+}

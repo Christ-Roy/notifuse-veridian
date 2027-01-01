@@ -134,7 +134,7 @@ func (s *Store) draftAppend(ctx context.Context, ws, profileID string, raw []byt
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_mail_draft_box (profile_id, next_uid) VALUES ($1, 1)
-		ON CONFLICT (profile_id) DO NOTHING`, profileID); err != nil {
+		ON CONFLICT ON CONSTRAINT veridian_mail_draft_box_pkey DO NOTHING`, profileID); err != nil {
 		return 0, err
 	}
 	var uid int64

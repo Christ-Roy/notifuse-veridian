@@ -37,7 +37,7 @@ func (r *contactListRepository) AddContactToList(ctx context.Context, workspaceI
 	query := `
 		INSERT INTO contact_lists (email, list_id, status, created_at, updated_at, deleted_at)
 		VALUES ($1, $2, $3, $4, $5, NULL)
-		ON CONFLICT (email, list_id) DO UPDATE
+		ON CONFLICT ON CONSTRAINT contact_lists_pkey DO UPDATE
 		SET status = $3, updated_at = $5, deleted_at = NULL
 		WHERE contact_lists.status NOT IN ('bounced', 'complained')
 	`
@@ -116,7 +116,7 @@ func (r *contactListRepository) BulkAddContactsToLists(ctx context.Context, work
 		}
 
 		qb.WriteString(`
-		ON CONFLICT (email, list_id) DO UPDATE
+		ON CONFLICT ON CONSTRAINT contact_lists_pkey DO UPDATE
 		SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at, deleted_at = NULL
 		WHERE contact_lists.status NOT IN ('unsubscribed', 'bounced', 'complained')`)
 

@@ -184,23 +184,29 @@ func (g *Gate) Mux(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Ce garde est devant le journal d'accès : sans cette ligne, ses refus sont invisibles (trois semaines de 401 en décembre 2026).
+		// Ni jeton, ni identité : la route et le motif.
+		refuse := func(status int, msg string) {
+			log.Printf("hubapi: refus du garde statut=%d route=%s %s motif=%q", status, r.Method, r.URL.Path, msg)
+			writeError(w, status, msg)
+		}
 		claims, status, msg := g.check(r.Context(), tok, r.Method)
 		if claims == nil {
-			writeError(w, status, msg)
+			refuse(status, msg)
 			return
 		}
 		if claims.VeridianSujet == "service" {
 			// Contrat CLI §6.5 : un compte de service n'ouvre JAMAIS les données d'un espace client ; l'assistance passe par hub open.
-			writeError(w, http.StatusForbidden, "compte de service : données d'espace fermées (hub open)")
+			refuse(http.StatusForbidden, "compte de service : données d'espace fermées (hub open)")
 			return
 		}
 		userID, err := g.Users.UserIDByHubID(r.Context(), claims.Subject)
 		if errors.Is(err, ErrUnknownUser) {
-			writeError(w, http.StatusUnauthorized, "hub_user_unknown")
+			refuse(http.StatusUnauthorized, "hub_user_unknown")
 			return
 		}
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "identité Hub indisponible")
+			refuse(http.StatusInternalServerError, "identité Hub indisponible")
 			return
 		}
 		sessionID := uuid.NewString()

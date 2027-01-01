@@ -169,7 +169,7 @@ func (s *Store) DraftRulesSet(ctx context.Context, ws, profileID string, r Draft
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_mail_draft_rules (profile_id, ton, longueur, offre, signature,
 		tiret_cadratin_interdit, phrases_interdites, cas, consignes, updated_at, updated_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)
-		ON CONFLICT (profile_id) DO UPDATE SET ton = EXCLUDED.ton, longueur = EXCLUDED.longueur, offre = EXCLUDED.offre,
+		ON CONFLICT ON CONSTRAINT veridian_mail_draft_rules_pkey DO UPDATE SET ton = EXCLUDED.ton, longueur = EXCLUDED.longueur, offre = EXCLUDED.offre,
 		signature = EXCLUDED.signature, tiret_cadratin_interdit = EXCLUDED.tiret_cadratin_interdit,
 		phrases_interdites = EXCLUDED.phrases_interdites, cas = EXCLUDED.cas, consignes = EXCLUDED.consignes,
 		updated_at = NOW(), updated_by = EXCLUDED.updated_by`,

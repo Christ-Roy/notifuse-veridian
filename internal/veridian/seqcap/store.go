@@ -219,7 +219,7 @@ func (s *Store) Set(ctx context.Context, ws, automationID string, n int, by stri
 		return err
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_automation_daily_cap (automation_id, daily_cap, par) VALUES ($1, $2, $3)
-		ON CONFLICT (automation_id) DO UPDATE SET daily_cap = EXCLUDED.daily_cap, par = EXCLUDED.par, maj_le = NOW()`, automationID, n, by)
+		ON CONFLICT ON CONSTRAINT veridian_automation_daily_cap_pkey DO UPDATE SET daily_cap = EXCLUDED.daily_cap, par = EXCLUDED.par, maj_le = NOW()`, automationID, n, by)
 	return err
 }
 

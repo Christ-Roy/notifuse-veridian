@@ -147,12 +147,21 @@ func Open(driverName, dsn string) (*sql.DB, error) {
 	if driverName != "postgres" {
 		return sql.Open(driverName, dsn)
 	}
+	c, err := Connector(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(c), nil
+}
+
+// Connector : le connecteur durci seul, pour qui pose sa propre couche avant d'ouvrir le pool (tenantdb, fiche 119).
+func Connector(dsn string) (driver.Connector, error) {
 	c, err := pq.NewConnector(dsn)
 	if err != nil {
 		return nil, err
 	}
 	c.Dialer(New())
-	return sql.OpenDB(&rwConnector{inner: c, attempts: rwAttempts, delay: rwDelay}), nil
+	return &rwConnector{inner: c, attempts: rwAttempts, delay: rwDelay}, nil
 }
 
 const (

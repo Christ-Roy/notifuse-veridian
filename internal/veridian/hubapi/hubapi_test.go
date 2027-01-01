@@ -1,6 +1,7 @@
 package hubapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -360,6 +362,22 @@ func TestToutePorteAvecSaPropreAudienceEchappeAuMux(t *testing.T) {
 		return nil
 	}))
 	assert.Len(t, vues, 2, "portes trouvées dans les sources : MCP et actions ; zéro voudrait dire un motif cassé (%v)", vues)
+}
+
+// Le garde est devant le journal d'accès : chaque refus laisse une ligne, sans jeton ni identité ; une requête admise, aucune.
+func TestChaqueRefusDuGardeLaisseUneLigne(t *testing.T) {
+	h := newHarness(t)
+	var journal bytes.Buffer
+	log.SetOutput(&journal)
+	defer log.SetOutput(os.Stderr)
+	jeton := h.key.sign(t, func(c *mcp.Claims) { c.Audience = jwt.ClaimStrings{"autre"} })
+	assert.Equal(t, http.StatusUnauthorized, h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+jeton, false).Code)
+	assert.Contains(t, journal.String(), `statut=401 route=GET /api/contacts.list motif="jeton du Hub refusé"`)
+	assert.NotContains(t, journal.String(), jeton)
+	assert.NotContains(t, journal.String(), "@")
+	journal.Reset()
+	assert.Equal(t, http.StatusOK, h.serve(t, http.MethodGet, "/api/contacts.list", "Bearer "+h.key.sign(t, nil), false).Code)
+	assert.Empty(t, journal.String())
 }
 
 func TestAdminPlateformeSeulementSurRoutesAdmin(t *testing.T) {
