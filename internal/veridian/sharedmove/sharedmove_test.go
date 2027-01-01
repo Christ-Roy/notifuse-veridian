@@ -345,7 +345,7 @@ func monter(t *testing.T) *monde {
 	require.NoError(t, err)
 	ownerDB.SetMaxOpenConns(1) // comme VeridianSharedOwner : le verrou de session tient sur une seule connexion
 	t.Cleanup(func() { _ = ownerDB.Close() })
-	require.NoError(t, sharedschema.FermerPublic(ctx, admin, owner)) // le rôle applicatif ferme, comme en production
+	require.NoError(t, testpg.FermerPublic(ctx, admin, owner, sharedschema.FonctionsFermees)) // le rôle applicatif ferme, comme en production
 	_, err = boot.Prepare(ctx, ownerDB, app, veridianmig.Default, nil)
 	require.NoError(t, err)
 	// Le rôle de déplacement reçoit les droits de table comme le rôle applicatif, et le seul droit SET.

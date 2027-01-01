@@ -15,7 +15,7 @@ import (
 // fermerRole joue ce que scripts/base-partagee/creer.sql joue en administrateur : PUBLIC perd ces droits, le propriétaire les garde.
 func fermerRole(t *testing.T, admin *sql.DB, owner string) {
 	t.Helper()
-	require.NoError(t, sharedschema.FermerPublic(context.Background(), admin, owner))
+	require.NoError(t, testpg.FermerPublic(context.Background(), admin, owner, sharedschema.FonctionsFermees))
 }
 
 // Le second verrou, sans la porte : le rôle applicatif branché en direct ne peut appeler ni set_config ni DO. Un rôle resté ouvert est refusé.
