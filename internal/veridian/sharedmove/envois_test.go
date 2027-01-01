@@ -32,7 +32,7 @@ func (f *faux) partir(id string) {
 func fileDe(t *testing.T, src *sql.DB, n int) []string {
 	t.Helper()
 	ctx := context.Background()
-	remplir(t, src, "", 2)
+	remplir(t, src, "", 2, "email_queue")
 	for i := 2; i < n; i++ {
 		require.NoError(t, copieLigne(src, "", "email_queue"))
 	}

@@ -56,7 +56,7 @@ func TestCurseurNeSautePas(t *testing.T) {
 	src := dedie(t)
 	_, err = src.ExecContext(ctx, `SELECT setval($1, 19998)`, seqDe(t, src, "veridian_mail_message", "seq"))
 	require.NoError(t, err)
-	remplir(t, src, "", 2) // messages 19999 et 20000
+	remplir(t, src, "", 2, "veridian_mail_message") // messages 19999 et 20000
 	var buf bytes.Buffer
 	man, err := Exporter(ctx, src, "alpha", SourceDediee, &buf)
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestSequenceNeRecullePas(t *testing.T) {
 	src := dedie(t)
 	_, err = src.ExecContext(ctx, `SELECT setval($1, 197)`, seqDe(t, src, "veridian_mail_message", "seq"))
 	require.NoError(t, err)
-	remplir(t, src, "", 2)
+	remplir(t, src, "", 2, "veridian_mail_message")
 	var buf bytes.Buffer
 	man, err := Exporter(ctx, src, "beta", SourceDediee, &buf)
 	require.NoError(t, err)
@@ -108,7 +108,7 @@ func TestDeuxEspacesMemesSeq(t *testing.T) {
 		src := dedie(t)
 		_, err := src.ExecContext(ctx, `SELECT setval($1, 19998)`, seqDe(t, src, "veridian_mail_message", "seq"))
 		require.NoError(t, err)
-		remplir(t, src, "", 2)
+		remplir(t, src, "", 2, "veridian_mail_message")
 		var buf bytes.Buffer
 		man, err := Exporter(ctx, src, ws, SourceDediee, &buf)
 		require.NoError(t, err)
@@ -130,13 +130,13 @@ func TestInsertionConcurrenteDuSetval(t *testing.T) {
 	src := dedie(t)
 	_, err := src.ExecContext(ctx, `SELECT setval($1, 19998)`, seqDe(t, src, "veridian_mail_message", "seq"))
 	require.NoError(t, err)
-	remplir(t, src, "", 2)
+	remplir(t, src, "", 2, "veridian_mail_message")
 	var buf bytes.Buffer
 	man, err := Exporter(ctx, src, "delta2", SourceDediee, &buf)
 	require.NoError(t, err)
 	beta, err := m.pool.Workspace("beta2")
 	require.NoError(t, err)
-	remplir(t, beta, "beta2", 2)
+	remplir(t, beta, "beta2", 2, "veridian_mail_message")
 
 	errs := make(chan error, 40)
 	go func() {

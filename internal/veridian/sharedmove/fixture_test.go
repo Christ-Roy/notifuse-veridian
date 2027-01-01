@@ -148,17 +148,25 @@ func isMot(b byte) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-// remplir insère n lignes dans chaque table de q, parents d'abord. La ligne k d'un enfant référence la ligne k du parent.
-// Une table qui porte workspace_id reçoit ws. Renvoie le nombre de lignes insérées par table.
-func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
+// remplir insère n lignes dans chaque table de q, parents d'abord. La ligne k d'un enfant référence la ligne k du
+// parent. Une table qui porte workspace_id reçoit ws. Si `seulement` est donné, seules ces tables et leurs parents
+// (fermeture par clés étrangères) sont remplies : un test qui n'a besoin que de quelques lignes ne dépend pas des 55
+// tables. Toutes les erreurs sont rapportées (toutes les tables parcourues), puis le test échoue.
+func remplir(t *testing.T, q Querier, ws string, n int, seulement ...string) map[string]int {
 	t.Helper()
 	ctx := context.Background()
 	tables, err := Catalogue(ctx, q)
 	require.NoError(t, err)
 	require.NotEmpty(t, tables)
+	voulues := fermeture(tables, seulement)
 	vals := map[string][]map[string]any{}
 	inseres := map[string]int{}
+	var erreurs []string
+	erreur := func(format string, args ...any) { erreurs = append(erreurs, fmt.Sprintf(format, args...)) }
 	for _, tb := range tables {
+		if voulues != nil && !voulues[tb.Name] {
+			continue
+		}
 		autorisees := valeursAutorisees(t, q, tb)
 		fkCol := map[string]FK{}
 		for _, f := range tb.FKs {
@@ -170,6 +178,7 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 			names := []string{}
 			args := []any{}
 			row := map[string]any{}
+			ligneOK := true
 			for _, c := range tb.Columns {
 				if c.Serial {
 					continue
@@ -178,24 +187,27 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 				if f, ok := fkCol[c.Name]; ok {
 					parent, has := vals[f.Parent]
 					if f.Parent == tb.Name || !has || len(parent) <= k {
-						// clé vers soi-même ou vers une table non remplie : NULL si la colonne l'accepte, sinon échec
 						if c.NotNull {
-							t.Fatalf("%s.%s : clé obligatoire vers %s, non remplie", tb.Name, c.Name, f.Parent)
+							erreur("%s.%s : clé obligatoire vers %s, non remplie", tb.Name, c.Name, f.Parent)
+							ligneOK = false
 						}
 						v = nil
 					} else {
 						v = parent[k][f.ParentCol[indexOf(f.Cols, c.Name)]]
 					}
+				} else if lit, ok := autorisees[c.Name]; ok {
+					v = lit // contrainte CHECK : une valeur autorisée
 				} else if !c.NotNull && k == 1 && !contient(tb.PK, c.Name) {
 					v = nil
-				} else if lit, ok := autorisees[c.Name]; ok {
-					v = lit // contrainte CHECK ... IN (...) : une valeur autorisée
 				} else if !c.NotNull && k == 0 && isTexte(c.Type) && !contient(tb.PK, c.Name) {
 					v = "" // chaîne vide, distincte de NULL
 				} else {
 					var err error
 					v, err = valeurN(tb.Name, c, k, !contient(tb.PK, c.Name))
-					require.NoError(t, err)
+					if err != nil {
+						erreur("%v", err)
+						ligneOK = false
+					}
 				}
 				row[c.Name] = v
 				names = append(names, pq.QuoteIdentifier(c.Name))
@@ -205,68 +217,122 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 				names = append(names, pq.QuoteIdentifier(WorkspaceColumn))
 				args = append(args, ws)
 			}
+			if !ligneOK {
+				continue
+			}
 			if len(names) == 0 {
-				t.Fatalf("%s : aucune colonne à remplir", tb.Name)
+				erreur("%s : aucune colonne à remplir", tb.Name)
+				continue
 			}
 			ph := make([]string, len(args))
 			for i := range ph {
 				ph[i] = fmt.Sprintf("$%d", i+1)
 			}
 			query := "INSERT INTO " + quoteTable(tb.Name) + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(ph, ", ") + ")"
-			// Colonnes à séquence : la base leur donne leur valeur ; les enfants la reprennent (RETURNING).
-			var serie []string
-			var serieCols []Column
-			for _, c := range tb.Columns {
-				if c.Serial {
-					serie = append(serie, pq.QuoteIdentifier(c.Name))
-					serieCols = append(serieCols, c)
-				}
-			}
-			// Insertion SANS déclencheurs (une transaction, session_replication_role = replica, comme la restauration) :
-			// sinon les déclencheurs de contacts remplissent déjà les tables suivantes (ex. contact_segment_queue) et la
-			// fixture se heurte à ses propres lignes. L'état source reste donc exactement celui qu'on a écrit.
+			// Insertion SANS déclencheurs, une transaction par ligne (comme la restauration) : sinon les déclencheurs
+			// remplissent déjà les tables suivantes. Une ligne refusée est rapportée, et la table continue.
 			var ex Querier = q
 			var tx *sql.Tx
 			if b, ok := q.(interface {
 				BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
 			}); ok {
-				var err error
 				if tx, err = b.BeginTx(ctx, nil); err != nil {
-					t.Fatalf("remplissage de %s : %v", tb.Name, err)
+					erreur("%s, ligne %d : %v", tb.Name, k, err)
+					continue
 				}
 				if _, err := tx.ExecContext(ctx, `SET LOCAL session_replication_role = 'replica'`); err != nil {
 					_ = tx.Rollback()
-					t.Fatalf("remplissage de %s : %v", tb.Name, err)
+					erreur("%s, ligne %d : %v", tb.Name, k, err)
+					continue
 				}
 				ex = tx
 			}
-			if len(serie) == 0 {
-				if _, err := ex.ExecContext(ctx, query, args...); err != nil {
-					t.Fatalf("remplissage de %s, ligne %d : %v", tb.Name, k, err)
-				}
+			var echec error
+			if serie := colonnesSerie(tb); len(serie) == 0 {
+				_, echec = ex.ExecContext(ctx, query, args...)
 			} else {
-				ptrs := make([]any, len(serie))
 				back := make([]any, len(serie))
+				ptrs := make([]any, len(serie))
 				for i := range back {
 					ptrs[i] = &back[i]
 				}
-				if err := ex.QueryRowContext(ctx, query+" RETURNING "+strings.Join(serie, ", "), args...).Scan(ptrs...); err != nil {
-					t.Fatalf("remplissage de %s, ligne %d : %v", tb.Name, k, err)
+				echec = ex.QueryRowContext(ctx, query+" RETURNING "+strings.Join(serie, ", "), args...).Scan(ptrs...)
+				if echec == nil {
+					for i, name := range nomsSerie(tb) {
+						row[name] = back[i]
+					}
 				}
-				for i, c := range serieCols {
-					row[c.Name] = back[i]
+			}
+			if echec != nil {
+				if tx != nil {
+					_ = tx.Rollback()
 				}
+				erreur("%s, ligne %d : %v", tb.Name, k, echec)
+				continue
 			}
 			if tx != nil {
 				if err := tx.Commit(); err != nil {
-					t.Fatalf("remplissage de %s, validation : %v", tb.Name, err)
+					erreur("%s, ligne %d, validation : %v", tb.Name, k, err)
+					continue
 				}
 			}
 			vals[tb.Name] = append(vals[tb.Name], row)
 			inseres[tb.Name]++
 		}
 	}
+	for _, e := range erreurs {
+		t.Errorf("remplissage : %s", e)
+	}
+	if len(erreurs) > 0 {
+		t.FailNow()
+	}
 	return inseres
+}
+
+// fermeture : les tables demandées et leurs parents par clés étrangères. nil si rien n'est demandé (toutes les tables).
+func fermeture(tables []Table, demandees []string) map[string]bool {
+	if len(demandees) == 0 {
+		return nil
+	}
+	voulues := map[string]bool{}
+	for _, d := range demandees {
+		voulues[d] = true
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, tb := range tables {
+			if !voulues[tb.Name] {
+				continue
+			}
+			for _, f := range tb.FKs {
+				if !voulues[f.Parent] {
+					voulues[f.Parent] = true
+					changed = true
+				}
+			}
+		}
+	}
+	return voulues
+}
+
+func colonnesSerie(tb Table) []string {
+	var out []string
+	for _, c := range tb.Columns {
+		if c.Serial {
+			out = append(out, pq.QuoteIdentifier(c.Name))
+		}
+	}
+	return out
+}
+
+func nomsSerie(tb Table) []string {
+	var out []string
+	for _, c := range tb.Columns {
+		if c.Serial {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }
 
 func indexOf(liste []string, s string) int {
