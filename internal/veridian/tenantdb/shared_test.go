@@ -25,7 +25,7 @@ func partagee(t *testing.T, max int) (pool *Pool, nu *sql.DB, espace func(string
 	role := fmt.Sprintf("appli_%d", time.Now().UnixNano())
 	nu = testpg.System(t, func(db *sql.DB) error {
 		_, err := db.Exec(`CREATE TABLE c (workspace_id TEXT NOT NULL DEFAULT NULLIF(current_setting('app.workspace_id', true), ''),
-				email TEXT NOT NULL, n INT NOT NULL DEFAULT 0, CONSTRAINT c_pkey PRIMARY KEY (workspace_id, email),
+				email TEXT NOT NULL, n INT NOT NULL DEFAULT 0, auteur TEXT, CONSTRAINT c_pkey PRIMARY KEY (workspace_id, email),
 				CONSTRAINT c_n CHECK (n < 100), CONSTRAINT c_d UNIQUE (workspace_id, email, n) DEFERRABLE INITIALLY DEFERRED);
 			ALTER TABLE c ENABLE ROW LEVEL SECURITY; ALTER TABLE c FORCE ROW LEVEL SECURITY;
 			CREATE POLICY p ON c USING (workspace_id = NULLIF(current_setting('app.workspace_id', true), ''));

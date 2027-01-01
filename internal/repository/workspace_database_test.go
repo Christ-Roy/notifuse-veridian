@@ -301,3 +301,29 @@ func TestWorkspaceRepository_DeleteDatabase_DropsWithForce(t *testing.T) {
 	require.NoError(t, repo.(*workspaceRepository).DeleteDatabase(context.Background(), "ws1"))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+// Base partagée branchée (fiche 119) : supprimer un espace placé le marque ; un espace qui a sa base la perd comme avant ; un placement
+// illisible arrête tout, sans DROP.
+func TestWorkspaceRepository_DeleteDatabase_SharedSpace(t *testing.T) {
+	basePartagee(t, "")
+	ctx := context.Background()
+
+	r, mock, g := depotPartage(t)
+	mock.ExpectExec(`UPDATE veridian_espace_partage SET etat = 'efface'`).WithArgs("place").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, r.DeleteDatabase(ctx, "place"))
+	require.NoError(t, mock.ExpectationsWereMet())
+	require.Equal(t, []string{"place"}, g.fermes)
+
+	r, mock, _ = depotPartage(t)
+	mock.MatchExpectationsInOrder(false)
+	mock.ExpectExec(`UPDATE veridian_espace_partage`).WithArgs("dedie").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`REVOKE`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`pg_terminate_backend`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`DROP DATABASE IF EXISTS notifuse_ws_dedie`).WillReturnResult(sqlmock.NewResult(0, 0))
+	require.NoError(t, r.DeleteDatabase(ctx, "dedie"))
+
+	r, mock, _ = depotPartage(t)
+	mock.ExpectExec(`UPDATE veridian_espace_partage`).WillReturnError(errors.New("panne"))
+	require.Error(t, r.DeleteDatabase(ctx, "inconnu"))
+	require.NoError(t, mock.ExpectationsWereMet())
+}

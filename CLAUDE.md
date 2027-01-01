@@ -12,7 +12,7 @@ une brique neuve = une fiche + une ligne d'index.
 1. **Zéro contournement (règle d'or, Robert, 10/06).** Jamais de
    cron bricolé, de store parallèle ou de job maison pour éviter l'API/la DB réelle de
    l'app. Un blocage (accès, credential) se débloque via le lead, il ne se contourne
-   pas. Détail : CLAUDE.md racine `veridian-platform`.
+   pas.
 2. **Ne jamais patcher un fichier upstream Notifuse.** Tout code Veridian vit dans des
    fichiers `veridian_*.go` au même niveau que l'upstream (code existant). Un handler à
    étendre se wrappe, il ne se modifie pas en place. → `02`
@@ -38,8 +38,7 @@ une brique neuve = une fiche + une ligne d'index.
    `canary*` et clients réels toujours exclus. → `39`, `40`
 6. **Une cellule de la matrice HMAC cross-app ne se modifie jamais sans lire le code
    des deux parties** (Notifuse ET Hub). Le canonical string diverge selon le sens du
-   flux pour le même secret — une doc qui contredit le code a déjà coûté une session
-   P0 (2026-05-25). → `46`
+   flux pour le même secret. → `46`
 7. **Promotion prod : l'agent propriétaire de Notifuse tranche, pas Robert** (🟢 CI
    verte / 🟡 smoke staging / 🔴 E2E on-premise / 💀 irréversible = SEUL tier qui demande
    go/stop à Robert). Auto-promotion : `[risk:low]` en 1re ligne du commit, ou
@@ -84,6 +83,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `47` pricing — source de vérité
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25)
+- `129` événements Hub : `origine`, `message.classified`
 
 **CI, tests, déploiement**
 - `48` constitution CI — règles non négociables (tiers de promotion prod)
@@ -113,7 +113,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `83` MCP derrière la porte du Hub (JWT ES256, outils filtrés), installation `99`
 - `110` **jeton d'app du Hub au mux** (ES256 → natif, `/api/*`) : `hubapi`
 - `84` **boîtes louées** : une porte, Notifuse, aucun tiers
-- `97` **domaines d'envoi** : DKIM d=<domaine du client>, SPF `_spf-envoi.veridian.site`, `sendingDomains.*`
+- `97` **domaines d'envoi** : DKIM du client, SPF `_spf-envoi.veridian.site`
 - `81` capacité base : connexions, incident du 07/11
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
 - `91` **ce qui dure après un retrait** : accès de boîte, flux, gel (`standing`)
@@ -132,9 +132,10 @@ une brique neuve = une fiche + une ligne d'index.
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
-- `123` **échec de notre côté** : essai rendu, boîte refusée (535) retenue ; **lecture refusée** visible, réparable
+- `123` **échec de notre côté** : essai rendu, boîte refusée (535) retenue ; **lecture refusée**
 - `124` **adresses mortes** communes à tous les espaces, route ODH
 - `125` **réserve de prospects** : avance par client, recharge, alerte
+- `126` `listes.retirer`, origine par app
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel

@@ -13,8 +13,8 @@ import sys
 import time
 import uuid
 
-PSQL = [os.path.expanduser("~/.local/opt/k8s/kubectl"), "--kubeconfig", os.path.expanduser("~/.kube/veridian.yaml"), "-n", "notifuse-staging",
-        "exec", "-i", "deploy/notifuse-staging-db", "--", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atq", "-d"]
+import base_espace  # même dossier
+
 
 
 def valide(espace, sequence, label):
@@ -23,7 +23,7 @@ def valide(espace, sequence, label):
 
 
 def sql(espace, q):
-    p = subprocess.run(PSQL + [f"notifuse_ws_{espace}"], input=q, capture_output=True, text=True, timeout=60)
+    p = base_espace.psql(espace, q)
     if p.returncode:
         print("NON ABOUTI :", p.stderr.strip()[-300:])
         sys.exit(2)

@@ -28,7 +28,8 @@ FIN
 chmod +x "$W/joue.sh"
 export INTEGRATION_TESTS=true ENVIRONMENT=test TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=54329 TEST_DB_USER=postgres TEST_DB_PASSWORD=x
 export DB_HOST=127.0.0.1 DB_PORT=54329 DB_USER=postgres DB_PASSWORD=x DB_NAME=notifuse_test_integration DB_PREFIX=notifuse_test DB_SSLMODE=disable
-export SECRET_KEY=cle-de-test-sans-valeur-0123456789abcdef ROOT_EMAIL=admin@example.com TESTS_PG_DANS_LE_LOT=1 TESTS_PG_ROLE=notifuse_test
+SECRET_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n') # jetable, tirée à chaque lancement
+export SECRET_KEY ROOT_EMAIL=admin@example.com TESTS_PG_DANS_LE_LOT=1 TESTS_PG_ROLE=notifuse_test
 bash scripts/ci/tests-pg.sh -tags integration -timeout 0 -exec "$W/joue.sh" ./tests/integration >"$W/go.log" 2>&1
 n=$(wc -l <"$W/liste" 2>/dev/null || echo 0)
 if [ "$n" -lt 1 ] || [ "$(wc -l <"$W/var")" != "$n" ] || ! grep -q ' passe$' "$W/ref"; then

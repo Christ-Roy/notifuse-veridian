@@ -89,6 +89,10 @@ const scopeRead = "notifuse:contacts.lire"
 // scopeSequences : inscrire une personne à une séquence. Séparée : elle fait partir du courrier, au rythme des portes d'envoi.
 const scopeSequences = "notifuse:sequences.inscrire"
 
+// scopeDetach : retirer d'une liste ce que la même app y avait mis. À part (Hub, 01/01/2027) : avec la portée d'import, le CRM aurait reçu ce
+// droit sans que personne l'ait décidé, et le propriétaire a accepté de « verser » des contacts, pas d'en retirer.
+const scopeDetach = "notifuse:listes.retirer"
+
 var mailApps = []string{"app:prospection", "app:crm"}
 
 // Catalogue fermé : une action = une portée, des apps autorisées, des requêtes fixes.
@@ -96,6 +100,7 @@ var catalogue = map[string]action{
 	"contacts.importer":  {scope: scopeContacts, apps: mailApps, build: buildImport},
 	"listes.lister":      {scope: scopeContacts, apps: mailApps, build: buildLists},
 	"listes.creer":       {scope: scopeContacts, apps: mailApps, build: buildCreateList},
+	"listes.retirer":     {scope: scopeDetach, apps: []string{"app:prospection"}, build: buildDetach},
 	"contacts.lire":      {scope: scopeRead, apps: mailApps, build: buildRead},
 	"sequences.lister":   {scope: scopeContacts, apps: mailApps, build: buildSequences},
 	"sequences.inscrire": {scope: scopeSequences, apps: mailApps, build: buildEnroll},
@@ -269,7 +274,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.Log.WithField("error", ferr.Error()).Error("actions: résultat non gardé")
 			}
 		}
-		h.log(origin, name, ws, "fait")
+		issue := "fait"
+		if c.readOnly { // le 01/01, une simulation notée « fait » a été prise pour une écriture réelle
+			issue = "sans écriture"
+		}
+		h.log(origin, name, ws, issue)
 		writeJSON(w, http.StatusOK, map[string]any{"action": name, "rejoue": false, "simulation": c.readOnly, "resultat": json.RawMessage(out)})
 		return
 	}
@@ -345,7 +354,7 @@ func buildImport(ws, app string, raw []byte) (*call, error) {
 		c["veridian_source"] = source
 	}
 	body, err := json.Marshal(map[string]any{"workspace_id": ws, "contacts": req.Contacts, "list_ids": req.ListIDs,
-		"existing": "attach", "dry_run": req.DryRun, "allow_triggers": false})
+		"existing": "attach", "dry_run": req.DryRun, "allow_triggers": false, "origin_app": strings.TrimPrefix(app, "app:")})
 	if err != nil {
 		return nil, err
 	}

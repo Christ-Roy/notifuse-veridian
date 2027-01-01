@@ -383,10 +383,14 @@ func TestIdempotence(t *testing.T) {
 
 func TestCatalogue_AucuneActionNEnvoie(t *testing.T) {
 	want := map[string]string{"contacts.importer": "notifuse:contacts.ecrire", "listes.lister": "notifuse:contacts.ecrire", "listes.creer": "notifuse:contacts.ecrire",
-		"contacts.lire": "notifuse:contacts.lire", "sequences.lister": "notifuse:contacts.ecrire", "sequences.inscrire": "notifuse:sequences.inscrire"}
+		"contacts.lire": "notifuse:contacts.lire", "listes.retirer": "notifuse:listes.retirer", "sequences.lister": "notifuse:contacts.ecrire", "sequences.inscrire": "notifuse:sequences.inscrire"}
 	got := map[string]string{}
 	for n, a := range catalogue {
 		got[n] = a.scope
+		if n == "listes.retirer" {
+			assert.Equal(t, []string{"app:prospection"}, a.apps, "le CRM n'a pas reçu ce droit (Hub, 01/01/2027)")
+			continue
+		}
 		assert.Equal(t, []string{"app:prospection", "app:crm"}, a.apps)
 	}
 	assert.Equal(t, want, got, "une action neuve se relit ici, avec sa portée du registre du Hub")
@@ -396,12 +400,15 @@ func TestCatalogue_AucuneActionNEnvoie(t *testing.T) {
 		"listes.lister":      {"GET /api/veridian/reservoir.lists"},
 		"listes.creer":       {"GET /api/lists.get", "POST /api/lists.create"},
 		"contacts.lire":      {"POST /api/veridian/contacts.state"},
+		"listes.retirer":     {"POST /api/veridian/reservoir.detach"},
 		"sequences.lister":   {"GET /api/automations.list"},
 		"sequences.inscrire": {"POST /api/veridian/contacts.intake", "POST /api/veridian/reservoir.activate"},
 	}
-	for n, b := range map[string]string{"contacts.importer": body, "listes.lister": "", "listes.creer": `{"id":"l9","name":"Lot"}`, "contacts.lire": `{"emails":["a@x.test"]}`, "sequences.lister": "", "sequences.inscrire": enrollBody} {
+	for n, b := range map[string]string{"contacts.importer": body, "listes.lister": "", "listes.creer": `{"id":"l9","name":"Lot"}`, "contacts.lire": `{"emails":["a@x.test"]}`, "sequences.lister": "", "sequences.inscrire": enrollBody, "listes.retirer": detachBody} {
 		e := newEnv(t)
-		e.post(n, e.hub.token(t, func(c *mcp.Claims) { c.Scope += " notifuse:sequences.inscrire notifuse:contacts.lire" }), "cle-"+n, b)
+		e.post(n, e.hub.token(t, func(c *mcp.Claims) {
+			c.Scope += " notifuse:sequences.inscrire notifuse:contacts.lire notifuse:listes.retirer"
+		}), "cle-"+n, b)
 		require.NotEmpty(t, e.d.paths, n)
 		for _, p := range e.d.paths {
 			assert.Contains(t, allowed[n], p, n)
@@ -480,4 +487,30 @@ func TestJeton_AudienceMCP_AccepteeSiConfiguree(t *testing.T) {
 	assert.Equal(t, 401, st)
 	st, _ = e.post(imp, e.hub.token(t, func(c *mcp.Claims) { c.Audience = jwt.ClaimStrings{mcpAud}; c.Act = nil }), "cle-000004", body)
 	assert.Equal(t, 401, st, "un vrai jeton MCP n'a pas de act")
+}
+
+// journalDesActions retient la valeur `issue` de chaque ligne écrite par le gestionnaire.
+type journalDesActions struct {
+	logger.Logger
+	issues *[]string
+}
+
+func (j journalDesActions) WithFields(f map[string]interface{}) logger.Logger {
+	if s, ok := f["issue"].(string); ok {
+		*j.issues = append(*j.issues, s)
+	}
+	return j.Logger.WithFields(f)
+}
+
+// Le 01/01/2027, une simulation notée « fait » a été lue comme un import réel. Seule une écriture porte « fait ».
+func TestJournal_UneSimulationNeSeDitPasFaite(t *testing.T) {
+	e := newEnv(t)
+	var issues []string
+	e.mux = http.NewServeMux()
+	Mount(e.mux, &Handler{Verifier: &mcp.Verifier{JWKSURL: e.hub.url, Issuer: testIss, Audience: testAud}, Store: e.st, Dispatcher: e.d, Log: journalDesActions{logger.NewLogger(), &issues}})
+	st, _ := e.post(imp, e.hub.token(t, nil), "", `{"dry_run":true,"list_ids":["l1"],"contacts":[{"email":"a@x.test"}]}`)
+	assert.Equal(t, 200, st)
+	st, _ = e.post(imp, e.hub.token(t, nil), "cle-journal-1", `{"list_ids":["l1"],"contacts":[{"email":"a@x.test"}]}`)
+	assert.Equal(t, 200, st)
+	assert.Equal(t, []string{"sans écriture", "fait"}, issues)
 }

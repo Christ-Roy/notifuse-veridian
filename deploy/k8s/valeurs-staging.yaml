@@ -5,7 +5,7 @@ app: notifuse-staging
 environnement: staging
 image:
   # Plancher : jamais une image plus ancienne que ad1ffe2ba (fiche 119, scripts/ci/check-plancher-version.py).
-  tag: "v62.0-veridian.c0a36027"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
+  tag: "v62.0-veridian.090355e3"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
 
 composants:
   notifuse:
@@ -73,6 +73,11 @@ composants:
       NOTIFUSE_OUTBOUND_INTERNAL_ALLOW: 127.0.0.1:1025,127.0.0.1:1026,10.43.171.62:1025
       # Fiche 119, étape 2 : chaque connexion à la base d'un espace porte app.workspace_id. Retirer la ligne = retour en arrière.
       VERIDIAN_TENANT_CONTEXT: "on"
+      # Base partagée (fiche 119, étape 4) : les espaces neufs de préproduction y naissent. Retirer VERIDIAN_SHARED_NEW : ils renaissent à part.
+      VERIDIAN_SHARED_DB: notifuse_partagee
+      VERIDIAN_SHARED_DB_USER: notifuse_app
+      VERIDIAN_SHARED_MAX_CONNECTIONS: "20"
+      VERIDIAN_SHARED_NEW: "on"
       NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: hub.staging.veridian.site
       HUB_BASE_URL: https://hub.staging.veridian.site
       # En clair exprès (28/12) : le Secret portait saas-hub.staging, disparu, et aucun événement n'arrivait au Hub (404 sur tous).
@@ -105,6 +110,7 @@ composants:
       SMTP_FROM_EMAIL: { secret: notifuse-staging-app, cle: SMTP_FROM_EMAIL }
       SMTP_FROM_NAME: { secret: notifuse-staging-app, cle: SMTP_FROM_NAME }
       DB_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
+      VERIDIAN_SHARED_DB_PASSWORD: { secret: notifuse-partagee, cle: PG_PARTAGEE_PASSWORD }
       HUB_INVITATION_SECRET_NOTIFUSE: { secret: notifuse-staging-app, cle: HUB_INVITATION_SECRET_NOTIFUSE, facultatif: true }
       VERIDIAN_OIDC_CLIENT_ID: { secret: notifuse-staging-app, cle: VERIDIAN_OIDC_CLIENT_ID, facultatif: true }
       VERIDIAN_OIDC_CLIENT_SECRET: { secret: notifuse-staging-app, cle: VERIDIAN_OIDC_CLIENT_SECRET, facultatif: true }

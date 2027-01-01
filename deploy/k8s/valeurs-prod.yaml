@@ -5,7 +5,7 @@ environnement: prod
 domaine: saas
 image:
   # Plancher : jamais une image plus ancienne que ad1ffe2ba (fiche 119, scripts/ci/check-plancher-version.py).
-  tag: "v62.0-veridian.389c2b4f"   # image servie par la prod Nomad le 23/12 00:30Z
+  tag: "v62.0-veridian.090355e3"   # image servie par la prod Nomad le 23/12 00:30Z
 
 composants:
   notifuse:
@@ -56,6 +56,8 @@ composants:
       DB_MAX_CONNECTIONS_PER_DB: 2
       DB_CONNECTION_MAX_IDLE_TIME: 15s
       DB_CONNECTION_MAX_LIFETIME: 5m
+      # Fiche 119, étape 2 : chaque connexion à la base d'un espace porte app.workspace_id. Retirer la ligne = retour en arrière.
+      VERIDIAN_TENANT_CONTEXT: "on"
       # Activité Mail vers le Hub : liste blanche d'espaces (fiche 98). Vider = ouvrir à tous (décision).
       VERIDIAN_ACTIVITE_ENABLED: true
       VERIDIAN_ACTIVITE_WORKSPACES: robertbrunon

@@ -113,7 +113,20 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 - **Plafond du jour** : dans `veridian_daily_quota_counters`, `sender_domain` porte la PORTÉE du compteur (domaine, profil, séquence selon
   `quota_kind`). Le plafond par sortie sera une portée de plus (`quota_kind = 'sortie'`, portée `domaine|sortie`), réservée EN PLUS de
   celle du domaine, qui reste le total toutes sorties confondues. Une deuxième IP ne double donc rien.
+  Les deux réservations réussissent ensemble ou pas du tout : un envoi refusé par le domaine ne consomme pas la sortie (infra, 01/01).
 - **`veridian_sending_domain`** (base système, pas la base partagée) porte la clé DKIM du domaine : une ligne par sortie ferait deux clés,
   donc un DNS de plus chez le client. Les sorties d'un domaine iront dans une table à part (espace, domaine, sortie).
 - **Le fil garde sa sortie** : une colonne sur l'envoi et sur le contact, ajoutée avec le branchement du moteur.
 - **Garde** : `sharedschema/sortie_test.go` lit toutes les clés uniques au catalogue et rougit sur une clé neuve à domaine sans sortie.
+
+## Ouvrir la base d'un espace à la main (01/01/2027)
+
+- **Jamais `notifuse_ws_<id>` en dur** : un espace placé n'a pas cette base. Préproduction : `scripts/e2e/base_espace.py` lit le placement et
+  prend l'identité de `notifuse_app` avec le contexte de l'espace. L'administrateur ignore la protection par client : sa requête toucherait tous les espaces.
+- **Avant le premier espace partagé en production** : les tâches `~/all-cron/notifuse/` lisent encore `notifuse_ws_<id>`. `boites-refusees.sh` le fait
+  pour TOUS les espaces vivants (elle dirait « illisible ») ; `doublons-*`, `pieges.py`, `reserve-prospects.py`, `reclasser-refus.py` à relire aussi.
+- Scripts morts depuis la sortie de Nomad et de Docker (à retirer) : `cold-cap-par-infra.sh`, `cold-warmup-total.sh`, `gmail-multi-profile-sink.sh`, `reponse-recue-staging.py`.
+
+## Épreuve en préproduction
+
+`python3 scripts/e2e/base-partagee.py` : 200 naissances sans base neuve, isolement par l'API, gros voisin (100 000 contacts), pic de connexions, disparition sans reste. Sortie 0 / 1 / 2. Aucun mail. Jamais contre la production.
