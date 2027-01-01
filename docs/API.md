@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 301 routes `/api/*`, 316 commandes (202 client, 114 admin), 13 exemptions motivées, 154 outils MCP.
+Chiffres : 302 routes `/api/*`, 316 commandes (202 client, 114 admin), 14 exemptions motivées, 154 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
