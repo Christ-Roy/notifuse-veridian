@@ -47,8 +47,8 @@ func TestCourseDegelSansBail(t *testing.T) {
 	require.NoError(t, err)
 	_, err = Deplacer(ctx, Deplacement{Ws: "course-degel", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
 		Admin: m.admin, Archive: "relatif-refuse.jsonl", // l'export échoue après le gel
-		etape: func(nom string) bool {
-			if nom == "apres_gel" {
+		etape: func(point string) bool {
+			if point == "apres_gel" {
 				_, err := m.sys.ExecContext(ctx, `UPDATE veridian_espace_bail SET outil = 'b-outil', echeance = now() + interval '1 hour' WHERE workspace_id = 'course-degel'`)
 				require.NoError(t, err)
 				liberer, err := geler(ctx, src, nom) // B gèle à son tour
