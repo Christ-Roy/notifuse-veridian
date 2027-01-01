@@ -96,6 +96,8 @@ type IntakeRequest struct {
 	DryRun      bool              `json:"dry_run"`
 	// AllowTriggers : accepter qu'une séquence active démarre toute seule sur ces contacts.
 	AllowTriggers bool `json:"allow_triggers"`
+	// OriginApp : l'app qui verse ce lot. Ses inscriptions neuves sont notées avec leur SIREN, pour qu'elle puisse les retirer (fiche 126).
+	OriginApp string `json:"origin_app"`
 }
 
 // IntakeResult : ce qui a été écrit (ou le serait, en simulation).
@@ -167,6 +169,8 @@ func (s *Service) Intake(ctx context.Context, req IntakeRequest) (*IntakeResult,
 		return nil, invalid("%d contacts : %d au plus par appel", len(req.Contacts), MaxBatch)
 	case len(lists) > maxLists:
 		return nil, invalid("%d listes au plus par appel", maxLists)
+	case req.OriginApp != "" && !appName.MatchString(req.OriginApp):
+		return nil, invalid("origin_app illisible")
 	}
 	if len(lists) > 0 {
 		miss, err := s.Store.MissingLists(ctx, req.WorkspaceID, lists)
@@ -328,7 +332,18 @@ func (s *Service) Intake(ctx context.Context, req IntakeRequest) (*IntakeResult,
 			s.Log.WithField("workspace_id", req.WorkspaceID).WithField("error", err.Error()).Warn("reservoir: libellés des champs non posés")
 		}
 	}
-	if res.Subscribed, err = s.Store.Subscribe(ctx, req.WorkspaceID, attach, lists); err != nil {
+	if req.OriginApp != "" {
+		refs := make(map[string]string, len(rows))
+		for _, r := range rows {
+			if refs[r.Email] == "" {
+				refs[r.Email] = r.Siren
+			}
+		}
+		res.Subscribed, err = s.Store.SubscribeFrom(ctx, req.WorkspaceID, attach, lists, req.OriginApp, refs)
+	} else {
+		res.Subscribed, err = s.Store.Subscribe(ctx, req.WorkspaceID, attach, lists)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("contacts écrits (%d créés), inscription aux listes en échec : %w", res.Created, err)
 	}
 	res.Details = plan.Details
