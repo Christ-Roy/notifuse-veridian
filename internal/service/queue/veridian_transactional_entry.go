@@ -136,8 +136,7 @@ func (w *EmailQueueWorker) veridianProcessTransactionalEntry(workspace *domain.W
 	}
 
 	w.circuitBreaker.RecordSuccess(reserved)
-	if err := w.queueRepo.MarkAsSent(w.ctx, workspace.ID, entry.ID); err != nil {
-		w.logger.WithFields(map[string]interface{}{"entry_id": entry.ID, "error": err.Error()}).Error("Failed to mark transactional email as sent")
+	if err := veridianMarquerEnvoye(w.ctx, w.queueRepo, workspace.ID, entry.ID, w.logger); err != nil {
 		return true
 	}
 	w.upsertMessageHistory(w.ctx, workspace.ID, workspace.Settings.SecretKey, entry, nil)

@@ -419,11 +419,7 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, entry *doma
 	w.circuitBreaker.RecordSuccess(entry.IntegrationID)
 
 	// Mark as sent
-	if err := w.queueRepo.MarkAsSent(w.ctx, workspace.ID, entry.ID); err != nil {
-		w.logger.WithFields(map[string]interface{}{
-			"entry_id": entry.ID,
-			"error":    err.Error(),
-		}).Error("Failed to mark email as sent")
+	if err := veridianMarquerEnvoye(w.ctx, w.queueRepo, workspace.ID, entry.ID, w.logger); err != nil {
 		return
 	}
 
