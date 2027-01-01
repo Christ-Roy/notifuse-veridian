@@ -1,6 +1,7 @@
-# 128 · Déplacer un espace (base dédiée → base partagée)
+# 128 · Déplacer un espace, et le ramener (base dédiée ↔ base partagée)
 
 Outil : `cmd/espace` (paquet `internal/veridian/sharedmove`). Conception : `119-base-partagee.md`.
+Statut : aller (`deplacer`) prouvé par lots ; retour (`ramener`, `nettoyer`) en cours de preuve : voir « Ce qui n'est pas prouvé ».
 
 ## Commandes
 
@@ -8,55 +9,125 @@ Outil : `cmd/espace` (paquet `internal/veridian/sharedmove`). Conception : `119-
 espace exporter  <espace> <archive> [--partagee]   # 0600, chemin absolu, hors /tmp, hors dépôt
 espace restaurer <espace> <archive> [--reprendre]  # espace vide dans la base partagée
 espace comparer  <espace> [--archive-partagee]     # 0 identique · 1 différent · 2 non abouti
-espace deplacer  <espace> <archive>                # bail, gel réel, copie, contrôles, bascule
-espace degeler   <espace>                          # refuse un espace placé (retour = espace ramener, à venir)
+espace deplacer  <espace> <archive>                # dédiée → partagée : bail, gel, copie, contrôles, bascule
+espace degeler   <espace>                          # lève le gel d'une base dédiée ; refuse un espace placé
+espace ramener   <espace> <archive>                # partagée → dédiée : voir la marche à suivre
+espace nettoyer  <espace>                          # retire les lignes partagées d'un espace ramené
 ```
 
-Connexions par variables, jamais affichées : `ESPACE_DEDIEE_DSN`, `ESPACE_DEDIEE_ADMIN_DSN` (gel, bail),
-`ESPACE_PARTAGEE_DSN` (rôle `notifuse_deplace`, JAMAIS `notifuse_app`), `ESPACE_ADMIN_DSN`, `ESPACE_SYSTEME_DSN`.
+Connexions par variables, jamais par argument, jamais affichées :
 
-## Procédure
+| Variable | Rôle |
+|---|---|
+| `ESPACE_DEDIEE_DSN` / `ESPACE_DEDIEE_ADMIN_DSN` | base dédiée (lecture) / propriétaire (gel, dégel) |
+| `ESPACE_PARTAGEE_DSN` | base partagée, rôle `notifuse_deplace` (jamais `notifuse_app`) |
+| `ESPACE_ADMIN_DSN` | base partagée, propriétaire |
+| `ESPACE_SYSTEME_DSN` | base système (placement, bail, état du retour) |
+| `ESPACE_CLUSTER_DSN` | maintenance du cluster (`sslmode` requis, droit de créer des bases) — `ramener` seulement |
+| `ESPACE_BASE_CANONIQUE` | nom canonique de la base dédiée, `…_ws_<espace>` — `ramener` seulement |
 
-1. `espace deplacer <espace> <archive>`. L'outil pose lui-même le bail, puis le gel.
-2. Gel : `default_transaction_read_only = on` sur la base DÉDIÉE, fin des sessions existantes, attente qu'aucune
-   transaction d'écriture ne reste ouverte. Contrôle de la file (`pending`, `processing`) et des campagnes
-   (`processing`, `testing`, `winner_selected`) APRÈS le gel.
-3. Export (REPEATABLE READ), restauration, clés étrangères, comparaison stricte, déclencheurs, bascule, contrôle.
-4. Après bascule, la base dédiée RESTE gelée. La vérifier avec `espace comparer <espace>` (code 0).
-5. Supprimer l'archive après vérification.
+## Marche à suivre : ramener un espace (préproduction)
 
-Échec, outil vivant : lignes copiées effacées, bail rendu, gel LEVÉ, sous verrou du bail et seulement si non placé.
-Outil mort : copie partielle laissée ; le passage suivant la nettoie sous son bail.
+Prérequis : l'espace est placé dans la partagée (`veridian_espace_partage`, `etat = 'actif'`) et aucun déplacement
+ni retour ne le tient (pas de bail valide). Aucun client réel n'est concerné tant que la préproduction n'est pas
+le seul banc.
 
-## Bail : le gel se lève seul
+1. Lire l'état avant tout geste :
+   `SELECT etat FROM veridian_espace_partage WHERE workspace_id = '<espace>';` → doit rendre `actif`.
+   `SELECT echeance FROM veridian_espace_bail WHERE workspace_id = '<espace>';` → vide, ou échu.
+2. Choisir le chemin de l'archive : absolu, fichier 0600, hors `/tmp`, hors dépôt. Il est créé par l'outil.
+3. Lancer, avec les variables de la table ci-dessus :
+   ```
+   ESPACE_BASE_CANONIQUE=notifuse_ws_<espace_avec_underscores> espace ramener <espace> <archive>
+   ```
+   Sortie attendue : `ramené : base notifuse_ws_… ; ancienne base conservée : "…" (N octets).` Code 0.
+   Code 2 : non abouti. Rien n'est jugé, relancer la même commande reprend (voir « Reprise »).
+4. Contrôler la bascule :
+   - `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = '<espace>';` → `0`.
+   - `SELECT has_database_privilege('public', 'notifuse_ws_<espace>', 'CONNECT');` → `false`.
+   - La base `notifuse_ws_<espace>` existe et répond (connexion propriétaire) : c'est la nouvelle base, en lecture/écriture.
+   - Si une ancienne base existait, elle est renommée `notifuse_archive_<espace>_<AAAAMMJJHHMM>` (suffixe `_2`… si la
+     même minute en a déjà une) et reste gelée. Elle n'est jamais supprimée par l'outil.
+5. Nettoyer la partagée (obligatoire avant tout nouvel aller) :
+   `espace nettoyer <espace>`. Il retire le gel partagé puis les lignes copiées, puis le résidu. Il refuse si l'espace
+   est placé, ou tenu par un bail ou un retour. Sans résidu, il ne fait rien.
+6. Vérifier : `SELECT COUNT(*) FROM veridian_espace_gel WHERE workspace_id = '<espace>';` → `0` ;
+   `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = '<espace>';` → `0`.
+7. Archive : après vérification côté client, supprimer le fichier d'export et, à part, décider de l'archive
+   `notifuse_archive_…` (l'outil ne la supprime pas).
 
-- Table `veridian_espace_bail` (base système) : espace, base, outil, échéance. Échéance de 5 minutes.
-- L'outil la prolonge tant qu'elle n'est pas échue (un bail échu ne se relance pas).
-- La bascule revérifie le bail sous verrou, dans la même transaction que le placement.
-- `LeverGelsExpires` lève le gel des baux échus, par le chemin de l'échec ; il ne touche pas un espace placé.
-- `espace degeler` refuse un espace placé (`ErrEspacePlace`). À brancher dans
-  l'entretien du leader (`sharedspace/boot.Maintain`), pas de `.job`.
+Un aller ultérieur de cet espace (`espace deplacer`) refuse tant que le résidu est là (`ErrResidu`) : c'est le signal
+de lancer `espace nettoyer` d'abord.
+
+## Ce que fait le retour, dans l'ordre (chaque étape est écrite dans `veridian_espace_retour`)
+
+1. Bail (5 min, prolongé pendant le travail) puis gel partagé (`veridian_espace_gel`, jeton du gel = jeton de la copie).
+2. Base temporaire `notifuse_retour_<espace>`, construite par le chemin normal (`CreerBaseNommee`) : fermée à PUBLIC,
+   schéma et migrations.
+3. Export de la partagée (délai de lecture posé dans la transaction), restauration, clés étrangères, comparaison par clé
+   (doit rendre « identique »), déclencheurs dédiés reconstruits.
+4. Ancienne base canonique, s'il y en a une : renommée en archive (nom écrit avant le renommage).
+5. Base temporaire renommée au nom canonique ; contrôles : PUBLIC fermé, aucun réglage hérité.
+6. Bascule : retrait du placement, du bail et de l'état, et inscription du résidu, dans UNE transaction. Un COMMIT en
+   erreur se relit sur le placement : retiré = basculé (le gel partagé reste) ; présent = erreur ordinaire ; illisible =
+   code 2, rien n'est touché.
+
+## Reprise et échec
+
+- Erreur ordinaire, à n'importe quelle étape (avant la bascule) : le gel partagé est levé et l'état effacé. La copie est
+  périmée ; le passage suivant recommence depuis le début.
+- Outil mort : le gel et l'état restent. Après expiration du bail, `LeverGelsPartagesEchus` lève le gel d'un espace
+  encore partagé et efface l'état : un espace ne reste jamais gelé pour toujours.
+- Reprise : seulement dans le MÊME gel (la ligne de gel porte le jeton de la copie). Sinon : recommencer.
+- Bail perdu pendant le retour : la bascule est refusée (`ErrBailPerdu`), rien n'est retiré, le gel reste.
+
+## Effacement d'un espace gelé
+
+- La porte d'effacement (`VeridianSharedEraseRows`, appelée par `sharedspace.Sweep`) refuse d'effacer un espace gelé
+  (`ErrEspaceGele`) et rien n'est touché.
+- Le propriétaire lève le gel avec `LeverGelEffacement`, seulement pour un espace marqué `efface` ; ensuite l'effacement part
+  entièrement, ligne de gel comprise.
+- Le rôle applicatif lit la table de gel (sa ligne seulement), n'y écrit jamais.
+
+## Gel et verrous
+
+- Gel d'une base dédiée (aller) : `default_transaction_read_only = on`, fin des sessions, file et campagnes contrôlées
+  après le gel ; bail dans `veridian_espace_bail`.
+- Gel d'un espace dans la partagée : déclencheur par instruction sur chaque table d'espace, verrou partagé 64 bits,
+  refus SQLSTATE 25006. Pas de `LOCK TABLE`. Posé par la transformation (`sharedschema.Transform`), jamais par un
+  redémarrage qui recréerait tout : seules les tables manquantes reçoivent leur déclencheur, avec `lock_timeout` de 2 s.
+- La table de gel et la table de résidu ne sont PAS des tables d'espace : exclues du catalogue (export, restauration,
+  comparaison, effacement, transformation).
+
+## Câblage à faire (entretien du chef, chaque minute)
+
+- `sharedmove.LeverGelsPartagesEchus(ctx, sys, admin) error` : `sys` = base système, `admin` = propriétaire de la partagée.
+  Sans partagée, ou sans table de gel : aucune action, pas d'erreur.
+- `sharedmove.LeverGelsExpires(ctx, sys, adm func(base) (*sql.DB, error)) ([]string, error)` : gel des bases dédiées.
+- `sharedmove.LeverGelEffacement(ctx, owner, sys, ws) error` : avant l'effacement d'un espace supprimé.
 
 ## Garanties
 
 - Restauration : une transaction PAR TABLE (`--reprendre` saute les complètes), `replica` par transaction.
 - Clés étrangères : `Orphelins` après copie ; un orphelin fait échouer le déplacement.
 - Droit `SET` : au seul `notifuse_deplace` ; `GrantRestore` refuse `notifuse_app`.
-- Base partagée : gel par espace (`veridian_espace_gel`, déclencheur par instruction, verrou 64 bits, 25006).
+- Aucune archive n'est supprimée par l'outil ; les noms d'archive ne commencent pas par `notifuse_ws_`.
 
 ## Curseurs `seq`
 
 - Les colonnes à séquence gardent la VALEUR D'ORIGINE (pas de renumérotation). Toute clé unique partagée contient
   `workspace_id` (testé au catalogue).
 - Après chaque table, la séquence commune avance au-delà du plus grand numéro importé, par `nextval` seul.
-- Droit `notifuse_deplace` : `USAGE` seul (via `GrantAppRole`, à rejouer pour une séquence créée plus tard).
 
-## Ce qui reste non prouvé
+## Ce qui n'est pas prouvé
 
-- **Worker et envoi** : non prouvé qu'un worker échoue AVANT le SMTP sous gel (preuve à écrire sur la prise d'un envoi).
+- **Retour sur lots** : les essais de `ramener` (outil tué à chaque étape, COMMIT ambigu, aller-retour-aller,
+  voisin qui écrit pendant le retour, bail perdu) sont écrits ; leur verdict par lot est dans les rapports de lot.
+  L'aller-retour sur 55 tables est dans la suite `sharedschema`, pas dans `ramener`.
+- **Worker et envoi** : non prouvé qu'un worker échoue AVANT le SMTP sous gel.
 - **Réception MX** : non prouvé qu'un mail reçu pendant le gel répond 4xx (et non 5xx).
-- **Automations** : la reconstruction des déclencheurs n'est pas prouvée (fixture sans automation valide).
-- **Retour** : `espace ramener` n'existe pas encore ; `espace degeler` refuse un espace placé.
+- **Automations** : la reconstruction des déclencheurs n'est prouvée que sur la fixture de la suite.
+- **Coût du gel** : mesuré par `TestMesureCoutGelParInsertion` (10 000 insertions, seuil 5 % et 50 µs).
 
 ## Droits à accorder (superutilisateur, une fois)
 
@@ -65,5 +136,5 @@ CREATE ROLE notifuse_deplace LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATERO
 GRANT CONNECT ON DATABASE notifuse_partagee TO notifuse_deplace;
 GRANT SET ON PARAMETER session_replication_role TO notifuse_deplace;
 ```
-Puis `sharedschema.GrantAppRole(ctx, proprietaire, "notifuse_deplace")`. Le propriétaire de la base dédiée peut
-`ALTER DATABASE` (gel, dégel).
+Puis `sharedschema.GrantAppRole(ctx, proprietaire, "notifuse_deplace")`, après la transformation (la table de gel doit
+exister pour recevoir sa lecture). Le propriétaire de la base dédiée peut `ALTER DATABASE` (gel, dégel).
