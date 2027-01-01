@@ -49,7 +49,8 @@ composants:
       # Base : postgres:17 dans le même groupe chez Nomad (127.0.0.1). Ici : le composant `db` ci-dessous, par son Service.
       DB_HOST: notifuse-staging-db
       DB_PORT: 5432
-      DB_USER: postgres
+      # Compte ordinaire, comme en production (01/01/2027) : un superutilisateur ignore la séparation par client et cache les refus de droits.
+      DB_USER: notifuse
       DB_SSLMODE: disable
       # AUCUN ENVOI REEL depuis le staging (23/12) : le SMTP serveur est le puits de l'annexe smtp-sink (127.0.0.1:1025), qui n'ecrit que dans ses journaux.
       # Le staging n'est ni relais SMTP, ni boite IMAP, ni demandeur de certificat pour relais-smtp.veridian.site (valeurs.yaml les active pour la prod) :
@@ -109,7 +110,7 @@ composants:
       HUB_WEBHOOK_SECRET: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_SECRET }
       SMTP_FROM_EMAIL: { secret: notifuse-staging-app, cle: SMTP_FROM_EMAIL }
       SMTP_FROM_NAME: { secret: notifuse-staging-app, cle: SMTP_FROM_NAME }
-      DB_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
+      DB_PASSWORD: { secret: notifuse-partagee, cle: PG_NOTIFUSE_PASSWORD }
       VERIDIAN_SHARED_DB_PASSWORD: { secret: notifuse-partagee, cle: PG_PARTAGEE_PASSWORD }
       HUB_INVITATION_SECRET_NOTIFUSE: { secret: notifuse-staging-app, cle: HUB_INVITATION_SECRET_NOTIFUSE, facultatif: true }
       VERIDIAN_OIDC_CLIENT_ID: { secret: notifuse-staging-app, cle: VERIDIAN_OIDC_CLIENT_ID, facultatif: true }
