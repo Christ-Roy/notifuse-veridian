@@ -24,8 +24,13 @@ var (
 	evMX   = BoxInfo{IntegrationID: "mx:prof1", Address: "hugo.bourdat@animalservicedistribution.fr", ProfileID: "prof1", Folder: "MX"}
 )
 
-func evRefIMAP(uid uint32) MailboxRef { return MailboxRef{IntegrationID: "imap1", Folder: "INBOX", UIDValidity: 7, UID: uid} }
-func evRefMX(uid uint32) MailboxRef   { return MailboxRef{IntegrationID: "mx:prof1", Folder: "MX", UIDValidity: 9, UID: uid} }
+func evRefIMAP(uid uint32) MailboxRef {
+	return MailboxRef{IntegrationID: "imap1", Folder: "INBOX", UIDValidity: 7, UID: uid}
+}
+
+func evRefMX(uid uint32) MailboxRef {
+	return MailboxRef{IntegrationID: "mx:prof1", Folder: "MX", UIDValidity: 9, UID: uid}
+}
 
 type evLivraison struct {
 	Sub, Event string
@@ -456,5 +461,52 @@ func TestEvenements_IndexUtilises(t *testing.T) {
 		if !strings.Contains(plan.String(), c.index) || strings.Contains(plan.String(), "Seq Scan on veridian_mail_message") {
 			t.Fatalf("index %s attendu, plan :\n%s\nrequête : %s", c.index, plan.String(), c.requete)
 		}
+	}
+}
+
+// Copie pas encore marquée (ingestion en deux temps) : le classement ne part pas, comme message.received à l'arrivée.
+func TestEvenements_ClassifieNeSortPasPourCopieNonMarquee(t *testing.T) {
+	s, db := testStore(t)
+	g := testIngestor(s)
+	ctx := context.Background()
+	evAbonne(t, db, evHub, true, "message.received", "message.classified")
+	orig := evRecu(t, g, evIMAP, evRefIMAP(60), evMail("Nina <nina@exemple.fr>", "<dup1@exemple.fr>", "", ""), evMaintenant)
+	copie := evRecu(t, g, evIMAP, evRefIMAP(61), evMail("Nina <nina@exemple.fr>", "<dup1@exemple.fr>", "", ""), evMaintenant)
+	var dupOf sql.NullString
+	if err := db.QueryRow(`SELECT duplicate_of FROM veridian_mail_message WHERE id = $1`, copie.ID).Scan(&dupOf); err != nil || !dupOf.Valid {
+		t.Fatalf("la seconde arrivée doit être une copie : %v %v", dupOf, err)
+	}
+	// Simule la fenêtre : la copie n'est pas encore marquée quand le classement la touche.
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET duplicate_of = NULL WHERE id = $1`, copie.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveInterest(ctx, "ws1", []InterestResult{{ID: copie.ID, Label: "rdv", Model: "m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(evLivraisons(t, db, "message.classified")); n != 0 {
+		t.Fatalf("copie non marquée : %d classés émis, 0 attendu", n)
+	}
+	if _, err := s.SaveInterest(ctx, "ws1", []InterestResult{{ID: orig.ID, Label: "rdv", Model: "m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(evLivraisons(t, db, "message.classified")); n != 1 {
+		t.Fatalf("l'original part : %d classés, 1 attendu", n)
+	}
+}
+
+// En-tête Sieve : ni message.received ni message.classified (le Hub ne reçoit jamais une copie Sieve).
+func TestEvenements_ClassifieNeSortPasPourSieve(t *testing.T) {
+	s, db := testStore(t)
+	g := testIngestor(s)
+	evAbonne(t, db, evHub, true, "message.received", "message.classified")
+	m := evRecu(t, g, evIMAP, evRefIMAP(62), evMail("Ola <ola@exemple.fr>", "<sv1@exemple.fr>", "", ""), evMaintenant)
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET headers = headers || '{"X-Sieve-Redirected-From": ["relais"]}' WHERE id = $1`, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveInterest(context.Background(), "ws1", []InterestResult{{ID: m.ID, Label: "rdv", Model: "m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(evLivraisons(t, db, "message.classified")); n != 0 {
+		t.Fatalf("en-tête Sieve : %d classés émis, 0 attendu", n)
 	}
 }

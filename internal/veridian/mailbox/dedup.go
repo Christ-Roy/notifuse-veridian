@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"github.com/Notifuse/notifuse/internal/veridian/classifieur/classifsql"
 	"github.com/Notifuse/notifuse/internal/veridian/evenementshub"
-	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/draftsql"
+	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
 	"strconv"
 	"strings"
 

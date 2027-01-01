@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/dedupsql"
+	"github.com/Notifuse/notifuse/internal/veridian/mxauth"
 )
 
 // Noms des événements (enveloppe `type` et `event_types` de l'abonnement).
@@ -56,7 +57,7 @@ var Statements = []string{
 			FROM veridian_mail_message o
 			WHERE m.direction = 'in'
 				AND (m.` + VerifiedSenderCol + ` IS TRUE
-					OR (m.` + VerifiedSenderCol + ` IS NULL AND COALESCE(m.mailbox_integration_id, '') NOT LIKE 'mx:%'))
+					OR (m.` + VerifiedSenderCol + ` IS NULL AND COALESCE(m.mailbox_integration_id, '') NOT LIKE '` + mxauth.SourceID + `:%'))
 				AND o.direction = 'out' AND o.kind = 'sent'
 				AND o.contact_email = m.contact_email AND o.occurred_at < m.occurred_at
 			ORDER BY o.occurred_at DESC
@@ -132,11 +133,21 @@ var Statements = []string{
 	DECLARE
 		sub RECORD;
 		payload JSONB;
+		mid TEXT;
 	BEGIN
-		IF NEW.direction <> 'in' OR NEW.duplicate_of IS NOT NULL OR NEW.interest_label IS NULL THEN
+		IF NEW.direction <> 'in' OR NEW.duplicate_of IS NOT NULL OR NEW.interest_label IS NULL OR jsonb_exists(NEW.headers, ` + sieveKey + `) THEN
 			RETURN NEW;
 		END IF;
 		BEGIN
+			-- Même règle que message.received à son arrivée : une copie (même Message-ID, arrivée antérieure, hors Sieve) n'émet
+			-- rien, même si duplicate_of n'est pas encore posé (ingestion en deux temps).
+			mid := ` + midExpr("NEW") + `;
+			IF mid IS NOT NULL AND EXISTS (
+				SELECT 1 FROM veridian_mail_message o
+				WHERE o.dedup_key = mid AND o.direction = 'in' AND o.seq < NEW.seq AND NOT jsonb_exists(o.headers, ` + sieveKey + `)
+			) THEN
+				RETURN NEW;
+			END IF;
 			payload := veridian_evh_payload_classified(NEW);
 			FOR sub IN
 				SELECT id FROM webhook_subscriptions

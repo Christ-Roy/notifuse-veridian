@@ -86,7 +86,11 @@ func (h *Handler) Subscription(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_payload", "evenements : message.received requis, message.classified facultatif, rien d'autre")
 		return
 	}
-	want := domain.WebhookSubscriptionSettings{EventTypes: wantedEvents(req.Events)}
+	var actuels []string
+	if sub != nil {
+		actuels = sub.Settings.EventTypes
+	}
+	want := domain.WebhookSubscriptionSettings{EventTypes: eventsVoulus(req.Events, sub != nil, actuels)}
 	if sub == nil {
 		key := make([]byte, 32)
 		if _, err := rand.Read(key); err != nil {
@@ -122,13 +126,17 @@ func validEvents(ev []string) bool {
 	return seen[eventMessage]
 }
 
-// wantedEvents : ce que l'abonnement doit porter. Champ absent = message.received seul : un appel qui ne dit rien éteint
-// message.classified, ce qui garde l'extinction par défaut.
-func wantedEvents(ev []string) []string {
-	if ev == nil {
-		return []string{eventMessage}
+// eventsVoulus : la liste que l'abonnement doit porter après l'appel (fiche 129). Champ présent : la liste demandée (validée).
+// Champ absent : un abonnement EXISTANT garde sa liste (le Hub rejoue l'appel sans le champ : ne rien éteindre en silence) ;
+// à la création seulement, message.received seul. Éteindre message.classified = envoyer explicitement ["message.received"].
+func eventsVoulus(demande []string, existe bool, actuels []string) []string {
+	if demande != nil {
+		return demande
 	}
-	return ev
+	if existe && len(actuels) > 0 && validEvents(actuels) { // une liste modifiée à l'écran avec un événement inconnu repart de message.received
+		return actuels
+	}
+	return []string{eventMessage}
 }
 
 // sameEvents compare deux listes d'événements sans tenir compte de l'ordre ni des doublons.
