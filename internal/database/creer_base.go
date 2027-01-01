@@ -35,7 +35,7 @@ func CreerBaseNommee(cfg *config.DatabaseConfig, dbName, workspaceID string) err
 	}
 
 	// Connect to the new database to initialize schema
-	wsDB, err := sql.Open("postgres", dsnBase(cfg, dbName))
+	wsDB, err := sql.Open("postgres", DSNBase(cfg, dbName))
 	if err != nil {
 		return fmt.Errorf("failed to connect to new workspace database: %w", err)
 	}
@@ -58,7 +58,7 @@ func CreerBaseNommee(cfg *config.DatabaseConfig, dbName, workspaceID string) err
 	return nil
 }
 
-// dsnBase : DSN d'une base nommée (même utilisateur, hôte et TLS que la base workspace canonique).
-func dsnBase(cfg *config.DatabaseConfig, dbName string) string {
+// DSNBase : DSN d'une base nommée (même utilisateur, hôte et TLS que la base workspace canonique).
+func DSNBase(cfg *config.DatabaseConfig, dbName string) string {
 	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s", cfg.User, cfg.Password, cfg.Host, cfg.Port, dbName, cfg.SSLMode)
 }
