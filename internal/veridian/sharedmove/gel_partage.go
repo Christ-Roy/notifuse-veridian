@@ -70,6 +70,7 @@ func PoserGelShared(ctx context.Context, admin *sql.DB, ws, outil string) error 
 //  2. file sans « processing » (un SMTP en vol finit) : au délai DelaiVidange, la ligne est retirée et l'essai recommence ;
 //  3. délai de grâce GraceVidange, pour que les écritures d'après envoi déjà commencées finissent ;
 //  4. phase « gel » ; attente des transactions ouvertes ; file revérifiée sans « processing », sinon retour arrière.
+//
 // DelaiVidange : temps laissé à un envoi en vol (un SMTP peut durer). Au dépassement, rien n'est perdu : l'essai recommence.
 // Variable seulement pour que l'essai du délai puisse la raccourcir.
 var DelaiVidange = 20 * time.Second
