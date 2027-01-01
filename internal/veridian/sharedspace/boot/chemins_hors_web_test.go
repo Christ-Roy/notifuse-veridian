@@ -368,4 +368,3 @@ func TestVerrousDeTable_TousConnus(t *testing.T) {
 	}))
 	require.Empty(t, connus, "ne verrouillent plus de table : retirer leur ligne")
 }
-
