@@ -222,6 +222,8 @@ type Handler struct {
 	AddMember func(ctx context.Context, workspaceID string, m Member) error
 	HubURL    string
 	Log       logger.Logger
+	// DBOf : la base de l'espace (rejeu d'un événement, fiche 129).
+	DBOf func(ctx context.Context, workspaceID string) (*sql.DB, error)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

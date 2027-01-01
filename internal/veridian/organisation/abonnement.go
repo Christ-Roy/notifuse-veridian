@@ -9,6 +9,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/veridian/activite/activitesql"
+	"github.com/Notifuse/notifuse/internal/veridian/evenementshub"
 )
 
 const (
@@ -49,8 +50,9 @@ func (h *Handler) findSubscription(ctx context.Context, ws string) (*domain.Webh
 // existe, actif, à son adresse ; le secret Standard Webhooks n'est rendu qu'au Hub (signé, no-store). Éteint : il est retiré, rien n'est rejoué.
 func (h *Handler) Subscription(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		HubTenantID string `json:"hub_tenant_id"`
-		Active      *bool  `json:"actif"`
+		HubTenantID string   `json:"hub_tenant_id"`
+		Active      *bool    `json:"actif"`
+		Events      []string `json:"evenements"` // facultatif ; absent = message.received seul (fiche 129)
 	}
 	if !decode(w, r, &req) {
 		return
@@ -80,7 +82,11 @@ func (h *Handler) Subscription(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"workspace_id": ws, "actif": false})
 		return
 	}
-	want := domain.WebhookSubscriptionSettings{EventTypes: []string{eventMessage}}
+	if !validEvents(req.Events) {
+		refuse(w, http.StatusBadRequest, "invalid_payload", "evenements : message.received requis, message.classified facultatif, rien d'autre")
+		return
+	}
+	want := domain.WebhookSubscriptionSettings{EventTypes: wantedEvents(req.Events)}
 	if sub == nil {
 		key := make([]byte, 32)
 		if _, err := rand.Read(key); err != nil {
@@ -90,7 +96,7 @@ func (h *Handler) Subscription(w http.ResponseWriter, r *http.Request) {
 		sub = &domain.WebhookSubscription{ID: hubSubscriptionID, Name: hubSubscriptionName, URL: h.subscriptionURL(),
 			Secret: "whsec_" + base64.StdEncoding.EncodeToString(key), Settings: want, Enabled: true}
 		err = h.Subs.Create(ctx, ws, sub)
-	} else if !sub.Enabled || sub.URL != h.subscriptionURL() || len(sub.Settings.EventTypes) != 1 || sub.Settings.EventTypes[0] != eventMessage {
+	} else if !sub.Enabled || sub.URL != h.subscriptionURL() || !sameEvents(sub.Settings.EventTypes, want.EventTypes) {
 		sub.Enabled, sub.URL, sub.Settings = true, h.subscriptionURL(), want // un propriétaire a pu le modifier à l'écran
 		err = h.Subs.Update(ctx, ws, sub)
 	}
@@ -99,4 +105,48 @@ func (h *Handler) Subscription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"workspace_id": ws, "actif": true, "subscription_id": sub.ID, "url": sub.URL, "events": sub.Settings.EventTypes, "secret": sub.Secret})
+}
+
+// validEvents : nil (champ absent) ou une liste qui contient message.received, et rien d'autre que les deux événements connus.
+func validEvents(ev []string) bool {
+	if ev == nil {
+		return true
+	}
+	seen := map[string]bool{}
+	for _, e := range ev {
+		if e != eventMessage && e != evenementshub.EventClassified {
+			return false
+		}
+		seen[e] = true
+	}
+	return seen[eventMessage]
+}
+
+// wantedEvents : ce que l'abonnement doit porter. Champ absent = message.received seul : un appel qui ne dit rien éteint
+// message.classified, ce qui garde l'extinction par défaut.
+func wantedEvents(ev []string) []string {
+	if ev == nil {
+		return []string{eventMessage}
+	}
+	return ev
+}
+
+// sameEvents compare deux listes d'événements sans tenir compte de l'ordre ni des doublons.
+func sameEvents(a, b []string) bool {
+	sa, sb := map[string]bool{}, map[string]bool{}
+	for _, e := range a {
+		sa[e] = true
+	}
+	for _, e := range b {
+		sb[e] = true
+	}
+	if len(sa) != len(sb) {
+		return false
+	}
+	for e := range sa {
+		if !sb[e] {
+			return false
+		}
+	}
+	return true
 }

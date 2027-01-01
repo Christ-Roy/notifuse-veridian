@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Notifuse/notifuse/internal/veridian/classifieur/classifsql"
+	"github.com/Notifuse/notifuse/internal/veridian/evenementshub"
 	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/draftsql"
 	"strconv"
@@ -108,5 +109,5 @@ func (s *Store) SettleDuplicates(ctx context.Context, ws string) (int64, error) 
 
 // AllSchemaStatements : V63, V68, brouillons, intérêt (V92), puis entrants de prospect (V93), dans l'ordre des migrations (bases de test).
 func AllSchemaStatements() []string {
-	return append(append(append(append(append(append([]string{}, SchemaStatements...), dedupsql.Statements...), draftsql.Statements...), draftsql.AIStatements...), classifsql.Statements...), prospectsql.Statements...)
+	return append(append(append(append(append(append(append([]string{}, SchemaStatements...), dedupsql.Statements...), draftsql.Statements...), draftsql.AIStatements...), classifsql.Statements...), prospectsql.Statements...), evenementshub.Statements...)
 }
