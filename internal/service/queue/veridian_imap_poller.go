@@ -90,6 +90,33 @@ type VeridianIMAPPollerService struct {
 	// Boîte refusée : rythme en base, réglage présenté au dernier passage (veridian_box_gate.go).
 	boxGate        VeridianBoxGate
 	lastCredential map[string][32]byte
+	// catchUp : boîtes refusées dont le rattrapage n'est pas encore fait (fiche 134). Posé par un refus, effacé seulement par un
+	// cycle « rattrapé » (pollBox). En mémoire : un redémarrage au milieu d'un rattrapage n'est pas couvert (voir la fiche).
+	catchUp map[string]bool
+}
+
+// setCatchUpPending marque la boîte : les relances qui dépendent de ses réponses attendent son rattrapage.
+func (s *VeridianIMAPPollerService) setCatchUpPending(workspaceID, integrationID string) {
+	s.mu.Lock()
+	if s.catchUp == nil {
+		s.catchUp = make(map[string]bool)
+	}
+	s.catchUp[boxKey(workspaceID, integrationID)] = true
+	s.mu.Unlock()
+}
+
+// clearCatchUpPending lève l'attente : la boîte a été relue en entier, rien de neuf ne reste.
+func (s *VeridianIMAPPollerService) clearCatchUpPending(workspaceID, integrationID string) {
+	s.mu.Lock()
+	delete(s.catchUp, boxKey(workspaceID, integrationID))
+	s.mu.Unlock()
+}
+
+// ReplyBoxCatchUpPending dit si la boîte attend encore son rattrapage (fiche 134).
+func (s *VeridianIMAPPollerService) ReplyBoxCatchUpPending(workspaceID, integrationID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.catchUp[boxKey(workspaceID, integrationID)]
 }
 
 // NewVeridianIMAPPollerService crée le poller de production. tickInterval et
@@ -321,6 +348,15 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		return errBoxNotTried
 	}
 
+	// Fiche 134 : « rattrapé » = ce cycle a examiné toute la fenêtre, rien n'y reste non vu, et tout ce qui était neuf est acquitté.
+	// Seul ce cas efface l'attente de rattrapage d'une boîte refusée (clearCatchUpPending).
+	caughtUp := false
+	defer func() {
+		if caughtUp {
+			s.clearCatchUpPending(workspaceID, integrationID)
+		}
+	}()
+
 	ctx, cancel := context.WithTimeout(parentCtx, imapPerBoxFetchTimeout)
 	start := time.Now()
 	// elapsed : durée écoulée du cycle dans chaque journal d'échec, pour savoir quelle étape a mangé le budget.
@@ -351,9 +387,11 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		return nil
 	}
 	if len(uids) == 0 {
+		caughtUp = true
 		return nil
 	}
-	if len(uids) > maxIMAPSearchUIDs {
+	truncated := len(uids) > maxIMAPSearchUIDs
+	if truncated {
 		uids = uids[len(uids)-maxIMAPSearchUIDs:]
 	}
 
@@ -368,6 +406,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		return nil
 	}
 	if len(unseen) == 0 {
+		caughtUp = !truncated
 		return nil
 	}
 	sort.Slice(unseen, func(i, j int) bool { return unseen[i] < unseen[j] })
@@ -410,6 +449,8 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 			log.WithField("uid", msg.UID).Warn("VeridianIMAPPoller: required consumer failed, UID left unseen for retry")
 		}
 	}
+	// Rattrapé : plus rien de neuf après ce lot, tout le lot acquitté. Un lot partiel (backlog, échec) laisse l'attente en place.
+	rattrape := len(unseen) == len(batch) && len(processed) == len(batch) && !truncated
 
 	if len(processed) > 0 {
 		markCtx, cancelMark := context.WithTimeout(parentCtx, imapMarkSeenTimeout)
@@ -425,6 +466,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 			return nil
 		}
 		log.WithField("count", len(processed)).Info("VeridianIMAPPoller: dispatched new messages")
+		caughtUp = rattrape
 	}
 	return nil
 }
