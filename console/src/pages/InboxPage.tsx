@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Button, Empty, Grid, Result, Segmented, Skeleton, Tabs, theme, Typography } from 'antd'
+import { Alert, Badge, Button, Empty, Grid, Result, Segmented, Skeleton, Tabs, theme, Typography } from 'antd'
 import { EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 
@@ -455,6 +455,7 @@ export function InboxPage() {
             {/* === Veridian patch === sélecteur de dossier : boîte ou brouillons (fiche 84) */}
             <Segmented
               block
+              size="small"
               aria-label={t`Folder`}
               data-testid="inbox-folder"
               value={dossier}
@@ -466,7 +467,15 @@ export function InboxPage() {
               options={[
                 { label: t`Messages`, value: 'boite' },
                 { label: t`Drafts (${drafts.length})`, value: 'brouillons' },
-                { label: aRecontacter === undefined ? t`To recontact` : t`To recontact (${aRecontacter})`, value: 'recontacter' }
+                {
+                  label: (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {t`To recontact`}
+                      {aRecontacter !== undefined && aRecontacter > 0 && <Badge count={aRecontacter} size="small" />}
+                    </span>
+                  ),
+                  value: 'recontacter'
+                }
               ]}
             />
             {dossier === 'boite' && (
