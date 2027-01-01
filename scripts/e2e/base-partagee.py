@@ -296,10 +296,13 @@ def attentes(debut):
     """(emprunts qui ont attendu, attente moyenne en ms) depuis debut, lus au journal de chaque exemplaire (sharedspace.Waits, chaque minute)."""
     time.sleep(62)  # la ligne de la dernière minute
     k = base_espace.KUBECTL[:base_espace.KUBECTL.index("exec")]
-    p = subprocess.run(k + ["logs", "-l", "app.kubernetes.io/instance=notifuse-staging", "--all-containers", "--prefix=false", "--tail=-1", "--since-time", debut],
+    p = subprocess.run(k + ["logs", "-l", "app.kubernetes.io/component=notifuse", "--all-containers", "--prefix=false", "--tail=-1", "--since-time", debut],
                        capture_output=True, text=True, timeout=120)
     if p.returncode or not p.stdout.strip():
         raise NonAbouti(f"journal de l'application illisible : {p.stderr.strip()[-160:]}")
+    if "attente des connexions mesurée" not in subprocess.run(k + ["logs", "-l", "app.kubernetes.io/component=notifuse", "--all-containers", "--tail=-1"],
+                                                              capture_output=True, text=True, timeout=120).stdout:
+        raise NonAbouti("la version servie ne mesure pas l'attente des connexions : un zéro ne voudrait rien dire")
     n = total = 0
     for ligne in p.stdout.splitlines():
         if '"attentes"' in ligne:

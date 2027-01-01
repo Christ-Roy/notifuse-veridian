@@ -15,10 +15,15 @@ const slowWait = 250 * time.Millisecond
 type Waits struct {
 	count    int64
 	duration time.Duration
+	started  bool
 }
 
-// Report écrit une ligne s'il y a eu attente, rien sinon. Avertissement si l'attente moyenne se voit.
+// Report s'annonce une fois, puis écrit une ligne s'il y a eu attente, rien sinon. Avertissement si l'attente moyenne se voit.
 func (w *Waits) Report(s sql.DBStats, log logger.Logger) {
+	if !w.started { // « aucune attente » ne se croit que si l'on sait que la mesure tourne
+		w.started = true
+		log.WithField("plafond", s.MaxOpenConnections).Info("base partagée : attente des connexions mesurée chaque minute")
+	}
 	n, d := s.WaitCount-w.count, s.WaitDuration-w.duration
 	w.count, w.duration = s.WaitCount, s.WaitDuration
 	if n <= 0 {
