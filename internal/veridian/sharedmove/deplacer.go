@@ -416,19 +416,68 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 	}, nil
 }
 
-// degeler lève le gel. Retour arrière, ou échéance d'un bail sans bascule.
+// degeler lève le gel. Ordre (le même verrou que le gel, pour qu'aucune prise en charge ne soit possible pendant) :
+//  a. transaction qui tient LOCK TABLE email_queue IN SHARE ROW EXCLUSIVE MODE, sur une session remise en écriture ;
+//  b. ALTER DATABASE … RESET default_transaction_read_only, par une autre session en écriture ;
+//  c. coupure de TOUTES les autres sessions de la base : une session ouverte pendant le gel garde son réglage de
+//     lecture seule à l'ouverture, et ne doit plus servir (un MarkAsSent sur elle échouerait, et la ligne resterait
+//     « processing », donc repartirait deux minutes plus tard) ;
+//  d. relâchement du verrou.
+// LeverGelsExpires et la commande publique passent par cette fonction.
 func degeler(ctx context.Context, admin *sql.DB, nom string) error {
-	c, err := admin.Conn(ctx)
+	vc, err := admin.Conn(ctx)
 	if err != nil {
 		return err
 	}
-	defer jeter(c)
-	// Une session ouverte pendant le gel est en lecture seule : ALTER DATABASE y serait refusé.
-	if _, err := c.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+	defer jeter(vc)
+	if _, err := vc.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
 		return err
 	}
-	_, err = c.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` RESET default_transaction_read_only`)
-	return err
+	var pidVerrou int
+	if err := vc.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidVerrou); err != nil {
+		return err
+	}
+	verrou, err := vc.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	fermer := func() { _ = verrou.Rollback() }
+	if _, err := verrou.ExecContext(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
+		fermer()
+		return err
+	}
+	if _, err := verrou.ExecContext(ctx, `LOCK TABLE email_queue IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		fermer()
+		return fmt.Errorf("dégel : verrou de la file : %w", err)
+	}
+	c, err := admin.Conn(ctx)
+	if err != nil {
+		fermer()
+		return err
+	}
+	defer jeter(c)
+	if _, err := c.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+		fermer()
+		return err
+	}
+	var pidDegel int
+	if err := c.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidDegel); err != nil {
+		fermer()
+		return err
+	}
+	if _, err := c.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` RESET default_transaction_read_only`); err != nil {
+		fermer()
+		return err
+	}
+	if _, err := c.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = current_database() AND pid NOT IN ($1, $2)`, pidVerrou, pidDegel); err != nil {
+		fermer()
+		return fmt.Errorf("dégel : fin des sessions : %w", err)
+	}
+	if err := verrou.Commit(); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Degeler : commande publique (retour arrière).

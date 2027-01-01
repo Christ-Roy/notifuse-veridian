@@ -473,3 +473,52 @@ func TestGelReel(t *testing.T) {
 	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
 	require.NoError(t, err, "dégelée : l'écriture repasse")
 }
+
+// Dégel : une session ouverte PENDANT le gel ne doit plus servir après le dégel (elle garde la lecture seule et
+// ferait repartir un message). Vu rouge avec un dégel qui se contente du RESET.
+func TestDegelCoupeLesSessions(t *testing.T) {
+	ctx := context.Background()
+	src := dedie(t)
+	nom, err := nomBase(ctx, src)
+	require.NoError(t, err)
+	liberer, err := geler(ctx, src, nom)
+	require.NoError(t, err)
+	require.NoError(t, liberer())
+	garde, err := src.Conn(ctx) // ouverte pendant le gel : lecture seule à l'ouverture
+	require.NoError(t, err)
+	defer func() { _ = garde.Close() }()
+	require.NoError(t, degeler(ctx, src, nom))
+	var un int
+	require.Error(t, garde.QueryRowContext(ctx, `SELECT 1`).Scan(&un), "après dégel, la session ouverte pendant le gel ne sert plus")
+	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
+	require.NoError(t, err, "le pool écrit après dégel")
+}
+
+// Octets : tous les octets de 0 à 255 dans une pièce jointe, plus une valeur qui ressemble à de l'hexadécimal, sont
+// copiés à l'identique (la restauration lit le texte au type bytea, sans double encodage).
+func TestOctetsDansPieceJointe(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	tous := make([]byte, 256)
+	for i := range tous {
+		tous[i] = byte(i)
+	}
+	_, err := src.ExecContext(ctx, `INSERT INTO message_attachments (checksum, content, content_type, size_bytes) VALUES ($1, $2, 'application/octet-stream', 256)`, "octets-0", tous)
+	require.NoError(t, err)
+	hexa := []byte(`\x5c783030`)
+	_, err = src.ExecContext(ctx, `INSERT INTO message_attachments (checksum, content, content_type, size_bytes) VALUES ($1, $2, 'text/plain', $3)`, "hexa-1", hexa, len(hexa))
+	require.NoError(t, err)
+	var buf bytes.Buffer
+	man, err := Exporter(ctx, src, "pj", SourceDediee, &buf)
+	require.NoError(t, err)
+	pj, err := m.pool.Workspace("pj")
+	require.NoError(t, err)
+	_, err = Restaurer(ctx, pj, "pj", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	require.NoError(t, err)
+	var recu []byte
+	require.NoError(t, m.admin.QueryRow(`SELECT content FROM message_attachments WHERE workspace_id = 'pj' AND checksum = 'octets-0'`).Scan(&recu))
+	require.Equal(t, tous, recu, "les 256 octets sont identiques")
+	require.NoError(t, m.admin.QueryRow(`SELECT content FROM message_attachments WHERE workspace_id = 'pj' AND checksum = 'hexa-1'`).Scan(&recu))
+	require.Equal(t, hexa, recu, "une valeur qui ressemble à de l'hexadécimal n'est pas réécrite")
+}

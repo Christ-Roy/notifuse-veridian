@@ -179,12 +179,15 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 
 	var copie []int
 	names := []string{}
+	tips := []string{} // type de chaque colonne : la valeur part en TEXTE, PostgreSQL la lit à ce type
 	for i, c := range decl.Colonnes {
 		copie = append(copie, i)
 		names = append(names, pq.QuoteIdentifier(c.Nom))
+		tips = append(tips, c.Type)
 	}
 	maxima := map[string]int64{}
 	names = append(names, pq.QuoteIdentifier(WorkspaceColumn))
+	tips = append(tips, "text")
 	lot := maxParams / len(names)
 	if lot > 500 {
 		lot = 500
@@ -216,7 +219,7 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 		if len(lignes) == 0 {
 			return nil
 		}
-		query, args := construireInsert(t.Name, names, lignes)
+		query, args := construireInsert(t.Name, names, tips, lignes)
 		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 			return err
 		}
@@ -323,9 +326,10 @@ func memeColonnes(decl tableDecl, t Table) error {
 	return nil
 }
 
-// construireInsert : une instruction INSERT à plusieurs lignes, paramètres numérotés. Les valeurs partent en texte et
-// PostgreSQL les lit au type de la colonne (paramètres sans type déclaré).
-func construireInsert(table string, names []string, lignes [][]any) (string, []any) {
+// construireInsert : une instruction INSERT à plusieurs lignes. Chaque paramètre est du TEXTE, lu par PostgreSQL au type
+// de la colonne : `$n::text::<type>`. Jamais de paramètre nu : lib/pq encode une chaîne destinée à une colonne bytea
+// comme des octets bruts, et une valeur exportée (texte `\x…`) serait alors écrite deux fois (défaut trouvé au lot T).
+func construireInsert(table string, names, tips []string, lignes [][]any) (string, []any) {
 	var b strings.Builder
 	b.WriteString("INSERT INTO " + quoteTable(table) + " (" + strings.Join(names, ", ") + ") VALUES ")
 	args := make([]any, 0, len(lignes)*len(names))
@@ -340,7 +344,7 @@ func construireInsert(table string, names []string, lignes [][]any) (string, []a
 				b.WriteString(", ")
 			}
 			n++
-			fmt.Fprintf(&b, "$%d", n)
+			fmt.Fprintf(&b, "$%d::text::%s", n, tips[i])
 			args = append(args, v)
 		}
 		b.WriteString(")")
