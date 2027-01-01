@@ -1,0 +1,247 @@
+internal/database/init.go | "DROP TABLE IF EXISTS %s CASCADE" | schema.TableNames[i]
+internal/database/utils.go | "CREATE DATABASE %s" | // Proper quoting to prevent SQL injection strings.ReplaceAll(dbName, `"`, `""`
+internal/database/veridian_hooks.go | "GRANT CONNECT ON DATABASE %s TO %s" | qdb, pq.QuoteIdentifier(monitoringRole
+internal/database/veridian_hooks.go | "GRANT CONNECT ON DATABASE %s TO %s" | qdb, pq.QuoteIdentifier(owner
+internal/database/veridian_hooks.go | "REVOKE ALL ON DATABASE %s FROM PUBLIC" | qdb
+internal/migrations/v43.go | `ALTER TABLE veridian_plan ALTER COLUMN %s TYPE TIMESTAMP WITH TIME ZONE USING %s AT TIME ZONE 'UTC'` | col, col,
+internal/repository/automation_postgres.go | "DROP FUNCTION IF EXISTS %s()" | functionName
+internal/repository/automation_postgres.go | "DROP TRIGGER IF EXISTS %s ON contact_timeline" | triggerName
+internal/repository/automation_postgres.go | ` UPDATE automations SET stats = COALESCE(stats, '{}'::jsonb) || jsonb_build_object('%s', COALESCE((stats->>'%s')::int, 0) + 1), updated_at = $1 WHERE id = $2 AND workspace_id = $3 ` | statName, statName
+internal/repository/automation_postgres.go | ` UPDATE automations SET stats = COALESCE(stats, '{}'::jsonb) || jsonb_build_object('%s', GREATEST(COALESCE((stats->>'%s')::int, 0) - 1, 0)), updated_at = $1 WHERE id = $2 AND workspace_id = $3 ` | statName, statName
+internal/repository/blog_postgres.go | " AND " | whereConditions[i]
+internal/repository/blog_postgres.go | "WHERE " | whereConditions[0]
+internal/repository/blog_postgres.go | ` SELECT COUNT(*) FROM blog_posts %s ` | whereClause
+internal/repository/blog_postgres.go | ` SELECT id, category_id, slug, settings, published_at, created_at, updated_at, deleted_at FROM blog_posts %s %s LIMIT $%d OFFSET $%d ` | whereClause, orderByClause, argIndex, argIndex+1
+internal/repository/blog_postgres.go | ` SELECT id, slug, settings, created_at, updated_at, deleted_at FROM blog_categories WHERE %s = $1 AND deleted_at IS NULL ` | field
+internal/repository/blog_postgres.go | ` SELECT id, slug, settings, created_at, updated_at, deleted_at FROM blog_categories WHERE id IN (%s) ` | strings.Join(placeholders, ", "
+internal/repository/blog_postgres.go | ` SELECT p.id, p.category_id, p.slug, p.settings, p.published_at, p.created_at, p.updated_at, p.deleted_at FROM blog_posts p JOIN blog_categories c ON c.id = p.category_id AND c.deleted_at IS NULL WHERE p.deleted_at IS NULL AND p.published_at IS NOT NULL AND p.published_at <= NOW() %s ORDER BY p.published_at DESC LIMIT %s ` | categoryFilter, limitPlaceholder
+internal/repository/blog_postgres.go | ` WITH top_posts AS ( SELECT p.id, p.updated_at AS post_updated, c.updated_at AS cat_updated FROM blog_posts p JOIN blog_categories c ON c.id = p.category_id AND c.deleted_at IS NULL WHERE p.deleted_at IS NULL AND p.published_at IS NOT NULL AND p.published_at <= NOW() %s ORDER BY p.published_at DESC LIMIT %s ) SELECT MAX(GREATEST(post_updated, cat_updated)) AS max_updated_at, COALESCE(MD5(STRING_AGG(id::text, ',' ORDER BY id)), '') AS ids_hash FROM top_posts ` | categoryFilter, limitPlaceholder
+internal/repository/contact_postgres.go | "EXISTS (SELECT 1 FROM contact_segments cs JOIN segments s ON cs.segment_id = s.id WHERE cs.email = c.email AND cs.segment_id IN (%s))" | placeholdersStr
+internal/repository/email_queue_postgres.go | ` UPDATE email_queue SET next_retry_at = $1, status = CASE WHEN status = 'paused' THEN 'paused' ELSE 'pending' END, attempts = ` | attempts
+internal/repository/message_history_postgre.go | ` SELECT %s FROM message_history WHERE broadcast_id = $1 ORDER BY sent_at DESC LIMIT $2 OFFSET $3 ` | messageHistorySelectFields(
+internal/repository/message_history_postgre.go | ` SELECT %s FROM message_history WHERE contact_email = $1 ORDER BY sent_at DESC LIMIT $2 OFFSET $3 ` | messageHistorySelectFieldsWithVeridian(
+internal/repository/message_history_postgre.go | ` UPDATE message_history SET %s = updates.timestamp, status_info = COALESCE(LEFT(updates.status_info, 255), message_history.status_info), bounce_type = CASE WHEN message_history.bounce_type = 'PolicyBounce' THEN updates.bounce_type ELSE COALESCE(message_history.bounce_type, updates.bounce_type) END, updated_at = $1::TIMESTAMP WITH TIME ZONE FROM (VALUES %s) AS updates(id, timestamp, status_info, bounce_type) WHERE message_history.id = updates.id AND %s IS NULL ` | field, valuesClause, field
+internal/repository/message_history_postgre.go | ` UPDATE message_history SET %s = updates.timestamp, status_info = COALESCE(LEFT(updates.status_info, 255), message_history.status_info), updated_at = $1::TIMESTAMP WITH TIME ZONE FROM (VALUES %s) AS updates(id, timestamp, status_info) WHERE message_history.id = updates.id AND %s IS NULL ` | field, valuesClause, field
+internal/repository/message_history_postgre.go | ` UPDATE message_history SET bounce_type = updates.bounce_type, status_info = COALESCE(LEFT(updates.status_info, 255), message_history.status_info), updated_at = $1::TIMESTAMP WITH TIME ZONE FROM (VALUES %s) AS updates(id, status_info, bounce_type) WHERE message_history.id = updates.id AND message_history.bounced_at IS NULL AND message_history.bounce_type IS NULL ` | strings.Join(policyParts, ", "
+internal/repository/message_history_postgre.go | `SELECT %s FROM message_history WHERE external_id = $1` | messageHistorySelectFields(
+internal/repository/message_history_postgre.go | `SELECT %s FROM message_history WHERE id = $1` | messageHistorySelectFields(
+internal/repository/message_history_postgre.go | `SELECT COALESCE(veridian_provider_class, ''), COUNT(*), COUNT(*) FILTER (WHERE bounced_at IS NOT NULL AND bounce_type = 'HardBounce'), COUNT(*) FILTER (WHERE bounce_type = 'PolicyBounce') FROM message_history WHERE sent_at >= $1 AND failed_at IS NULL AND ` | scope
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE contact_email = $1 AND sent_at >= $2 AND failed_at IS NULL` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE sent_at >= $1 AND ((bounced_at IS NOT NULL AND bounce_type = 'HardBounce') OR bounce_type = 'PolicyBounce') AND ` | scope
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE sent_at >= $1 AND complained_at IS NOT NULL AND ` | scope
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE sent_at >= $1 AND failed_at IS NULL AND ` | scope
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE sent_at >= $1 AND failed_at IS NULL AND lower(split_part(contact_email, '@', 2)) %s($2) AND lower(split_part(veridian_sender_email, '@', 2)) = lower($3)` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE sent_at >= $1 AND failed_at IS NULL AND lower(split_part(contact_email, '@', 2)) %s($2)` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE sent_at >= $1 AND sent_at < $3 AND failed_at IS NULL` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE veridian_provider_class = $1 AND sent_at >= $2 AND failed_at IS NULL AND lower(split_part(veridian_sender_email, '@', 2)) = lower($3)` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE veridian_provider_class = $1 AND sent_at >= $2 AND failed_at IS NULL` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*) FROM message_history WHERE veridian_sender_email = lower($1) AND sent_at >= $2 AND failed_at IS NULL` | veridianCommercialRowSQL
+internal/repository/message_history_postgre.go | `SELECT COUNT(*), COUNT(*) FILTER (WHERE bounce_type = 'PolicyBounce') FROM (SELECT bounce_type FROM message_history WHERE sent_at >= $1 AND failed_at IS NULL AND veridian_provider_class = $2 AND ` | scope
+internal/repository/message_history_postgre.go | `SELECT EXISTS( SELECT 1 FROM message_history WHERE veridian_content_hash = $1 AND sent_at >= $2 AND lower(split_part(contact_email, '@', 2)) %s($3) )` | op,
+internal/repository/segment_postgres.go | "SELECT COUNT(*) FROM (%s) AS segment_results" | sqlQuery
+internal/repository/transactional_postgre.go | "SELECT COUNT(*) FROM transactional_notifications " | whereClause
+internal/repository/transactional_postgre.go | ` ORDER BY created_at DESC ` | limitClause
+internal/repository/transactional_postgre.go | ` SELECT id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, deleted_at FROM transactional_notifications ` | whereClause
+internal/repository/veridian_automation_enrollments_postgres.go | `SELECT id, automation_id, contact_email, current_node_id, status, exit_reason, entered_at, scheduled_at, retry_count, last_error, last_retry_at, max_retries FROM contact_automations WHERE ` | where
+internal/repository/veridian_email_profile_overview_postgres.go | ` SELECT COUNT(*) FILTER (WHERE sent_at >= $2 AND sent_at < $3), COUNT(*) FILTER (WHERE sent_at >= $4 AND sent_at < $2), COUNT(*) FILTER (WHERE sent_at >= $5), COUNT(*) FILTER (WHERE sent_at >= $5 AND bounced_at IS NOT NULL AND bounce_type ILIKE 'hard%'), COUNT(*) FILTER (WHERE sent_at >= $5 AND complained_at IS NOT NULL), COUNT(*) FILTER (WHERE sent_at >= $5 AND bounce_type = 'PolicyBounce') FROM message_history WHERE veridian_profile_id = $1 AND sent_at >= $6 AND failed_at IS NULL` | veridianTransactionalRowSQL
+internal/repository/veridian_engagement_by_class_postgres.go | " AND " | col
+internal/repository/veridian_engagement_by_class_postgres.go | "COUNT(*) FILTER (WHERE " | bouncedCond
+internal/repository/veridian_engagement_by_class_postgres.go | "COUNT(*) FILTER (WHERE " | sentCond
+internal/repository/veridian_engagement_by_class_postgres.go | "r.reply_type = 'human' AND " | replyCond
+internal/repository/veridian_message_type_sql.go | "(veridian_profile_id = $%d OR (COALESCE(veridian_profile_id, '') = '' AND %s))" | nextParam, domainSQL
+internal/repository/veridian_prospection_stats_postgres.go | ` SELECT automation_id, COUNT(DISTINCT contact_email) FROM message_history WHERE automation_id IS NOT NULL AND sent_at >= $1 AND sent_at < $2` | veridianCommercialRowSQL
+internal/repository/veridian_queue_entries_postgres.go | "SELECT COUNT(*) FROM email_queue e WHERE " | where
+internal/repository/veridian_queue_entries_postgres.go | "SELECT e.id, e.contact_email, e.source_id, COALESCE(e.node_id, '') FROM email_queue e WHERE " | where
+internal/repository/veridian_queue_entries_postgres.go | ` FROM email_queue e WHERE ` | where
+internal/repository/veridian_queue_entries_postgres.go | ` OR ((e.node_id IS NULL OR e.node_id = '') AND EXISTS ( SELECT 1 FROM contact_automations c WHERE c.automation_id = e.source_id AND c.contact_email = e.contact_email AND c.current_node_id = ` | n
+internal/repository/veridian_queue_entries_postgres.go | `DELETE FROM email_queue WHERE id IN ( SELECT e.id FROM email_queue e WHERE ` | where
+internal/repository/veridian_queue_entries_postgres.go | `SELECT ` | fmt.Sprintf(queueEntrySelectCols
+internal/repository/veridian_queue_explain_postgres.go | " AND " | strings.Join(ocond
+internal/repository/veridian_queue_explain_postgres.go | "GROUP BY " | strings.Join(groupCols
+internal/repository/veridian_queue_explain_postgres.go | "WHERE " | strings.Join(where
+internal/repository/veridian_queue_explain_postgres.go | ` OR ((e.node_id IS NULL OR e.node_id = '') AND EXISTS ( SELECT 1 FROM contact_automations c WHERE c.automation_id = e.source_id AND c.contact_email = e.contact_email AND c.current_node_id = $` | n
+internal/repository/veridian_queue_explain_postgres.go | ` ORDER BY e.created_at, e.id LIMIT $` | strconv.Itoa(len(args))
+internal/repository/veridian_queue_explain_postgres.go | ` SELECT %s AS automation_id, %s AS automation_name, %s AS node_id, %s AS reason, COALESCE(mode() WITHIN GROUP (ORDER BY q.reason_detail), '') AS reason_detail, %s AS profile_id, %s AS class, count(*) AS n, count(*) FILTER (WHERE q.first_examined_at IS NULL AND q.next_retry_at IS NULL) AS never_examined, min(q.created_at), min(q.next_retry_at), max(q.next_retry_at), (array_agg(q.id ORDER BY q.created_at))[1:3] FROM q %s %s %s ORDER BY n DESC LIMIT %d` | dim("automation", "automation_id"
+internal/repository/veridian_queue_explain_postgres.go | ` SELECT ca.automation_id, COALESCE(a.name, ''), COALESCE(ca.current_node_id, ''), count(*) FROM contact_automations ca LEFT JOIN automations a ON a.id = ca.automation_id WHERE ca.status = 'sending' AND NOT EXISTS (SELECT 1 FROM email_queue e WHERE e.source_type = 'automation' AND e.source_id = ca.automation_id AND e.contact_email = ca.contact_email)` | extra
+internal/repository/veridian_queue_explain_postgres.go | ` SELECT e.id, e.status, CASE WHEN e.source_type = 'automation' THEN e.source_id ELSE '' END, COALESCE(a.name, ''), COALESCE(NULLIF(e.node_id, ''), ca.current_node_id, ''), e.contact_email, e.integration_id, COALESCE(e.payload->>'veridian_provider_class', ''), e.created_at, e.priority, e.attempts, e.max_attempts, e.next_retry_at, ` | veridianQueueReasonSQL(
+internal/repository/veridian_queue_explain_postgres.go | ` UPDATE email_queue SET next_retry_at = NULL, defer_reason = NULL, defer_detail = NULL, defer_profile = NULL, updated_at = NOW() WHERE id IN ( SELECT e.id FROM email_queue e WHERE e.status = 'pending' AND ` | strings.Join(where
+internal/repository/veridian_send_decision_postgres.go | "WHERE " | strings.Join(where
+internal/repository/veridian_send_decision_postgres.go | ` INSERT INTO ` | journaldecisions.Table
+internal/repository/veridian_send_decision_postgres.go | ` SELECT id, at, COALESCE(entry_id,''), COALESCE(message_id,''), contact_email, COALESCE(automation_id,''), COALESCE(node_id,''), outcome, COALESCE(reason,''), COALESCE(detail,''), until, COALESCE(profile_id,''), sampled, %s FROM %s %s ORDER BY at DESC, id DESC LIMIT $%d` | traceCol, journaldecisions.Table, cond, len(args
+internal/repository/veridian_workspace_drop.go | "DROP DATABASE IF EXISTS %s WITH (FORCE)" | dbName
+internal/repository/veridian_workspace_drop.go | "REVOKE CONNECT ON DATABASE %s FROM PUBLIC" | dbName
+internal/repository/veridian_workspace_drop.go | `DELETE FROM %s WHERE workspace_id = $1` | table
+internal/repository/veridian_workspace_drop.go | `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '%s' AND pid <> pg_backend_pid()` | dbName
+internal/service/automation_node_executor.go | "SELECT EXISTS (%s AND email = $%d)" | sqlStr, len(args
+internal/service/automation_trigger_generator.go | "DROP FUNCTION IF EXISTS %s()" | functionName
+internal/service/automation_trigger_generator.go | "DROP TRIGGER IF EXISTS %s ON contact_timeline" | triggerName
+internal/service/automation_trigger_generator.go | `CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$ BEGIN PERFORM automation_enroll_contact( '%s', NEW.email, '%s', '%s' ); RETURN NEW; END; $$ LANGUAGE plpgsql` | functionName, escapeString(automation.ID
+internal/service/automation_trigger_generator.go | `CREATE TRIGGER %s AFTER INSERT ON contact_timeline FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()` | triggerName, whenClause, functionName,
+internal/service/contact_segment_queue_processor.go | " AND email = $" | fmt.Sprintf(
+internal/service/contact_segment_queue_processor.go | "DELETE FROM contact_segment_queue WHERE email IN (%s)" | placeholders
+internal/service/contact_segment_queue_processor.go | "SELECT '%s' as segment_id WHERE EXISTS (%s)" | segment.ID, reboundSQL
+internal/service/query_builder.go | " WHERE " | strings.Join(conditions
+internal/service/query_builder.go | "%s %s $%d AND $%d" | dbColumn, sqlOp.sql, argIndex, argIndex+1
+internal/service/query_builder.go | "%s > NOW() - INTERVAL '%d days'" | dbColumn, days
+internal/service/query_builder.go | "%s BETWEEN $%d AND $%d" | aggExpr, argIndex, argIndex+1
+internal/service/query_builder.go | "(%s IS NULL OR %s <= NOW() - INTERVAL '%d days')" | dbColumn, dbColumn, days
+internal/service/query_builder.go | "(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = %s AND %s) %s $%d" | emailRef, whereClause, countComparison, argIndex,
+internal/service/query_builder.go | "(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = contacts.email AND %s) %s $%d" | whereClause, countComparison, argIndex,
+internal/service/query_builder.go | "EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = %s AND %s)" | emailRef, whereClause,
+internal/service/query_builder.go | "EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = contacts.email AND %s)" | whereClause,
+internal/service/query_builder.go | "EXISTS (SELECT 1 FROM contacts WHERE email = %s AND %s)" | emailRef, whereClause
+internal/service/query_builder.go | "EXISTS (SELECT 1 FROM contacts WHERE email = %s)" | emailRef
+internal/service/query_builder.go | "EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = %s AND %s GROUP BY ce.email HAVING %s)" | emailRef, whereClause, comparison,
+internal/service/query_builder.go | "EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = contacts.email AND %s GROUP BY ce.email HAVING %s)" | whereClause, comparison,
+internal/service/segment_build_processor.go | " AND email = ANY($" | fmt.Sprintf(
+internal/service/smtp_service.go | "MAIL FROM:<%s>" | from
+internal/veridian/activite/activitesql/activitesql.go | `; IF mid IS NOT NULL AND EXISTS ( SELECT 1 FROM veridian_mail_message o WHERE o.dedup_key = mid AND o.direction = 'in' AND o.id <> NEW.id AND NOT jsonb_exists(o.headers, '` | dedupsql.SieveHeader
+internal/veridian/activite/activitesql/activitesql.go | `CREATE OR REPLACE FUNCTION veridian_activite_history_trigger() RETURNS TRIGGER AS $$ BEGIN -- Hors du bloc EXCEPTION (un sous-transaction par ligne) : un espace sans abonnement ne paie que cette lecture. IF NEW.channel IS DISTINCT FROM 'email' OR NOT ` | subscribed
+internal/veridian/activite/activitesql/activitesql.go | `CREATE OR REPLACE FUNCTION veridian_activite_mail_trigger() RETURNS TRIGGER AS $$ DECLARE mid TEXT; BEGIN IF NEW.direction <> 'in' OR NEW.kind NOT IN ('reply_human', 'reply_auto', 'bounce_hard', 'bounce_soft') OR jsonb_exists(NEW.headers, '` | dedupsql.SieveHeader
+internal/veridian/activite/activitesql/activitesql.go | `EXISTS (SELECT 1 FROM webhook_subscriptions WHERE id = '` | SubscriptionID
+internal/veridian/boxaccess/boxaccess.go | ` FROM veridian_box_access ` | where
+internal/veridian/boxaccess/boxaccess.go | `INSERT INTO veridian_box_access (id, workspace_id, profile_id, address, label, secret_hash, can_send, daily_cap, created_by, holder_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,'')::uuid) RETURNING ` | columns
+internal/veridian/boxaccess/boxaccess.go | `SELECT ` | columns
+internal/veridian/boxaccess/boxaccess.go | `UPDATE veridian_box_access SET disabled_at = CASE WHEN $3 THEN COALESCE(disabled_at, NOW()) END WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING ` | columns
+internal/veridian/boxaccess/boxaccess.go | `UPDATE veridian_box_access SET revoked_at = COALESCE(revoked_at, NOW()) WHERE workspace_id = $1 AND id = $2 RETURNING ` | columns
+internal/veridian/boxaccess/boxaccess.go | `UPDATE veridian_box_access SET secret_hash = $3 WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING ` | columns
+internal/veridian/classement/sql.go | ` (domaine) SELECT DISTINCT ` | fmt.Sprintf(domaineSQL
+internal/veridian/classement/sql.go | ` (domaine) VALUES (d) ON CONFLICT ON CONSTRAINT ` | NomTableDomaines
+internal/veridian/classement/sql.go | ` FROM contacts WHERE COALESCE(btrim(custom_string_5), '') = '' AND veridian_classe_domaine_connu(` | fmt.Sprintf(domaineSQL
+internal/veridian/classement/sql.go | ` WHERE domaine = d; IF NOT FOUND THEN INSERT INTO ` | NomTableDomaines
+internal/veridian/classement/sql.go | `) IS NOT NULL AND (COALESCE(btrim(custom_string_5), '') = '' OR veridian_classe_canonique(custom_string_5)) AND lower(btrim(COALESCE(custom_string_5, ''))) IS DISTINCT FROM veridian_classe_domaine_connu(` | fmt.Sprintf(domaineSQL
+internal/veridian/classement/sql.go | `; IF d IS NULL OR d = '' THEN RETURN NEW; END IF; cls := veridian_classe_domaine_connu(d); certaine := cls IS NOT NULL; IF NOT certaine THEN SELECT classe INTO cls FROM ` | NomTableDomaines
+internal/veridian/classement/sql.go | `CREATE INDEX IF NOT EXISTS idx_contacts_domaine_classe ON contacts ((` | fmt.Sprintf(domaineSQL
+internal/veridian/classement/sql.go | `CREATE INDEX IF NOT EXISTS idx_veridian_domaine_classe_a_resoudre ON ` | NomTableDomaines
+internal/veridian/classement/sql.go | `CREATE OR REPLACE FUNCTION veridian_classe_contact() RETURNS TRIGGER LANGUAGE plpgsql AS $f$ DECLARE d TEXT; cls TEXT; certaine BOOLEAN; tag TEXT; BEGIN IF NEW.email IS NULL OR position('@' IN NEW.email) = 0 THEN RETURN NEW; END IF; d := ` | dom
+internal/veridian/classement/sql.go | `CREATE TABLE IF NOT EXISTS ` | NomTableDomaines
+internal/veridian/classement/sql.go | `INSERT INTO ` | NomTableDomaines
+internal/veridian/classement/sql.go | `UPDATE contacts SET email = email WHERE veridian_classe_domaine_connu(` | fmt.Sprintf(domaineSQL
+internal/veridian/classement/worker.go | `SELECT domaine FROM ` | NomTableDomaines
+internal/veridian/classement/worker.go | `UPDATE ` | NomTableDomaines
+internal/veridian/classement/worker.go | `UPDATE contacts SET email = email WHERE ` | fmt.Sprintf(domaineSQL
+internal/veridian/domauth/store.go | `DELETE FROM veridian_sending_domain WHERE workspace_id = $1 AND id = $2 RETURNING ` | cols
+internal/veridian/domauth/store.go | `INSERT INTO veridian_sending_domain (id, workspace_id, domain, selector, public_key, encrypted_private_key, status, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (workspace_id, domain) DO NOTHING RETURNING ` | cols
+internal/veridian/domauth/store.go | `SELECT ` | cols
+internal/veridian/domauth/store.go | `UPDATE veridian_sending_domain SET status = $3::varchar, checks = $4::jsonb, last_checked_at = $5::timestamptz, verified_at = CASE WHEN $3::varchar = 'verified' THEN COALESCE(verified_at, $5::timestamptz) ELSE NULL END, lost_at = CASE WHEN $3::varchar = 'verified' THEN NULL WHEN status = 'verified' THEN $5::timestamptz ELSE lost_at END, lost_reason = CASE WHEN $3::varchar = 'verified' THEN '' WHEN status = 'verified' THEN $6::varchar ELSE lost_reason END WHERE workspace_id = $1 AND id = $2 RETURNING ` | cols
+internal/veridian/evenementshub/evenementshub.go | ` IS NULL AND COALESCE(m.mailbox_integration_id, '') NOT LIKE '` | mxauth.SourceID
+internal/veridian/evenementshub/evenementshub.go | `; IF mid IS NOT NULL AND EXISTS ( SELECT 1 FROM veridian_mail_message o WHERE o.dedup_key = mid AND o.direction = 'in' AND o.id <> NEW.id AND NOT jsonb_exists(o.headers, ` | sieveKey
+internal/veridian/evenementshub/evenementshub.go | `; IF mid IS NOT NULL AND EXISTS ( SELECT 1 FROM veridian_mail_message o WHERE o.dedup_key = mid AND o.direction = 'in' AND o.seq < NEW.seq AND NOT jsonb_exists(o.headers, ` | sieveKey
+internal/veridian/evenementshub/evenementshub.go | `ALTER TABLE veridian_mail_message ADD COLUMN IF NOT EXISTS ` | VerifiedSenderCol
+internal/veridian/evenementshub/evenementshub.go | `CREATE OR REPLACE FUNCTION veridian_evh_origine(m veridian_mail_message) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT COALESCE( (SELECT jsonb_build_object('mode', 'lien', 'message_id', o.id, 'occurred_at', o.occurred_at) FROM veridian_mail_message o WHERE m.link IS NOT NULL AND o.direction = 'out' AND o.kind = 'sent' AND (o.id = m.link->>'sent_message_id' OR o.sent_ref = m.link->>'sent_message_id') LIMIT 1), (SELECT jsonb_build_object('mode', 'dernier_envoi', 'message_id', o.id, 'occurred_at', o.occurred_at) FROM veridian_mail_message o WHERE m.direction = 'in' AND (m.` | VerifiedSenderCol
+internal/veridian/evenementshub/evenementshub.go | `CREATE OR REPLACE FUNCTION veridian_evh_payload_received(m veridian_mail_message) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object( 'message_id', m.id, 'rfc_message_id', btrim(substr(` | midExpr(
+internal/veridian/evenementshub/evenementshub.go | `CREATE OR REPLACE FUNCTION webhook_mail_message_classified_trigger() RETURNS TRIGGER AS $$ DECLARE sub RECORD; payload JSONB; mid TEXT; BEGIN IF NEW.direction <> 'in' OR NEW.duplicate_of IS NOT NULL OR NEW.interest_label IS NULL OR jsonb_exists(NEW.headers, ` | sieveKey
+internal/veridian/evenementshub/evenementshub.go | `CREATE OR REPLACE FUNCTION webhook_mail_message_trigger() RETURNS TRIGGER AS $$ DECLARE sub RECORD; payload JSONB; mid TEXT; BEGIN IF NEW.direction <> 'in' OR jsonb_exists(NEW.headers, ` | sieveKey
+internal/veridian/evenementshub/rejeu.go | `SELECT direction, duplicate_of IS NOT NULL, jsonb_exists(headers, '` | dedupsql.SieveHeader
+internal/veridian/journaldecisions/journal.go | `CREATE TABLE IF NOT EXISTS %s PARTITION OF %s FOR VALUES FROM ('%s') TO ('%s')` | PartitionName(from
+internal/veridian/journaldecisions/journal.go | `DELETE FROM ` | Defaut
+internal/veridian/journaldecisions/journal.go | `DROP TABLE IF EXISTS ` | name)
+internal/veridian/mailbox/boxview.go | `COALESCE(f.hidden, FALSE) AND NOT ('` | boxPurgedFlag
+internal/veridian/mailbox/boxview.go | `SELECT * FROM ( SELECT m.seq, m.id, m.occurred_at, CASE WHEN m.direction = 'in' AND m.raw_eml IS NOT NULL AND m.raw_eml <> '' AND NOT m.truncated THEN m.size_bytes ELSE 0 END, COALESCE(f.flags, '{}') FROM veridian_mail_message m LEFT JOIN veridian_mail_box_flag f ON f.profile_id = $1 AND f.message_id = m.id WHERE m.profile_id = $1 AND m.duplicate_of IS NULL AND m.created_at <= NOW() - INTERVAL '2 seconds' AND ` | where
+internal/veridian/mailbox/boxview.go | `SELECT ` | msgColumns
+internal/veridian/mailbox/count.go | `SELECT COUNT(*) FROM veridian_mail_message` | where
+internal/veridian/mailbox/dedup.go | `UPDATE veridian_mail_message SET dedup_key = COALESCE(` | dedupsql.MidKeyExpr
+internal/veridian/mailbox/dedupsql/dedupsql.go | ` WHERE direction = 'in' AND dedup_key IS NULL AND (` | MidKeyExpr
+internal/veridian/mailbox/dedupsql/dedupsql.go | `') THEN 1 ELSE 0 END AS sieve, CASE WHEN EXISTS ( SELECT 1 FROM jsonb_array_elements_text( CASE WHEN jsonb_typeof(headers->'Delivered-To') = 'array' THEN headers->'Delivered-To' ELSE '[]'::jsonb END) AS d WHERE lower(btrim(d)) IN (SELECT lower(x) FROM unnest(to_addrs || cc_addrs) AS x) ) THEN 0 ELSE 1 END AS not_addressed FROM veridian_mail_message WHERE direction = 'in' AND dedup_key IS NOT NULL AND (` | filter
+internal/veridian/mailbox/dedupsql/dedupsql.go | `; IF mid IS NOT NULL AND EXISTS ( SELECT 1 FROM veridian_mail_message o WHERE o.dedup_key = mid AND o.direction = 'in' AND o.id <> NEW.id AND NOT jsonb_exists(o.headers, '` | SieveHeader
+internal/veridian/mailbox/dedupsql/dedupsql.go | `CREATE OR REPLACE FUNCTION webhook_mail_message_trigger() RETURNS TRIGGER AS $$ DECLARE sub RECORD; payload JSONB; mid TEXT; BEGIN IF NEW.direction <> 'in' OR jsonb_exists(NEW.headers, '` | SieveHeader
+internal/veridian/mailbox/dedupsql/dedupsql.go | `UPDATE veridian_mail_message SET dedup_key = ` | MidKeyExpr
+internal/veridian/mailbox/dedupsql/dedupsql.go | `UPDATE veridian_mail_message m SET handled_at = h.handled_at, handled_by = h.handled_by, updated_at = NOW() FROM ( SELECT DISTINCT ON (dedup_key) dedup_key, handled_at, handled_by FROM veridian_mail_message WHERE direction = 'in' AND dedup_key IS NOT NULL AND handled_at IS NOT NULL AND (` | filter
+internal/veridian/mailbox/dedupsql/dedupsql.go | `WITH cand AS ( SELECT id, dedup_key, received_at, seq, CASE WHEN jsonb_exists(headers, '` | SieveHeader
+internal/veridian/mailbox/interest.go | " WHERE " | strings.Join(conds
+internal/veridian/mailbox/interest.go | `) AND ` | pendingScope
+internal/veridian/mailbox/interest.go | `SELECT MIN(occurred_at) FROM (SELECT occurred_at FROM veridian_mail_message WHERE direction = 'in' AND interest_at IS NULL AND duplicate_of IS NULL AND kind IN (` | pendingKinds
+internal/veridian/mailbox/interest.go | `SELECT ` | summaryColumns
+internal/veridian/mailbox/interest.go | `SELECT id, seq, thread_id, profile_id, contact_email, from_addr, subject, body_text, occurred_at, interest_label, interest_score, interest_model FROM veridian_mail_message WHERE ` | strings.Join(conds
+internal/veridian/mailbox/interest.go | `SELECT id, subject, body_text FROM veridian_mail_message WHERE direction = 'in' AND interest_at IS NULL AND duplicate_of IS NULL AND kind IN (` | pendingKinds
+internal/veridian/mailbox/prospect.go | `SELECT ` | prospectsql.RuleSQL(
+internal/veridian/mailbox/scope.go | ` AND m.kind = 'other' AND NOT ` | prospectsql.RuleSQL(
+internal/veridian/mailbox/store.go | " AND " | cond
+internal/veridian/mailbox/store.go | " AND " | strings.Join(extra
+internal/veridian/mailbox/store.go | " WHERE " | cond
+internal/veridian/mailbox/store.go | " WHERE " | strings.Join(extra
+internal/veridian/mailbox/store.go | " WHERE " | strings.Join(w
+internal/veridian/mailbox/store.go | ` FROM veridian_mail_message` | where
+internal/veridian/mailbox/store.go | `) VALUES (` | insertPlaceholders
+internal/veridian/mailbox/store.go | `, subject FROM veridian_mail_message` | where
+internal/veridian/mailbox/store.go | `INSERT INTO veridian_mail_message (` | insertCols
+internal/veridian/mailbox/store.go | `SELECT ` | msgColumns
+internal/veridian/mailbox/store.go | `SELECT ` | summaryColumns
+internal/veridian/mailbox/store.go | `UPDATE veridian_mail_message SET ` | strings.Join(sets
+internal/veridian/policy/stock.go | "NOT EXISTS (SELECT 1 FROM contact_lists e WHERE e.email = c.email AND e.deleted_at IS NULL AND e.list_id IN (" | ph
+internal/veridian/policy/stock.go | `COALESCE(c.%s,'') NOT LIKE $%d ESCAPE '\'` | col, len(args
+internal/veridian/policy/stock.go | `SELECT COALESCE(NULLIF(c.%s,''),'%s') AS class, COUNT(DISTINCT c.email) FROM contact_automations ca JOIN automations a ON a.id = ca.automation_id JOIN contacts c ON c.email = ca.contact_email WHERE %s GROUP BY 1` | cfg.ClassField, UnclassifiedKey, strings.Join(where, " AND "
+internal/veridian/policy/stock.go | `SELECT cl.list_id, COALESCE(NULLIF(c.%[1]s,''),'%[2]s') AS class, COUNT(*) AS total, COUNT(*) FILTER (WHERE NOT %[4]s) AS unsent FROM contact_lists cl JOIN contacts c ON c.email = cl.email WHERE %[3]s GROUP BY 1, 2` | cfg.ClassField, UnclassifiedKey, strings.Join(where, " AND "
+internal/veridian/policy/stock.go | `SELECT class, email, rn, total FROM ( SELECT %[1]s AS class, c.email AS email, ROW_NUMBER() OVER (PARTITION BY %[1]s ORDER BY c.custom_string_2 ASC NULLS LAST, c.custom_number_1 DESC NULLS LAST, c.email) AS rn, COUNT(*) OVER (PARTITION BY %[1]s) AS total FROM contact_lists cl JOIN contacts c ON c.email = cl.email WHERE %[2]s) t WHERE rn <= $%[3]d ORDER BY class, rn` | cls, strings.Join(where, " AND "
+internal/veridian/policy/store.go | `UPDATE veridian_policy_override SET ` | strings.Join(sets
+internal/veridian/prospect/prospectsql/prospectsql.go | "o.direction = 'out' AND o.kind = 'sent' AND " | lienCommercial(
+internal/veridian/prospect/prospectsql/prospectsql.go | `' AND NOT ` | RuleSQL(
+internal/veridian/prospect/prospectsql/prospectsql.go | `((%[3]s) OR EXISTS (SELECT 1 FROM message_history h WHERE lower(h.contact_email) = lower(%[1]s) AND %[10]s) OR EXISTS (SELECT 1 FROM veridian_mail_message o WHERE %[9]s AND lower(o.contact_email) = lower(%[1]s)) OR (%[2]s <> '' AND NOT veridian_webmail_domain(%[2]s) AND %[2]s IN (SELECT split_part(lower(h.contact_email), '@', 2) FROM message_history h WHERE %[10]s)) OR (lower(%[4]s) ~ '%[6]s' AND veridian_subject_key(%[4]s) <> '' AND veridian_subject_key(%[4]s) IN (SELECT veridian_subject_key(o.subject) FROM veridian_mail_message o WHERE %[9]s)) OR (lower(%[4]s) ~ '%[6]s' AND EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE veridian_own_domain(split_part(lower(a), '@', 2)))) OR (EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE lower(a) = ANY (%[7]s) AND (NOT ` | adressePersonnelle
+internal/veridian/prospect/prospectsql/prospectsql.go | `) AND lower(m.subject) !~ '` | reMarque
+internal/veridian/prospect/prospectsql/prospectsql.go | `CREATE OR REPLACE FUNCTION veridian_own_domain(d TEXT) RETURNS BOOLEAN LANGUAGE SQL IMMUTABLE AS $$ SELECT lower(COALESCE(d, '')) = ANY (ARRAY[` | sqlList(OwnDomains)
+internal/veridian/prospect/prospectsql/prospectsql.go | `CREATE OR REPLACE FUNCTION veridian_subject_key(s TEXT) RETURNS TEXT LANGUAGE SQL IMMUTABLE AS $$ SELECT lower(btrim(regexp_replace(translate(COALESCE(s, ''), '` | nbspChars
+internal/veridian/prospect/prospectsql/prospectsql.go | `CREATE OR REPLACE FUNCTION veridian_webmail_domain(d TEXT) RETURNS BOOLEAN LANGUAGE SQL IMMUTABLE AS $$ SELECT lower(COALESCE(d, '')) = ANY (ARRAY[` | sqlList(WebmailDomains)
+internal/veridian/prospect/prospectsql/prospectsql.go | `UPDATE veridian_mail_message m SET prospect = FALSE WHERE m.direction = 'in' AND m.prospect AND m.kind = 'other' AND cardinality(m.to_addrs || m.cc_addrs) > 0 AND NOT EXISTS (SELECT 1 FROM unnest(m.to_addrs || m.cc_addrs) a WHERE NOT ` | adressePersonnelle
+internal/veridian/prospect/prospectsql/prospectsql.go | `UPDATE veridian_mail_message m SET prospect = TRUE WHERE m.direction = 'in' AND m.prospect IS NOT TRUE AND ` | RuleSQL(
+internal/veridian/prospect/prospectsql/prospectsql.go | `UPDATE veridian_mail_message m SET prospect = ` | RuleSQL(
+internal/veridian/reconcile/actions.go | ` AND ` | cause.idExpr
+internal/veridian/reconcile/actions.go | `) UPDATE veridian_mail_message m SET link = COALESCE(m.link, '{}'::jsonb) || jsonb_build_object('sent_message_id', ` | sentRefExpr(
+internal/veridian/reconcile/actions.go | `, 'match_type', 'subject', 'linked_by', 'reconcile'), thread_id = s.thread_id, updated_at = $2 FROM t JOIN veridian_mail_message s ON s.id = t.candidate WHERE m.id = t.id AND t.candidate IS NOT NULL AND ` | sentRefExpr(
+internal/veridian/reconcile/actions.go | `DELETE FROM email_queue WHERE ` | where
+internal/veridian/reconcile/actions.go | `SELECT DISTINCT ` | idColumn(cause)
+internal/veridian/reconcile/actions.go | `SELECT e.id, e.contact_email ` | queueDupFrom
+internal/veridian/reconcile/inv_envoye.go | ` SELECT COUNT(*), (array_agg(mh.id ORDER BY mh.created_at))[1:5], MIN(mh.created_at) FROM message_history mh WHERE mh.sent_at IS NULL AND mh.failed_at IS NULL AND mh.bounced_at IS NULL AND mh.created_at < $1` | commercialMH
+internal/veridian/reconcile/inv_envoye.go | ` SELECT COUNT(*), (array_agg(mh.id ORDER BY mh.sent_at DESC))[1:5], MIN(mh.sent_at) FROM message_history mh WHERE mh.sent_at IS NOT NULL AND mh.failed_at IS NULL AND mh.sent_at < $1` | commercialMH
+internal/veridian/reconcile/inv_envoye.go | ` SELECT mh.id, lower(mh.contact_email), COALESCE(m.dsn->>'code', ''), COALESCE(m.dsn->>'diagnostic', ''), COALESCE(NULLIF(m.dsn->>'category', ''), 'inconnu'), mh.bounced_at IS NOT NULL, COALESCE(mh.bounce_type, '') <> '', m.occurred_at, COALESCE(m.profile_id, ''), lower(COALESCE(NULLIF(m.dsn->>'recipient', ''), mh.contact_email)), COALESCE(m.dsn->>'severity', ''), COALESCE(m.dsn->>'remote_mta', ''), COALESCE(m.dsn->>'reporting_mta', '') FROM veridian_mail_message m JOIN message_history mh ON mh.id = m.link->>'sent_message_id' WHERE m.direction = 'in' AND m.kind = 'bounce_hard' AND m.occurred_at < $1` | commercialMH
+internal/veridian/reconcile/inv_reponse.go | ` IS NOT NULL AND ` | subjectExpr(
+internal/veridian/reconcile/inv_reponse.go | ` SELECT m.id, m.contact_email, m.subject, m.occurred_at, (SELECT s.id FROM veridian_mail_message s WHERE s.direction = 'out' AND s.contact_email = m.contact_email AND s.occurred_at <= m.occurred_at AND ` | sentRefExpr(
+internal/veridian/reconcile/inv_statut.go | ` JOIN veridian_contact_reply r ON r.contact_email = lower(mh.contact_email) AND r.reply_type = 'human' WHERE mh.sent_at >= $1 AND mh.failed_at IS NULL AND mh.transactional_notification_id IS NULL AND mh.veridian_message_type IS DISTINCT FROM 'transactional' AND mh.sent_at > r.replied_at + interval '` | sentAfterMargin
+internal/veridian/reconcile/inv_statut.go | `FROM contact_automations ca JOIN automations a ON a.id = ca.automation_id AND a.deleted_at IS NULL AND ` | noReplyBranchSQL
+internal/veridian/reconcile/inv_statut.go | `FROM email_queue e JOIN automations a ON a.id = e.source_id AND a.deleted_at IS NULL AND ` | noReplyBranchSQL
+internal/veridian/reconcile/inv_statut.go | `FROM message_history mh JOIN automations a ON a.id = mh.automation_id AND a.deleted_at IS NULL AND ` | noReplyBranchSQL
+internal/veridian/reconcile/inv_statut.go | `FROM message_history mh JOIN automations a ON a.id = mh.automation_id AND a.deleted_at IS NULL JOIN contact_lists cl ON cl.list_id = a.list_id AND cl.email = mh.contact_email AND cl.deleted_at IS NULL AND cl.status = 'unsubscribed' WHERE mh.sent_at >= $1 AND mh.failed_at IS NULL AND mh.transactional_notification_id IS NULL AND mh.veridian_message_type IS DISTINCT FROM 'transactional' AND mh.sent_at > cl.updated_at + interval '` | sentAfterMargin
+internal/veridian/reconcile/inv_statut.go | `SELECT ` | c.idExpr
+internal/veridian/reconcile/inv_stock.go | ` SELECT e.source_type, e.source_id, COALESCE(a.name, b.name, e.source_id), COUNT(*), (array_agg(DISTINCT lower(e.contact_email)))[1:5]` | queueDupFrom
+internal/veridian/reconcile/store.go | `SELECT ` | findingColumns
+internal/veridian/reservoir/detach.go | ` AND NOT ` | inQueueSQL
+internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '` | KeptAbsent
+internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL
+internal/veridian/reservoir/store.go | `SELECT ` | automationCols
+internal/veridian/seqcap/store.go | `SELECT c.automation_id, m.n, m.at FROM veridian_automation_daily_cap c CROSS JOIN LATERAL (SELECT count(DISTINCT lower(contact_email)) AS n, max(interest_at) AS at FROM veridian_mail_message WHERE direction = 'in' AND interest_label IN (` | interested
+internal/veridian/sharedschema/delete.go | ` = $1 LIMIT ` | fmt.Sprint(deleteBatch)
+internal/veridian/sharedschema/delete.go | ` WHERE ` | WorkspaceColumn
+internal/veridian/sharedschema/delete.go | ` WHERE ctid IN (SELECT ctid FROM ` | qualified(leaf)
+internal/veridian/sharedschema/delete.go | `DELETE FROM ` | qualified(leaf)
+internal/veridian/sharedschema/delete.go | `SELECT COALESCE(current_setting('` | SettingName
+internal/veridian/sharedschema/grant.go | ` FROM ` | who
+internal/veridian/sharedschema/grant.go | ` FROM ` | who)
+internal/veridian/sharedschema/grant.go | `GRANT SELECT, INSERT, UPDATE, DELETE ON ` | qualified(t)
+internal/veridian/sharedschema/grant.go | `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ` | who
+internal/veridian/sharedschema/grant.go | `GRANT USAGE ON SCHEMA public TO ` | who
+internal/veridian/sharedschema/grant.go | `REVOKE ALL ON ` | qualified(t)
+internal/veridian/sharedschema/grant.go | `REVOKE TRUNCATE, REFERENCES, TRIGGER ON ` | qualified(t)
+internal/veridian/sharedschema/transform.go | ` ALTER COLUMN ` | WorkspaceColumn
+internal/veridian/sharedschema/transform.go | ` DROP CONSTRAINT ` | pq.QuoteIdentifier(f.name))
+internal/veridian/sharedschema/transform.go | ` DROP CONSTRAINT ` | pq.QuoteIdentifier(k.name))
+internal/veridian/sharedschema/transform.go | `ALTER TABLE ` | qualified(f.child)
+internal/veridian/sharedschema/transform.go | `ALTER TABLE ` | qualified(k.table)
+internal/veridian/sharedschema/transform.go | `ALTER TABLE ` | table
+internal/veridian/sharedschema/transform.go | `CREATE INDEX IF NOT EXISTS ` | pq.QuoteIdentifier(name)
+internal/veridian/sharedschema/transform.go | `CREATE POLICY ` | PolicyName
+internal/veridian/sharedschema/transform.go | `DROP INDEX ` | qualified(x.name))
+internal/veridian/sharedschema/transform.go | `DROP POLICY ` | pq.QuoteIdentifier(p)
+internal/veridian/sharedschema/transform.go | `SELECT c.oid::bigint, c.relname::text, c.relkind::text, c.relispartition FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> '` | LedgerTable
+internal/veridian/sharedschema/transform.go | `SELECT count(*) FROM ` | table).Scan(
+internal/veridian/sharedspace/boot/boot.go | `SELECT pg_advisory_lock(` | verrou
+internal/veridian/sharedspace/boot/boot.go | `SELECT pg_advisory_unlock(` | verrou
+internal/veridian/sharedspace/boot/boot.go | `SELECT to_regclass('public.` | sharedtriggers.Table
+internal/veridian/sharedtriggers/sharedtriggers.go | ` (automation_id, event_kind, condition, root_node_id, frequency) VALUES ($1, $2, $3, $4, $5) ON CONFLICT ON CONSTRAINT ` | Table
+internal/veridian/sharedtriggers/sharedtriggers.go | `CREATE INDEX IF NOT EXISTS idx_` | Table
+internal/veridian/sharedtriggers/sharedtriggers.go | `CREATE OR REPLACE FUNCTION veridian_automation_declenche() RETURNS TRIGGER LANGUAGE plpgsql AS $f$ DECLARE r RECORD; ok BOOLEAN; BEGIN FOR r IN SELECT automation_id, condition, root_node_id, frequency FROM ` | Table
+internal/veridian/sharedtriggers/sharedtriggers.go | `CREATE TABLE IF NOT EXISTS ` | Table
+internal/veridian/sharedtriggers/sharedtriggers.go | `DELETE FROM ` | Table
+internal/veridian/sharedtriggers/sharedtriggers.go | `INSERT INTO ` | Table
+internal/veridian/sharedtriggers/sharedtriggers.go | `SELECT (` | d.Condition
+internal/veridian/verifgate/clickhouse.go | " FROM " | s.Table
+internal/veridian/verifgate/clickhouse.go | "SELECT " | cols
+pkg/analytics/sql_builder.go | "%s FILTER (WHERE %s)" | baseSQL, filterClause
