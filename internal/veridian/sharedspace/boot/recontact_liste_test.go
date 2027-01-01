@@ -6,6 +6,7 @@ package boot_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -74,6 +75,29 @@ func TestRecontact_DateEchueNEnvoieRien(t *testing.T) {
 	envois, motif := envoyer(t, m, "rc-echue", true)
 	require.Equal(t, 0, envois, "date échue sans levée : aucun envoi")
 	require.Equal(t, "contact_replied", motif)
+}
+
+// coffreFerme : aucun texte ne se déchiffre (clé changée, contenu abîmé).
+type coffreFerme struct{}
+
+func (coffreFerme) OpenText(string, string) (string, error) { return "", errors.New("illisible") }
+
+func TestRecontact_TexteIllisible_LaPersonneResteDansLaListe(t *testing.T) {
+	m, db := espaceAvecReponse(t, "rc-illisible")
+	ctx := context.Background()
+	reponseAvecTexte(t, m, "rc-illisible", "rc-illisible-1", "Rappelez-moi en mars.", "plus_tard", time.Now())
+
+	// Contrôle positif : avec la bonne clé, le texte sort.
+	_, sans, err := candidats(ctx, db, "rc-illisible", module.NewStore(m.espace), jourDe(2027, time.January, 1), true)
+	require.NoError(t, err)
+	require.Len(t, sans, 1)
+	require.NotNil(t, sans[0].Reponse)
+
+	_, sans, err = candidats(ctx, db, "rc-illisible", coffreFerme{}, jourDe(2027, time.January, 1), true)
+	require.NoError(t, err, "un message illisible ne prive pas de la liste")
+	require.Len(t, sans, 1)
+	require.Nil(t, sans[0].Reponse)
+	require.NotNil(t, sans[0].ReponseID, "le message reste ouvrable")
 }
 
 func TestRecontact_DateFutureNApparaitPas(t *testing.T) {

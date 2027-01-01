@@ -203,6 +203,8 @@ internal/veridian/reconcile/inv_statut.go | `FROM message_history mh JOIN automa
 internal/veridian/reconcile/inv_statut.go | `SELECT ` | c.idExpr
 internal/veridian/reconcile/inv_stock.go | ` SELECT e.source_type, e.source_id, COALESCE(a.name, b.name, e.source_id), COUNT(*), (array_agg(DISTINCT lower(e.contact_email)))[1:5]` | queueDupFrom
 internal/veridian/reconcile/store.go | `SELECT ` | findingColumns
+internal/veridian/recontact/liste.go | ` SELECT COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL), COUNT(*) FILTER (WHERE d.contact_email IS NULL)` | candidatsDe
+internal/veridian/recontact/liste.go | ` SELECT c.email, c.reponse_le, d.recontact_a, COALESCE(d.pose_par, ''), COALESCE(d.pose_par_genre, ''), dm.id, dm.body_text, dm.interet, COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL) OVER (), COUNT(*) FILTER (WHERE d.contact_email IS NULL) OVER ()` | candidatsDe
 internal/veridian/reservoir/detach.go | ` AND NOT ` | inQueueSQL
 internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '` | KeptAbsent
 internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL

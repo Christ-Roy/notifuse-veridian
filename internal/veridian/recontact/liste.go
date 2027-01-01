@@ -115,14 +115,13 @@ func Candidats(ctx context.Context, db Requete, ws string, ouvreur Ouvreur, jour
 		it := Item{Email: email, ReponseLe: reponseLe.UTC(), PosePar: posePar, PoseParGenre: genre, Interet: interet}
 		var texte string
 		if peutLire && msgID.Valid && ouvreur != nil {
-			enClair, err := ouvreur.OpenText(ws, corps.String)
-			if err != nil {
-				return Resultat{}, err
-			}
-			texte = mailbox.ReplyText(enClair, 300)
+			// Un message illisible (clé changée, contenu abîmé) ne prive pas des autres : la personne reste dans la liste, sans texte.
 			id := msgID.String
 			it.ReponseID = &id
-			it.Reponse = &texte
+			if enClair, err := ouvreur.OpenText(ws, corps.String); err == nil {
+				texte = mailbox.ReplyText(enClair, 300)
+				it.Reponse = &texte
+			}
 		}
 		if datePosee.Valid {
 			d := datePosee.Time.Format("2006-01-02")
@@ -152,7 +151,6 @@ func Comptage(ctx context.Context, db Requete, jour time.Time) (Compte, error) {
 	err := db.QueryRowContext(ctx, requeteComptage, jourDate).Scan(&c.Dues, &c.SansDate)
 	return c, err
 }
-
 
 // requeteListe et requeteComptage : le SQL exécuté par Candidats et Comptage. Exportés pour l'essai EXPLAIN.
 const requeteListe = `
