@@ -40,6 +40,10 @@ msgstr ""
 msgid "\"All\" excludes the other cases."
 msgstr ""
 
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "« Later », no date"
+msgstr ""
+
 #: src/components/ai-assistant/useAIAssistant.tsx
 msgid "(Cancelled)"
 msgstr "(Cancelado)"
@@ -222,6 +226,11 @@ msgstr "{0} de {1}"
 #. placeholder {0}: senderCount(integration)
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "{0} senders · round-robin per class"
+msgstr ""
+
+#. placeholder {0}: s.nodes.length
+#: src/components/mail/veridian_remettre.tsx
+msgid "{0} steps"
 msgstr ""
 
 #. placeholder {0}: o.unhandled
@@ -695,6 +704,10 @@ msgstr "900 - Preto"
 
 #: src/pages/AnalyticsPage.tsx
 msgid "90D"
+msgstr ""
+
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "A asked not to be contacted anymore, on {date}."
 msgstr ""
 
 #: src/components/segment/input.tsx
@@ -1332,6 +1345,11 @@ msgstr "Permitir recebimento de emails para disparar notificações transacionai
 
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Allows our relays to send for you. A domain has only one SPF record: if one already exists, add \"include:{include}\" to it, before the \"all\"."
+msgstr ""
+
+#. placeholder {0}: sequence.name
+#: src/components/mail/veridian_remettre.tsx
+msgid "Already in « {0} »: nothing changed."
 msgstr ""
 
 #: src/components/settings/CustomFieldsConfiguration.tsx
@@ -2332,6 +2350,9 @@ msgstr ""
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_reply.tsx
 #: src/components/mail/veridian_mail_reply.tsx
+#: src/components/mail/veridian_opposition_notice.tsx
+#: src/components/mail/veridian_remettre.tsx
+#: src/components/mail/veridian_remettre.tsx
 #: src/components/reconcile/veridian_reconcile_finding_card.tsx
 #: src/components/reconcile/veridian_reconcile_finding_card.tsx
 #: src/components/reconcile/veridian_reconcile_finding_card.tsx
@@ -2558,6 +2579,10 @@ msgstr ""
 msgid "Choose {wanted} as the security setting."
 msgstr "Escolha {wanted} como segurança."
 
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Choose a date"
+msgstr ""
+
 #: src/pages/InboxPage.tsx
 msgid "Choose a draft to read it."
 msgstr ""
@@ -2578,6 +2603,14 @@ msgstr "Escolha um bloco salvo para atualizar"
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "Choose a sending profile and an address."
 msgstr "Escolha um perfil de envio e um endereço."
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Choose a sequence. Choosing it lifts the block, then enrols the person."
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Choose another sequence"
+msgstr ""
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "Choose SSL/TLS instead of STARTTLS or None."
@@ -2704,6 +2737,10 @@ msgstr "Clonar Template"
 #: src/components/contacts/BulkActionProgressModal.tsx
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
 #: src/components/mail/veridian_mail_compose.tsx
+#: src/components/mail/veridian_remettre.tsx
+#: src/components/mail/veridian_remettre.tsx
+#: src/components/mail/veridian_remettre.tsx
+#: src/components/mail/veridian_remettre.tsx
 #: src/components/settings/ApiAgentsSettings.tsx
 #: src/components/settings/ApiAgentsSettings.tsx
 #: src/components/settings/WebhookCard.tsx
@@ -3944,6 +3981,19 @@ msgstr "Tracejado"
 msgid "Date"
 msgstr "Data"
 
+#. placeholder {0}: dateComplete(posee, timezone)
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Date set: {0}"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Date set. No mail was sent."
+msgstr ""
+
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Dates reached"
+msgstr ""
+
 #: src/components/segment/form_leaf.tsx
 #: src/components/segment/form_leaf.tsx
 #: src/components/segment/input.tsx
@@ -5083,11 +5133,25 @@ msgstr "URL do Endpoint"
 msgid "Engagement by provider class"
 msgstr ""
 
+#. placeholder {0}: s.name
+#: src/components/mail/veridian_remettre.tsx
+msgid "Enrol in {0}"
+msgstr ""
+
 #: src/components/automations/AutomationCard.tsx
 #: src/components/prospection/veridian_prospection_performance.tsx
 #: src/components/prospection/veridian_prospection_sequences.tsx
 msgid "Enrolled"
 msgstr "Inscrito"
+
+#. placeholder {0}: sequence.name
+#: src/components/mail/veridian_remettre.tsx
+msgid "Enrolled in « {0} ». The sequence now decides when the next mail goes out."
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Enrolling…"
+msgstr ""
 
 #. placeholder {0}: fieldInfo.label.toLowerCase()
 #. placeholder {0}: option.label
@@ -7856,6 +7920,19 @@ msgstr ""
 msgid "Lifetime — included with your Veridian website"
 msgstr ""
 
+#: src/components/mail/veridian_opposition_notice.tsx
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "Lift the opposition"
+msgstr ""
+
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "Lift this opposition? No mail is sent: the person can be contacted again."
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Lifting the block…"
+msgstr ""
+
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx
 msgid "Lighter"
 msgstr "Mais Leve"
@@ -8832,6 +8909,10 @@ msgstr "Nenhuma tentativa desde {sinceText}."
 msgid "No automatic repair for this discrepancy: the cause above says what to do."
 msgstr ""
 
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "No automatic send. On the day, the person appears here."
+msgstr ""
+
 #: src/pages/AutomationsPage.tsx
 msgid "No automations yet"
 msgstr "Nenhuma automação ainda"
@@ -8865,6 +8946,10 @@ msgstr "Sem categoria"
 msgid "No conditions"
 msgstr "Sem condições"
 
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "No connection. Check your network, then try again."
+msgstr ""
+
 #: src/components/prospection/veridian_prospection_stock.tsx
 msgid "No contact in stock."
 msgstr ""
@@ -8891,6 +8976,18 @@ msgstr "Nenhum dado disponível"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx
 msgid "No data returned"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "No date can be set: this person asked not to be contacted anymore."
+msgstr ""
+
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "No date set."
+msgstr ""
+
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "No date, « later »"
 msgstr ""
 
 #: src/components/send_queue/veridian_queue_decisions.tsx
@@ -9111,6 +9208,10 @@ msgstr "Sem Repetição"
 msgid "No reply"
 msgstr ""
 
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "No reply is recorded for this person. Nothing was changed."
+msgstr ""
+
 #: src/components/mail/veridian_inbox_tile.tsx
 msgid "No reply waiting"
 msgstr ""
@@ -9245,6 +9346,10 @@ msgstr "Nenhuma assinatura de webhook configurada"
 #: src/pages/DashboardPage.tsx
 msgid "No workspaces"
 msgstr "Nenhum workspace"
+
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Nobody is waiting to be contacted again."
+msgstr ""
 
 #: src/components/mail/veridian_mail_links.tsx
 msgid "node"
@@ -9546,6 +9651,11 @@ msgstr "Apenas caracteres alfanuméricos minúsculos, sublinhado e hífen são p
 msgid "Only one breakpoint per email template is allowed"
 msgstr "Apenas um ponto de quebra por template de email é permitido"
 
+#. placeholder {0}: items.length
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Only the first {0} people are shown, out of {total}."
+msgstr ""
+
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "Only the workspace owner can create a shared access: it would outlive you."
 msgstr "Somente o proprietário do espaço de trabalho pode criar um acesso compartilhado: ele sobreviveria a você."
@@ -9631,6 +9741,10 @@ msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Open the app passwords page and create a password named “Notifuse”."
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Open the sequences"
 msgstr ""
 
 #: src/components/mail/veridian_mail_timeline.tsx
@@ -10741,6 +10855,14 @@ msgstr "Compra"
 msgid "Push"
 msgstr "Push"
 
+#: src/components/mail/veridian_remettre.tsx
+msgid "Put {email} back in a sequence"
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Put back in a sequence"
+msgstr ""
+
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Put this mailbox back on the workspace settings?"
 msgstr ""
@@ -11062,6 +11184,23 @@ msgstr ""
 msgid "Reconstructed"
 msgstr ""
 
+#: src/components/mail/veridian_recontact_block.tsx
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Recontact"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Recontact from"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Recontact from this date"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Recontact on {posee}"
+msgstr ""
+
 #: src/components/mail/veridian_interest_badge.tsx
 msgid "Redirection"
 msgstr ""
@@ -11254,6 +11393,10 @@ msgstr ""
 msgid "Remove the contact"
 msgstr ""
 
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "Remove the date"
+msgstr ""
+
 #: src/components/mail/veridian_mail_labels_editor.tsx
 msgid "Remove the label {label}"
 msgstr ""
@@ -11401,6 +11544,11 @@ msgstr ""
 #: src/components/automations/nodes/ReplyBranchNode.tsx
 #: src/components/automations/nodes/StatNode.tsx
 msgid "Reply Branch"
+msgstr ""
+
+#. placeholder {0}: dateComplete(item.reponse_le, timezone)
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Reply of {0}"
 msgstr ""
 
 #: src/components/automations/nodes/StatNode.tsx
@@ -11609,6 +11757,10 @@ msgstr "Retomar Upload"
 #: src/components/mail/veridian_draft_list.tsx
 #: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_list.tsx
+#: src/components/mail/veridian_opposition_notice.tsx
+#: src/components/mail/veridian_recontact_block.tsx
+#: src/components/mail/veridian_recontact_list.tsx
+#: src/components/mail/veridian_remettre.tsx
 #: src/components/settings/veridian_draft_settings.tsx
 #: src/pages/InboxPage.tsx
 #: src/pages/InboxPage.tsx
@@ -11620,6 +11772,10 @@ msgstr ""
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_reply.tsx
 msgid "Retry possible from {0}"
+msgstr ""
+
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "Retry the opt-out status"
 msgstr ""
 
 #: src/components/mail/veridian_mail_labels.ts
@@ -13243,6 +13399,10 @@ msgstr ""
 msgid "Something went wrong"
 msgstr "Algo deu errado"
 
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "Something went wrong. Nothing was changed."
+msgstr ""
+
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Something went wrong. Try again in a moment."
 msgstr ""
@@ -13335,8 +13495,17 @@ msgstr "O valor padrão é 480px para a maioria dos clientes de email"
 msgid "Start"
 msgstr "Iniciar"
 
+#. placeholder {0}: seq.name
+#: src/components/mail/veridian_remettre.tsx
+msgid "Start « {0} » again from the beginning"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Start a new IP/domain: 1 email/day per provider class, low per-mailbox daily volume, business hours only, Microsoft excluded until the IP matures. Round-robin across addresses activates automatically with ≥2 senders."
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Start again from the beginning"
 msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_advanced.tsx
@@ -13375,6 +13544,11 @@ msgstr "iniciado"
 #: src/pages/BroadcastsPage.tsx
 msgid "Started"
 msgstr "Iniciado"
+
+#. placeholder {0}: sequence.name
+#: src/components/mail/veridian_remettre.tsx
+msgid "Started again from the beginning of « {0} ». The sequence now decides when the next mail goes out."
+msgstr ""
 
 #: src/components/settings/SMTPBridgeSettings.tsx
 #: src/components/settings/veridian_mailbox_labels.ts
@@ -13599,6 +13773,11 @@ msgstr "{successful} contatos processados com sucesso"
 #: src/pages/SignInPage.tsx
 msgid "Successfully signed in"
 msgstr "Login realizado com sucesso"
+
+#. placeholder {0}: dateComplete(item.suggestion, timezone)
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Suggested date: {0}"
+msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Sunday"
@@ -13991,6 +14170,17 @@ msgstr "A automação começará a processar contatos que correspondem ao gatilh
 msgid "The automation will stop processing new contacts."
 msgstr "A automação parará de processar novos contatos."
 
+#. placeholder {0}: sequence.name
+#. placeholder {1}: refus(recontactRefus(err))
+#: src/components/mail/veridian_remettre.tsx
+msgid "The block is lifted, but the enrolment in « {0} » failed. {1}"
+msgstr ""
+
+#. placeholder {0}: sequence.name
+#: src/components/mail/veridian_remettre.tsx
+msgid "The block is lifted, but the enrolment in « {0} » failed. Nothing more was changed."
+msgstr ""
+
 #: src/pages/BroadcastsPage.tsx
 msgid "The broadcast will continue sending from where it was paused."
 msgstr "O broadcast continuará enviando de onde foi pausado."
@@ -14044,6 +14234,10 @@ msgstr "O arquivo CSV deve ter uma coluna contendo endereços de email"
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
 msgid "The CSV file should have headers in the first row."
 msgstr "O arquivo CSV deve ter cabeçalhos na primeira linha."
+
+#: src/components/mail/veridian_recontact_block.tsx
+#~ msgid "The current date is not shown here."
+#~ msgstr ""
 
 #: src/components/analytics/EmailMetricsChart.tsx
 msgid "The dashboard could not load your email metrics. This is usually temporary — please try again."
@@ -14120,6 +14314,10 @@ msgstr ""
 msgid "The link works until {until}."
 msgstr "O link funciona até {until}."
 
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "The list cannot be loaded right now."
+msgstr ""
+
 #: src/components/mail/veridian_mail_dsn_card.tsx
 msgid "The mail could not be delivered for now"
 msgstr ""
@@ -14187,6 +14385,15 @@ msgstr ""
 msgid "The old password stops working at once, and the connections open with it are cut."
 msgstr "A senha antiga deixa de funcionar imediatamente, e as conexões abertas com ela são encerradas."
 
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "The opposition is lifted. No mail was sent."
+msgstr ""
+
+#: src/components/mail/veridian_opposition_notice.tsx
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "The opt-out status could not be read. Check it before you write."
+msgstr ""
+
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "The password is not accepted: paste it again exactly, or create a new access if it is lost."
 msgstr "A senha não é aceita: cole-a novamente exatamente, ou crie um novo acesso se ela foi perdida."
@@ -14226,6 +14433,10 @@ msgstr ""
 msgid "The raw message was read truncated (size limit): the end of the mail may be missing."
 msgstr ""
 
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "The recontact date cannot be read right now."
+msgstr ""
+
 #: src/components/mail/veridian_mail_send_outcome.tsx
 msgid "The relay accepted it; it is in the conversation."
 msgstr ""
@@ -14241,6 +14452,11 @@ msgstr ""
 #: src/pages/AnalyticsPage.tsx
 msgid "The requested workspace could not be found."
 msgstr "O workspace solicitado não foi encontrado."
+
+#. placeholder {0}: etat.raison
+#: src/components/mail/veridian_remettre.tsx
+msgid "The restart was refused: {0}"
+msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_card.tsx
 msgid "The rotation must keep at least one profile"
@@ -14306,6 +14522,10 @@ msgstr ""
 msgid "The sending server rejected the message. Check the sender address and the recipient address."
 msgstr ""
 
+#: src/components/mail/veridian_remettre.tsx
+msgid "The sequences could not be loaded. Nothing was changed."
+msgstr ""
+
 #: src/components/mail/veridian_mail_labels.ts
 msgid "The server is not ready. Retry in a moment."
 msgstr ""
@@ -14324,6 +14544,10 @@ msgstr ""
 
 #: src/pages/SendingProfilesPage.tsx
 msgid "The server refuses the sending password too. Enter a new password for this inbox."
+msgstr ""
+
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "The space is not reachable right now. Nothing was changed. Try again in a moment."
 msgstr ""
 
 #: src/components/settings/veridian_sending_domains.tsx
@@ -14356,6 +14580,10 @@ msgstr ""
 
 #: src/components/templates/CreateTemplateDrawer.tsx
 msgid "The text body is required in Text mode"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "The text of this reply cannot be read."
 msgstr ""
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx
@@ -14404,6 +14632,10 @@ msgstr "O espaço de trabalho (compartilhado)"
 #: src/components/file_manager/buttonSettings.tsx
 msgid "The workspace settings have been updated!"
 msgstr "As configurações do workspace foram atualizadas!"
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "There is no active sequence in this space. Nothing was changed."
+msgstr ""
 
 #: src/components/contacts/BulkActionsBar.tsx
 msgid "These contacts will be marked as unsubscribed from the selected list. They stay in the list with status \"unsubscribed\"."
@@ -14525,6 +14757,10 @@ msgstr ""
 #: src/components/contacts/ContactDetailsDrawer.tsx
 msgid "This contact is not subscribed to any lists"
 msgstr "Este contato não está inscrito em nenhuma lista"
+
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "This date is not valid. Nothing was changed."
+msgstr ""
 
 #: src/components/mail/veridian_mail_body.tsx
 msgid "This delivery report carries no readable body: see the explanation above."
@@ -14650,6 +14886,18 @@ msgstr ""
 #: src/components/settings/veridian_mailbox_create.tsx
 msgid "This password is shown only once."
 msgstr "Esta senha é mostrada uma única vez."
+
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "This person asked not to be contacted anymore, on {date}. You can still write to them: the mail is sent by hand and is not blocked."
+msgstr ""
+
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "This person asked not to be contacted anymore. Nothing was changed."
+msgstr ""
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "This person has already followed this sequence. Nothing was created."
+msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
 msgid "This profile sends through the Gmail you authorised at Google: no server and no password to set here."
@@ -14878,6 +15126,14 @@ msgstr "para evitar envios duplicados"
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
 msgid "To reconnect: {0}"
 msgstr ""
+
+#: src/pages/InboxPage.tsx
+msgid "To recontact"
+msgstr ""
+
+#: src/pages/InboxPage.tsx
+#~ msgid "To recontact ({aRecontacter})"
+#~ msgstr ""
 
 #: src/pages/BroadcastsPage.tsx
 msgid "To send a broadcast you need a sending profile: the mailbox your emails are sent from. It takes two minutes to create one."
@@ -15110,6 +15366,7 @@ msgstr ""
 msgid "Triggering rate"
 msgstr ""
 
+#: src/components/mail/veridian_remettre.tsx
 #: src/components/settings/veridian_mailbox_access.tsx
 #: src/components/settings/veridian_sending_domains.tsx
 msgid "Try again"
@@ -15118,6 +15375,10 @@ msgstr "Tentar novamente"
 #: src/pages/TemplatesPage.tsx
 msgid "Try selecting a different category or"
 msgstr "Tente selecionar uma categoria diferente ou"
+
+#: src/components/mail/veridian_remettre.tsx
+msgid "Try the enrolment again"
+msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Tuesday"
@@ -16198,6 +16459,15 @@ msgstr "Escrita"
 msgid "Write MJML markup with Liquid template tags. This content is injected directly into the email and processed by the Liquid engine before MJML compilation. Use for-loops, conditionals, and variables to generate dynamic structural content."
 msgstr ""
 
+#. placeholder {0}: item.email
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Write to {0}"
+msgstr ""
+
+#: src/components/mail/veridian_recontact_list.tsx
+msgid "Write to them"
+msgstr ""
+
 #: src/components/analytics/veridian_engagement_by_class.tsx
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Yahoo / AOL"
@@ -16269,6 +16539,10 @@ msgstr "Sim, Selecionar Vencedor"
 msgid "Yesterday"
 msgstr ""
 
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "You are not a member of this space."
+msgstr ""
+
 #: src/components/veridian_welcome_toast.tsx
 msgid "You are now signed in via Veridian."
 msgstr ""
@@ -16284,6 +16558,10 @@ msgstr "Você só pode enviar arquivos CSV!"
 #: src/components/settings/veridian_mailbox_access.tsx
 msgid "You cannot manage mailbox access"
 msgstr "Você não pode gerenciar os acessos às caixas de e-mail"
+
+#: src/components/mail/veridian_recontact_labels.ts
+msgid "You do not have the right to do this in this space. Nothing was changed."
+msgstr ""
 
 #: src/components/settings/veridian_mailbox_labels.ts
 msgid "You do not have the right to manage mailbox access. Ask the workspace owner."

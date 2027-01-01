@@ -392,7 +392,7 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, entry *doma
 	)
 
 	// Send the email
-	err := w.emailService.SendEmail(w.ctx, *request, true) // isMarketing = true
+	err := w.veridianEnvoyer(workspace, entry, func(c context.Context) error { return w.emailService.SendEmail(c, *request, true) }) // isMarketing = true
 	if err != nil {
 		pipeline.Record(sc, SendResult{Err: err})
 		// Classify the error
@@ -418,18 +418,6 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, entry *doma
 	// Record success to reset circuit breaker
 	w.circuitBreaker.RecordSuccess(entry.IntegrationID)
 
-	// Mark as sent
-	if err := w.queueRepo.MarkAsSent(w.ctx, workspace.ID, entry.ID); err != nil {
-		w.logger.WithFields(map[string]interface{}{
-			"entry_id": entry.ID,
-			"error":    err.Error(),
-		}).Error("Failed to mark email as sent")
-		return
-	}
-
-	// Upsert message history (success - clears any previous failure)
-	w.upsertMessageHistory(w.ctx, workspace.ID, workspace.Settings.SecretKey, entry, nil)
-	veridianObserveSent(workspace, entry) // boîte unifiée (L1) : rendu exact du mail parti
 
 	pipeline.Record(sc, SendResult{})
 
@@ -443,10 +431,6 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, entry *doma
 		"workspace_id":   workspace.ID,
 	}).Debug("Email sent successfully")
 
-	// Call success callback
-	if w.onEmailSent != nil {
-		w.onEmailSent(workspace.ID, entry.SourceType, entry.SourceID, entry.ContactEmail, entry.MessageID)
-	}
 }
 
 // handleError handles a send error, scheduling retry or deleting permanently failed entries

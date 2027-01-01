@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -128,7 +129,7 @@ func (w *EmailQueueWorker) veridianProcessTransactionalEntry(workspace *domain.W
 	}
 
 	request := entry.Payload.ToSendEmailProviderRequest(workspace.ID, reserved, entry.MessageID, entry.ContactEmail, provider)
-	if err := w.emailService.SendEmail(w.ctx, *request, false); err != nil {
+	if err := w.veridianEnvoyer(workspace, entry, func(c context.Context) error { return w.emailService.SendEmail(c, *request, false) }); err != nil {
 		classified := w.errorClassifier.Classify(err, provider.Kind)
 		w.circuitBreaker.RecordFailure(reserved, classified)
 		w.veridianHandleSendError(workspace, entry, err, classified)
@@ -136,11 +137,6 @@ func (w *EmailQueueWorker) veridianProcessTransactionalEntry(workspace *domain.W
 	}
 
 	w.circuitBreaker.RecordSuccess(reserved)
-	if err := w.queueRepo.MarkAsSent(w.ctx, workspace.ID, entry.ID); err != nil {
-		w.logger.WithFields(map[string]interface{}{"entry_id": entry.ID, "error": err.Error()}).Error("Failed to mark transactional email as sent")
-		return true
-	}
-	w.upsertMessageHistory(w.ctx, workspace.ID, workspace.Settings.SecretKey, entry, nil)
 	w.logger.WithFields(map[string]interface{}{
 		"entry_id":       entry.ID,
 		"integration_id": reserved,
@@ -148,9 +144,6 @@ func (w *EmailQueueWorker) veridianProcessTransactionalEntry(workspace *domain.W
 		"recipient":      entry.ContactEmail,
 		"source_id":      entry.SourceID,
 	}).Debug("Transactional email sent")
-	if w.onEmailSent != nil {
-		w.onEmailSent(workspace.ID, entry.SourceType, entry.SourceID, entry.ContactEmail, entry.MessageID)
-	}
 	return true
 }
 

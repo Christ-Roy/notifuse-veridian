@@ -202,3 +202,12 @@ Pas encore mesuré : effacement par lots (`sharedschema/delete.go`), import de 1
   `AND email = ANY(...)`, et l'essai `TestLotsDeSegments_ContactFautifIsole` le vérifie (`1 / (CASE … THEN 0 ELSE 1 END)`, sans constante).
 - **Mesure (banc des durées, 100 000 contacts, 1 000 000 de messages, données synthétiques) :** un paquet de 100 contacts × 10 segments
   prend 0,4 à 0,7 s ; 4 instructions au lieu d'environ 3 100 (une par contact et par segment, avec ses points de sauvegarde).
+
+## La préproduction a le même compte que la production (01/01/2027)
+
+L'app de préproduction se connecte par `notifuse` (ni superutilisateur, ni BYPASSRLS, CREATEDB), comme en production. Avant, `postgres` ignorait la
+séparation par client et tous les droits : un outil de retour qui aurait rendu une base vide y était vert.
+- `scripts/base-partagee/compte-ordinaire.sh <compte> <psql…>` donne les bases, tables et droits au compte ; rejouable, il ne trouve rien au second passage.
+- 🔴 À rejouer APRÈS la bascule de l'app, pas seulement avant : une version installée entre les deux crée ses tables avec l'ancien compte (vu le soir même,
+  trois tables dans chaque base, `permission denied`).
+- Un script d'épreuve qui crée un objet par `psql -U postgres` refait ce défaut : créer par l'app, ou `SET ROLE notifuse` avant.
