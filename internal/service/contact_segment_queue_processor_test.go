@@ -295,7 +295,7 @@ func TestContactSegmentQueueProcessor_ProcessQueue_Success(t *testing.T) {
 	// Un paquet : lecture des contacts dus, correspondance (une requête), ajout, retrait, sortie de la file, commit.
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT email").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("test@test.com"))
-	mock.ExpectQuery("SELECT 'segment1' AS segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}).AddRow("segment1", "test@test.com"))
+	mock.ExpectQuery(`SELECT \$\d+::text AS segment_id`).WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}).AddRow("segment1", "test@test.com"))
 	mock.ExpectExec("INSERT INTO contact_segments").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segments").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -353,7 +353,7 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveFromSegment(t *testing.
 	// Aucune ligne de correspondance : l'appartenance est retirée par le même lot.
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT email").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("test@test.com"))
-	mock.ExpectQuery("SELECT 'segment1' AS segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}))
+	mock.ExpectQuery(`SELECT \$\d+::text AS segment_id`).WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}))
 	mock.ExpectExec("INSERT INTO contact_segments").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segments").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -418,7 +418,7 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveBatchError(t *testing.T
 	// Le retrait de la file échoue : le paquet est rejoué dans une nouvelle transaction, puis contact par contact. Rien ne passe.
 	paquet := func() {
 		mock.ExpectBegin()
-		mock.ExpectQuery("SELECT 'segment1' AS segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}).AddRow("segment1", "test@test.com"))
+		mock.ExpectQuery(`SELECT \$\d+::text AS segment_id`).WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}).AddRow("segment1", "test@test.com"))
 		mock.ExpectExec("INSERT INTO contact_segments").WillReturnResult(ok)
 		mock.ExpectExec("DELETE FROM contact_segments").WillReturnResult(ok)
 		mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnError(errors.New("delete failed"))
@@ -426,7 +426,7 @@ func TestContactSegmentQueueProcessor_ProcessQueue_RemoveBatchError(t *testing.T
 	}
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT email").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("test@test.com"))
-	mock.ExpectQuery("SELECT 'segment1' AS segment_id").WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}).AddRow("segment1", "test@test.com"))
+	mock.ExpectQuery(`SELECT \$\d+::text AS segment_id`).WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}).AddRow("segment1", "test@test.com"))
 	mock.ExpectExec("INSERT INTO contact_segments").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segments").WillReturnResult(ok)
 	mock.ExpectExec("DELETE FROM contact_segment_queue").WillReturnError(errors.New("delete failed"))

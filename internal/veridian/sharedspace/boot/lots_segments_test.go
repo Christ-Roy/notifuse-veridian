@@ -45,12 +45,12 @@ func lancerLotsDeSegments(t *testing.T, avecFautif bool) {
 			emails = append(emails, e)
 		}
 	}
-	const fautif = "poison@lot.exemple"
+	const fautif = "poison5@lot.exemple"
 	tous := append([]string{}, emails...)
 	cinq := "SELECT email FROM contacts WHERE email LIKE '%5%'"
 	if avecFautif {
 		tous = append(tous, fautif)
-		cinq = "SELECT email FROM contacts WHERE email LIKE '%5%' AND 1 / (CASE WHEN email = 'poison@lot.exemple' THEN 0 ELSE 1 END) = 1"
+		cinq = "SELECT email FROM contacts WHERE email LIKE '%5%' AND 1 / (CASE WHEN email = 'poison5@lot.exemple' THEN 0 ELSE 1 END) = 1"
 	}
 
 	contacts := repository.NewContactRepository(m.espace)
