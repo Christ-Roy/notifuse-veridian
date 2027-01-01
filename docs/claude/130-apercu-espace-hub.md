@@ -12,4 +12,6 @@ au nom de la personne qui regarde son tableau de bord. Contrat : Hub, `lib/apps/
   refus polis.
 - **Boîtes mail à reconnecter** : mot de passe refusé (`veridian_box_refusal`, V106), boîtes existantes seulement, et seulement pour qui peut les régler.
 - Pas dans `a_faire` : les brouillons de l'IA (déjà comptés comme réponses), les relances (elles partent seules).
+- **L'organisation est obligatoire** (`tenant_id` au jeton, `TenantRequis` de l'outil). Ailleurs, un jeton sans organisation prend l'espace le plus
+  ancien de la personne ; ici, une personne qui en a deux lirait les chiffres de l'autre.
 - `chemin` est relatif à la console, 200 caractères au plus.

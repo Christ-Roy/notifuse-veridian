@@ -133,8 +133,8 @@ func (h *Handler) build(ctx context.Context, ws string, regleLesBoites bool) Ape
 		libelle, detail string
 		f               mailbox.Filter
 	}{
-		{"Réponses reçues", fmt.Sprintf("Réponses de prospects des %d derniers jours, sans les refus polis ni les réponses automatiques.", jours), recues},
-		{"Mails envoyés", fmt.Sprintf("Mails partis ces %d derniers jours.", jours), envoyes},
+		{"Réponses reçues, 30 jours", fmt.Sprintf("Réponses de prospects des %d derniers jours, sans les refus polis ni les réponses automatiques.", jours), recues},
+		{"Mails envoyés, 30 jours", fmt.Sprintf("Mails partis ces %d derniers jours.", jours), envoyes},
 	} {
 		n, err := h.Mail.Count(ctx, ws, x.f)
 		if err != nil {
