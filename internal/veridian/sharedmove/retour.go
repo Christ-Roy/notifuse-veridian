@@ -12,6 +12,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
+	"github.com/lib/pq"
 )
 
 // Retour d'un espace de la base partagée vers une base dédiée (espace ramener).
@@ -167,7 +168,7 @@ func renommerBase(ctx context.Context, cluster *sql.DB, de, vers string) error {
 			WHERE datname = $1 AND pid <> pg_backend_pid()`, de); terr != nil {
 			return terr
 		}
-		_, err = cluster.ExecContext(ctx, `ALTER DATABASE `+quoteTable(de)+` RENAME TO `+quoteTable(vers))
+		_, err = cluster.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(de)+` RENAME TO `+pq.QuoteIdentifier(vers))
 		if err == nil {
 			return nil
 		}
@@ -408,7 +409,7 @@ func leverGelEtEtat(ctx context.Context, admin, sys *sql.DB, ws string) error {
 
 // copier : construit la base temporaire, restaure l'export de la partagée, compare par clé, pose les déclencheurs dédiés.
 func copier(ctx context.Context, r Retour, temp string) error {
-	if _, err := r.Cluster.ExecContext(ctx, `DROP DATABASE IF EXISTS `+quoteTable(temp)+` WITH (FORCE)`); err != nil {
+	if _, err := r.Cluster.ExecContext(ctx, `DROP DATABASE IF EXISTS `+pq.QuoteIdentifier(temp)+` WITH (FORCE)`); err != nil {
 		return fmt.Errorf("base temporaire précédente : %w", err)
 	}
 	dst, err := r.Creer(ctx, temp)

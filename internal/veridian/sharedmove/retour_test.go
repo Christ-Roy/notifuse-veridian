@@ -10,15 +10,16 @@ import (
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 	"github.com/stretchr/testify/require"
+	"github.com/lib/pq"
 )
 
 // creerBaseTest : la création par le chemin normal, pour le banc (même schéma, fermée à PUBLIC comme en production).
 func creerBaseTest(t *testing.T, m *monde) func(ctx context.Context, nom string) (*sql.DB, error) {
 	return func(ctx context.Context, nom string) (*sql.DB, error) {
-		if _, err := m.admin.ExecContext(ctx, `CREATE DATABASE `+quoteTable(nom)); err != nil {
+		if _, err := m.admin.ExecContext(ctx, `CREATE DATABASE `+pq.QuoteIdentifier(nom)); err != nil {
 			return nil, err
 		}
-		if _, err := m.admin.ExecContext(ctx, `REVOKE CONNECT ON DATABASE `+quoteTable(nom)+` FROM PUBLIC`); err != nil {
+		if _, err := m.admin.ExecContext(ctx, `REVOKE CONNECT ON DATABASE `+pq.QuoteIdentifier(nom)+` FROM PUBLIC`); err != nil {
 			return nil, err
 		}
 		u, err := url.Parse(testpg.DSN(t))
@@ -84,7 +85,7 @@ func TestRamenerEspaceNeDansLaPartagee(t *testing.T) {
 	ws := "rnb1"
 	canon := allerEtNeDansLaPartagee(t, m, src, ws)
 	require.NoError(t, src.Close())
-	_, err := m.admin.ExecContext(ctx, `DROP DATABASE `+quoteTable(canon)+` WITH (FORCE)`)
+	_, err := m.admin.ExecContext(ctx, `DROP DATABASE `+pq.QuoteIdentifier(canon)+` WITH (FORCE)`)
 	require.NoError(t, err)
 
 	res, err := Ramener(ctx, retourDe(t, m, ws, canon, nil))
