@@ -425,6 +425,17 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 //  d. relâchement du verrou.
 // LeverGelsExpires et la commande publique passent par cette fonction.
 func degeler(ctx context.Context, admin *sql.DB, nom string) error {
+	var err error
+	for essai := 0; essai < 5; essai++ {
+		// Une connexion du pool coupée par un gel précédent : on réessaie, ce n'est pas un échec du dégel.
+		if err = degelerUnefois(ctx, admin, nom); err == nil || !errors.Is(err, driver.ErrBadConn) {
+			return err
+		}
+	}
+	return err
+}
+
+func degelerUnefois(ctx context.Context, admin *sql.DB, nom string) error {
 	vc, err := admin.Conn(ctx)
 	if err != nil {
 		return err
