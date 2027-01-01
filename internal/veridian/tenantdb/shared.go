@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -77,6 +79,13 @@ type Pool struct {
 
 // deuxiemeReserve : places gardées libres avant qu'un espace prenne sa seconde connexion. Variable pour la contre-épreuve.
 var deuxiemeReserve = func(max int) int { return max / 4 }
+
+// reserveActive : la réserve est ÉTEINTE par défaut. Une transaction qui demande une seconde connexion sans la réserve peut attendre
+// la même base : avec la réserve, un double emprunt oublié devient une panne plus fréquente. Réglage VERIDIAN_SHARED_RESERVE=on.
+var reserveActive atomic.Bool
+
+// ActiverReserve allume ou éteint la réserve de la seconde connexion.
+func ActiverReserve(on bool) { reserveActive.Store(on) }
 
 // NewPool ouvre le pool de la base partagée sur un connecteur physique.
 func NewPool(inner driver.Connector, maxOpen, maxIdle int, lifetime, idleTime time.Duration) *Pool {
@@ -441,7 +450,19 @@ func (p *Pool) place(ctx context.Context, ws string) error {
 	for {
 		p.mu.Lock()
 		n := p.tient[ws]
-		if n == 0 || p.maxOpen-p.db.Stats().InUse > deuxiemeReserve(p.maxOpen) {
+		if detecteur.on() {
+			if n == 0 {
+				detecteur.tenu(ws)
+				p.tient[ws] = 1
+				p.mu.Unlock()
+				return nil
+			}
+			// Un double emprunt : refus immédiat, pile du premier emprunt et du second dans l'erreur.
+			err := detecteur.double(ws)
+			p.mu.Unlock()
+			return err
+		}
+		if n == 0 || !reserveActive.Load() || p.maxOpen-p.db.Stats().InUse > deuxiemeReserve(p.maxOpen) {
 			p.tient[ws] = n + 1
 			p.mu.Unlock()
 			return nil
@@ -459,9 +480,99 @@ func (p *Pool) place(ctx context.Context, ws string) error {
 func (p *Pool) libere(ws string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if detecteur.on() {
+		detecteur.rendu(ws)
+	}
 	if p.tient[ws] <= 1 {
 		delete(p.tient, ws)
 		return
 	}
 	p.tient[ws]--
+}
+
+// --- Détecteur de doubles emprunts (fiche 119, point 1). ESSAI SEULEMENT : éteint par défaut, jamais en production.
+//
+// Une transaction ou une lecture ouverte tient une connexion de l'espace ; toute seconde connexion demandée pendant ce temps
+// attend la première (blocage si la base est pleine). Avec le détecteur actif, cette seconde demande échoue tout de suite, et
+// l'erreur nomme le coupable : la pile de l'emprunt qui tient encore et la pile du nouvel emprunt. Un double emprunt est aussi
+// enregistré, pour qu'un appelant qui avale l'erreur ne le cache pas.
+
+type detecteurEmprunts struct {
+	mu      sync.Mutex
+	actif   bool
+	piles   map[string][]string // pile de chaque emprunt tenu, par espace
+	doubles []string
+}
+
+var detecteur = &detecteurEmprunts{piles: map[string][]string{}}
+
+// ErrDoubleEmprunt : un espace a demandé une seconde connexion pendant qu'il en tenait une.
+var ErrDoubleEmprunt = errors.New("tenantdb: double emprunt, un espace a demandé une seconde connexion pendant qu'il en tient une")
+
+// ActiverDetecteurDoubles : essai seulement. Remet à zéro la liste des doubles emprunts.
+func ActiverDetecteurDoubles() {
+	detecteur.mu.Lock()
+	defer detecteur.mu.Unlock()
+	detecteur.actif = true
+	detecteur.piles = map[string][]string{}
+	detecteur.doubles = nil
+}
+
+// DoublesEmprunts : les doubles emprunts relevés depuis l'activation, chacun avec les deux piles.
+func DoublesEmprunts() []string {
+	detecteur.mu.Lock()
+	defer detecteur.mu.Unlock()
+	return append([]string(nil), detecteur.doubles...)
+}
+
+// DesactiverDetecteurDoubles : retour au régime de production.
+func DesactiverDetecteurDoubles() {
+	detecteur.mu.Lock()
+	defer detecteur.mu.Unlock()
+	detecteur.actif = false
+}
+
+func (d *detecteurEmprunts) on() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.actif
+}
+
+// tenu : appelé sous le verrou du pool, à chaque emprunt accordé.
+func (d *detecteurEmprunts) tenu(ws string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.piles[ws] = append(d.piles[ws], string(debug.Stack()))
+}
+
+// rendu : appelé sous le verrou du pool, au retour d'une connexion.
+func (d *detecteurEmprunts) rendu(ws string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if p := d.piles[ws]; len(p) > 1 {
+		d.piles[ws] = p[:len(p)-1]
+	} else {
+		delete(d.piles, ws)
+	}
+}
+
+// double : appelé sous le verrou du pool, quand un espace demande une seconde connexion.
+func (d *detecteurEmprunts) double(ws string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	premier := ""
+	if p := d.piles[ws]; len(p) > 0 {
+		premier = p[0]
+	}
+	msg := "ESPACE " + ws + "\n--- PREMIER EMPRUNT (tenu encore) ---\n" + premier +
+		"\n--- SECOND EMPRUNT (refusé) ---\n" + string(debug.Stack())
+	d.doubles = append(d.doubles, msg)
+	return fmt.Errorf("%w (espace %s) :\n%s", ErrDoubleEmprunt, ws, strings.TrimSpace(msg))
+}
+
+// BorrowTimeoutPourEssai règle le délai d'emprunt d'un essai et rend l'ancienne valeur.
+func BorrowTimeoutPourEssai(d time.Duration) time.Duration {
+	old := borrowTimeout
+	borrowTimeout = d
+	return old
 }

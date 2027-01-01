@@ -27,6 +27,7 @@ const (
 	sharedPasswordEnv = "VERIDIAN_SHARED_DB_PASSWORD"     //
 	sharedMaxEnv      = "VERIDIAN_SHARED_MAX_CONNECTIONS" // par exemplaire
 	sharedNewEnv      = "VERIDIAN_SHARED_NEW"             // « on » : les nouveaux espaces y naissent
+	sharedReserveEnv  = "VERIDIAN_SHARED_RESERVE"         // « on » : réserve de la seconde connexion (éteinte par défaut, fiche 119)
 	sharedMaxDefault  = 20
 )
 
@@ -77,6 +78,7 @@ type sharedSide struct {
 }
 
 func newSharedSide(cfg *config.DatabaseConfig, system *sql.DB) (*sharedSide, error) {
+	tenantdb.ActiverReserve(os.Getenv(sharedReserveEnv) == "on")
 	max := sharedMaxDefault
 	if v := os.Getenv(sharedMaxEnv); v != "" {
 		n, err := strconv.Atoi(v)

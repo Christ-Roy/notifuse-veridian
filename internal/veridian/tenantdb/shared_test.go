@@ -341,7 +341,15 @@ func (f *faux) lu() []string {
 	defer f.mu.Unlock()
 	j := f.journal
 	f.journal = nil
-	return j
+	// Les deux réglages de délai posés à l'ouverture de chaque connexion physique (fiche 119, voisins) ne sont pas
+	// des allers-retours de l'appelant : le relevé les écarte.
+	var sans []string
+	for _, q := range j {
+		if !strings.HasPrefix(q, "SET statement_timeout = ") && !strings.HasPrefix(q, "SET lock_timeout = ") {
+			sans = append(sans, q)
+		}
+	}
+	return sans
 }
 
 func (f *faux) Connect(context.Context) (driver.Conn, error) { f.ouverts++; return &fauxConn{f}, nil }
@@ -535,11 +543,13 @@ func TestVoisins_LectureImbriqueePendantUneTransaction(t *testing.T) {
 // Équité (fiche 119, F) : douze gros espaces ont deux requêtes chacun, soit 24 demandes pour 20 connexions. Le petit espace, qui
 // n'en a qu'une, doit passer vite : la seconde connexion d'un gros espace ne lui prend pas la réserve. Contre-épreuve : sans
 // réserve, le petit attend qu'une requête des gros se termine.
-func voisinsGros(t *testing.T, reserve func(int) int) time.Duration {
+func voisinsGros(t *testing.T, on bool, reserve func(int) int) time.Duration {
 	t.Helper()
 	old := deuxiemeReserve
 	deuxiemeReserve = reserve
 	t.Cleanup(func() { deuxiemeReserve = old })
+	ActiverReserve(on)
+	t.Cleanup(func() { ActiverReserve(false) })
 
 	_, _, espace := partagee(t, 20)
 	var wg sync.WaitGroup
@@ -564,11 +574,33 @@ func voisinsGros(t *testing.T, reserve func(int) int) time.Duration {
 }
 
 func TestVoisins_ReserveLesPlacesDuPetit(t *testing.T) {
-	attente := voisinsGros(t, func(max int) int { return max / 4 })
+	attente := voisinsGros(t, true, func(max int) int { return max / 4 })
 	require.Less(t, attente, 2*time.Second, "le petit attend %s derrière les gros", attente)
 }
 
 func TestVoisins_ContreEpreuveSansReserve(t *testing.T) {
-	attente := voisinsGros(t, func(int) int { return 0 })
+	attente := voisinsGros(t, false, func(int) int { return 0 })
 	require.Greater(t, attente, 2*time.Second, "sans réserve le petit aurait dû attendre : %s", attente)
+}
+
+// Détecteur de doubles emprunts (fiche 119, point 1) : une lecture du même espace pendant sa transaction est refusée tout de suite,
+// l'erreur nomme les deux piles, et le double est enregistré. Une transaction qui fait tout par elle-même passe.
+func TestDetecteur_DoubleEmpruntNommeLeCoupable(t *testing.T) {
+	ActiverDetecteurDoubles()
+	t.Cleanup(DesactiverDetecteurDoubles)
+
+	_, _, espace := partagee(t, 2)
+	a := espace("a")
+	tx, err := a.Begin()
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	var n int
+	err = a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n)
+	require.ErrorIs(t, err, ErrDoubleEmprunt)
+	require.Contains(t, err.Error(), "PREMIER EMPRUNT")
+	require.Contains(t, err.Error(), "SECOND EMPRUNT")
+	require.Len(t, DoublesEmprunts(), 1)
+
+	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
 }
