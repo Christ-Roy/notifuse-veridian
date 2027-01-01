@@ -30,8 +30,12 @@ var gelStatements = []string{
 	// Lecture seule pour le rôle applicatif, et seulement la ligne de son espace. Aucune écriture : la table n'a pas de
 	// déclencheur de gel (exclue du catalogue), et le propriétaire, seul, la modifie. Le propriétaire contourne la politique.
 	`ALTER TABLE ` + GelTable + ` ENABLE ROW LEVEL SECURITY`,
-	`DROP POLICY IF EXISTS veridian_gel_lecture ON ` + GelTable,
-	`CREATE POLICY veridian_gel_lecture ON ` + GelTable + ` FOR SELECT USING (workspace_id = NULLIF(current_setting('app.workspace_id', true), ''))`,
+	// Créée une seule fois : la recréer à chaque passage toucherait un objet hors de la table neuve (suite de la transformation).
+	`DO $$ BEGIN
+		IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'veridian_espace_gel' AND policyname = 'veridian_gel_lecture') THEN
+			CREATE POLICY veridian_gel_lecture ON veridian_espace_gel FOR SELECT USING (workspace_id = NULLIF(current_setting('app.workspace_id', true), ''));
+		END IF;
+	END $$`,
 	`REVOKE ALL ON ` + GelTable + ` FROM PUBLIC`,
 	`CREATE OR REPLACE FUNCTION ` + GelFunction + `() RETURNS trigger LANGUAGE plpgsql AS $f$
 DECLARE ws TEXT := NULLIF(current_setting('app.workspace_id', true), '');
