@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import type { Opposition, RecontactItem, RecontactListe } from '../../services/api/veridian_recontact'
+import type { Opposition } from '../../services/api/veridian_recontact'
 import {
   dateChangee,
   dateComplete,
@@ -10,17 +10,8 @@ import {
   jourMois,
   jourVersIso,
   listeTronquee,
-  peutRemettre,
-  trouverPersonne
+  peutRemettre
 } from './veridian_recontact_rules'
-
-const personne = (over: Partial<RecontactItem> = {}): RecontactItem => ({
-  email: 'claire.martin@clinique.example',
-  reponse_le: '2027-01-04T09:00:00Z',
-  date_posee: null,
-  interet: 'rappel',
-  ...over
-})
 
 describe('estJour : jour réel au format AAAA-MM-JJ', () => {
   it('accepte un jour du calendrier', () => {
@@ -93,21 +84,7 @@ describe('peutRemettre : jamais pour une personne opposée, jamais sans droit', 
   })
 })
 
-describe('trouverPersonne et listeTronquee', () => {
-  const liste: RecontactListe = {
-    jour: '2027-01-06',
-    dues: [personne({ email: 'a@exemple.example', date_posee: '2027-01-05' })],
-    sans_date: [personne({ email: 'b@exemple.example' })],
-    compte: { dues: 1, sans_date: 1 }
-  }
-  it('retrouve une personne sans tenir compte de la casse, dans les deux groupes', () => {
-    expect(trouverPersonne(liste, 'A@Exemple.example')?.date_posee).toBe('2027-01-05')
-    expect(trouverPersonne(liste, 'b@exemple.example')?.email).toBe('b@exemple.example')
-  })
-  it('ne trouve rien hors de la liste, ni sans liste', () => {
-    expect(trouverPersonne(liste, 'inconnue@exemple.example')).toBeUndefined()
-    expect(trouverPersonne(undefined, 'a@exemple.example')).toBeUndefined()
-  })
+describe('listeTronquee', () => {
   it('signale une liste tronquée seulement quand il en existe davantage', () => {
     expect(listeTronquee(200, 201)).toBe(true)
     expect(listeTronquee(2, 2)).toBe(false)

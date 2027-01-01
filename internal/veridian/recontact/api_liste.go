@@ -90,6 +90,17 @@ func (l *listeAPI) liste(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "espace", "espace indisponible")
 		return
 	}
+	// ?email= : l'état de cette seule personne, date future comprise (le fil d'un message).
+	if email := strings.TrimSpace(r.URL.Query().Get("email")); email != "" {
+		p, err := Personne(ctx, db, ws, l.box, email)
+		if err != nil {
+			l.api.logger.WithField("error", err.Error()).Error("Recontacter : personne illisible")
+			writeErr(w, http.StatusInternalServerError, "lecture", "personne illisible")
+			return
+		}
+		writeJSON(w, map[string]any{"jour": jour.Format("2006-01-02"), "personne": p})
+		return
+	}
 	res, err := Candidats(ctx, db, ws, l.box, jour, true, LimiteListe)
 	if err != nil {
 		l.api.logger.WithField("error", err.Error()).Error("Recontacter : liste impossible")

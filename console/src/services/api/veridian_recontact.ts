@@ -129,6 +129,12 @@ export const recontactService = {
   liste: (workspaceId: string): Promise<RecontactListe> =>
     api.get<RecontactListe>(`${BASE}/contacts.aRecontacter?${query({ workspace_id: workspaceId })}`),
 
+  /** État d'une seule personne : sa date posée, même future, et la date que sa réponse suggère. null si elle n'a ni réponse, ni date. */
+  personne: async (workspaceId: string, email: string): Promise<RecontactItem | null> => {
+    const res = await api.get<{ personne: RecontactItem | null }>(`${BASE}/contacts.aRecontacter?${query({ workspace_id: workspaceId, email })}`)
+    return res.personne ?? null
+  },
+
   /** Totaux exacts, même filtre que la liste. */
   compte: (workspaceId: string): Promise<RecontactCompteReponse> =>
     api.get<RecontactCompteReponse>(`${BASE}/contacts.aRecontacter.compte?${query({ workspace_id: workspaceId })}`),

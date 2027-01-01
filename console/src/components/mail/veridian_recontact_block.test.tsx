@@ -4,12 +4,12 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ApiError } from '../../services/api/client'
-import type { Opposition, RecontactItem, RecontactListe } from '../../services/api/veridian_recontact'
+import type { Opposition, RecontactItem } from '../../services/api/veridian_recontact'
 import { VeridianRecontactBlock } from './veridian_recontact_block'
 import { renderMail } from './veridian_mail_test_utils'
 
 const svc = vi.hoisted(() => ({
-  liste: vi.fn(),
+  personne: vi.fn(),
   compte: vi.fn(),
   poser: vi.fn(),
   retirer: vi.fn(),
@@ -47,12 +47,6 @@ const personne = (over: Partial<RecontactItem> = {}): RecontactItem => ({
   reponse: 'Écrivez-moi après le salon.',
   ...over
 })
-const liste = (items: RecontactItem[]): RecontactListe => ({
-  jour: '2027-01-06',
-  dues: [],
-  sans_date: items,
-  compte: { dues: 0, sans_date: items.length }
-})
 const active: Opposition = { email: EMAIL, active: true, opposed_at: '2027-01-05T10:00:00Z', motif: 'stop' }
 
 function rendre(props: Partial<{ droitEcrire: boolean; droitAutomations: boolean }> = {}) {
@@ -69,7 +63,7 @@ const champDate = () => {
 
 beforeEach(() => {
   Object.values(svc).forEach((f) => f.mockReset())
-  svc.liste.mockResolvedValue(liste([personne()]))
+  svc.personne.mockResolvedValue(personne())
   svc.opposition.mockResolvedValue(null)
   automationListe.mockReset()
 })
@@ -79,13 +73,13 @@ describe('VeridianRecontactBlock : droits', () => {
     const { container } = rendre({ droitEcrire: false })
     expect(container.querySelector('[data-testid="recontact-block"]')).toBeNull()
     expect(svc.opposition).not.toHaveBeenCalled()
-    expect(svc.liste).not.toHaveBeenCalled()
+    expect(svc.personne).not.toHaveBeenCalled()
   })
 })
 
 describe('VeridianRecontactBlock : date', () => {
   it('la suggestion de la réponse préremplit la date, mais rien ne se pose sans validation', async () => {
-    svc.liste.mockResolvedValue(liste([personne({ suggestion: '2027-01-15' })]))
+    svc.personne.mockResolvedValue(personne({ suggestion: '2027-01-15' }))
     rendre()
     await waitFor(() => expect(champDate()?.value).toBe('15/01/2027'))
     expect(svc.poser).not.toHaveBeenCalled()
@@ -95,15 +89,41 @@ describe('VeridianRecontactBlock : date', () => {
   })
 
   it('une date déjà posée égale au choix : « Recontacter » est désactivé', async () => {
-    svc.liste.mockResolvedValue(liste([personne({ date_posee: '2027-01-15' })]))
+    svc.personne.mockResolvedValue(personne({ date_posee: '2027-01-15' }))
     rendre()
     await waitFor(() => expect(champDate()?.value).toBe('15/01/2027'))
     expect(screen.getByTestId('recontact-valider')).toBeDisabled()
     expect(screen.getByTestId('recontact-retirer')).toBeEnabled()
   })
 
+  it('une date déjà posée passe avant la suggestion : le choix de la personne reste affiché', async () => {
+    svc.personne.mockResolvedValue(personne({ date_posee: '2027-02-20', suggestion: '2027-01-15' }))
+    rendre()
+    await waitFor(() => expect(champDate()?.value).toBe('20/02/2027'))
+    expect(screen.getByText(/^Date set:/)).toHaveTextContent('20')
+    expect(screen.getByTestId('recontact-valider')).toBeDisabled()
+  })
+
+  it('une date posée pour plus tard reste affichée après la validation', async () => {
+    svc.personne.mockResolvedValueOnce(personne({ suggestion: '2027-01-15' }))
+    svc.personne.mockResolvedValue(personne({ suggestion: '2027-01-15', date_posee: '2027-01-15' }))
+    svc.poser.mockResolvedValue({ date_posee: '2027-01-15' })
+    rendre()
+    await waitFor(() => expect(champDate()?.value).toBe('15/01/2027'))
+    await user.click(screen.getByTestId('recontact-valider'))
+    expect(await screen.findByText(/^Date set:/)).toBeInTheDocument()
+    expect(screen.getByTestId('recontact-retirer')).toBeEnabled()
+  })
+
+  it('état illisible : c’est dit, jamais « aucune date »', async () => {
+    svc.personne.mockRejectedValue(new ApiError('x', 500, { code: 'lecture' }))
+    rendre()
+    expect(await screen.findByText('The recontact date cannot be read right now.')).toBeInTheDocument()
+    expect(screen.queryByText('No date set.')).toBeNull()
+  })
+
   it('un refus de pose s’affiche en phrase claire', async () => {
-    svc.liste.mockResolvedValue(liste([personne({ suggestion: '2027-01-15' })]))
+    svc.personne.mockResolvedValue(personne({ suggestion: '2027-01-15' }))
     svc.poser.mockRejectedValue(new ApiError('x', 409, { code: 'opposition_active', error: 'y' }))
     rendre()
     await waitFor(() => expect(champDate()?.value).toBe('15/01/2027'))
@@ -139,9 +159,16 @@ describe('VeridianRecontactBlock : remise dans une séquence', () => {
     expect(await screen.findByRole('button', { name: `Put ${EMAIL} back in a sequence` })).toBeInTheDocument()
   })
 
+  it('absent pour une réponse qui ne demande pas d’attendre, tant qu’aucune date n’est posée', async () => {
+    svc.personne.mockResolvedValue(personne({ interet: 'interesse' }))
+    rendre({ droitAutomations: true })
+    expect(await screen.findByTestId('recontact-date')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /back in a sequence/ })).toBeNull()
+  })
+
   it('absent sans le droit d’automations', async () => {
     rendre({ droitAutomations: false })
-    await waitFor(() => expect(svc.liste).toHaveBeenCalled())
+    await waitFor(() => expect(svc.personne).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: /back in a sequence/ })).toBeNull()
   })
 

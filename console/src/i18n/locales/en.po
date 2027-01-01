@@ -14236,8 +14236,8 @@ msgid "The CSV file should have headers in the first row."
 msgstr "The CSV file should have headers in the first row."
 
 #: src/components/mail/veridian_recontact_block.tsx
-msgid "The current date is not shown here."
-msgstr "The current date is not shown here."
+#~ msgid "The current date is not shown here."
+#~ msgstr "The current date is not shown here."
 
 #: src/components/analytics/EmailMetricsChart.tsx
 msgid "The dashboard could not load your email metrics. This is usually temporary — please try again."
@@ -14432,6 +14432,10 @@ msgstr "the provider refuses in bulk"
 #: src/components/mail/veridian_mail_message_view.tsx
 msgid "The raw message was read truncated (size limit): the end of the mail may be missing."
 msgstr "The raw message was read truncated (size limit): the end of the mail may be missing."
+
+#: src/components/mail/veridian_recontact_block.tsx
+msgid "The recontact date cannot be read right now."
+msgstr "The recontact date cannot be read right now."
 
 #: src/components/mail/veridian_mail_send_outcome.tsx
 msgid "The relay accepted it; it is in the conversation."

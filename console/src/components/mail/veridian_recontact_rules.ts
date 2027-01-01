@@ -1,6 +1,6 @@
 // À recontacter : règles pures (sans React, sans réseau). Fiches 131 et 132.
 
-import type { Opposition, RecontactItem, RecontactListe } from '../../services/api/veridian_recontact'
+import type { Opposition } from '../../services/api/veridian_recontact'
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -55,13 +55,6 @@ function dateDe(iso: string | undefined | null): Date | null {
   }
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? null : d
-}
-
-/** Retrouve une personne dans la liste, sans tenir compte de la casse (l'adresse est rangée en minuscules). */
-export function trouverPersonne(liste: RecontactListe | undefined, email: string): RecontactItem | undefined {
-  if (!liste) return undefined
-  const cible = email.trim().toLowerCase()
-  return [...liste.dues, ...liste.sans_date].find((p) => p.email.toLowerCase() === cible)
 }
 
 /** Une personne opposée ne reçoit jamais « Remettre dans une séquence » (le serveur refuse aussi). */

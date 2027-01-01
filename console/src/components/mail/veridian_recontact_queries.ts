@@ -14,6 +14,7 @@ export const recontactKeys = {
   liste: (ws: string) => ['veridian-mail', ws, 'recontact', 'liste'] as const,
   compte: (ws: string) => ['veridian-mail', ws, 'recontact', 'compte'] as const,
   opposition: (ws: string, email: string) => ['veridian-mail', ws, 'recontact', 'opposition', email.toLowerCase()] as const,
+  personne: (ws: string, email: string) => ['veridian-mail', ws, 'recontact', 'personne', email.toLowerCase()] as const,
   admin: (ws: string) => ['veridian-mail', ws, 'recontact', 'admin'] as const
 }
 
@@ -23,6 +24,18 @@ export function useRecontactListe(workspaceId: string | undefined, enabled = tru
     queryKey: recontactKeys.liste(workspaceId ?? ''),
     queryFn: () => recontactService.liste(workspaceId as string),
     enabled: !!workspaceId && enabled,
+    staleTime: 30_000,
+    retry: false
+  })
+}
+
+/** État d'une personne (fil d'un message) : la liste ne porte que les dates arrivées, pas une date posée pour plus tard. */
+export function useRecontactPersonne(workspaceId: string | undefined, email: string, enabled = true) {
+  const adresse = email.trim()
+  return useQuery({
+    queryKey: recontactKeys.personne(workspaceId ?? '', adresse),
+    queryFn: () => recontactService.personne(workspaceId as string, adresse),
+    enabled: !!workspaceId && !!adresse && enabled,
     staleTime: 30_000,
     retry: false
   })

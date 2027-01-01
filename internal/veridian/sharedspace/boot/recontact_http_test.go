@@ -148,6 +148,37 @@ func TestHTTP_Liste(t *testing.T) {
 	}
 }
 
+// Une seule personne (?email=) : le fil d'un message montre une date posée pour plus tard, que la liste ne porte pas.
+func TestHTTP_UnePersonne(t *testing.T) {
+	m, db := espaceAvecReponse(t, "http-personne")
+	reponseAvecTexte(t, m, "http-personne", "rep-personne", "Rappelez-moi en mars, merci.", "plus_tard", time.Now().UTC().Add(-time.Minute))
+	require.NoError(t, recontact.PoseDate(context.Background(), db, communMail, jourDe(2027, time.June, 10), "admin@exemple.test", "personne", time.Now()))
+	chemin := "/api/veridian/contacts.aRecontacter?workspace_id=http-personne&jour=2027-01-01"
+
+	code, corps := appel(serveur(m, "membre", maintenantTest), http.MethodGet, chemin, "")
+	require.Equal(t, http.StatusOK, code, corps)
+	require.NotContains(t, corps, communMail, "témoin : une date future n'est pas dans la liste")
+
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, chemin+"&email="+strings.ToUpper(communMail), "")
+	require.Equal(t, http.StatusOK, code, corps)
+	var rep struct {
+		Personne *recontact.Item `json:"personne"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(corps), &rep))
+	require.NotNil(t, rep.Personne)
+	require.Equal(t, "2027-06-10", *rep.Personne.DatePosee)
+	require.NotNil(t, rep.Personne.Suggestion, "la date suggérée par la réponse reste connue")
+	require.Equal(t, "plus_tard", rep.Personne.Interet)
+
+	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, chemin+"&email=inconnue@exemple.test", "")
+	require.Equal(t, http.StatusOK, code, corps)
+	require.JSONEq(t, `{"jour":"2027-01-01","personne":null}`, corps)
+
+	code, corps = appel(serveur(m, "sans_droit", maintenantTest), http.MethodGet, chemin+"&email="+communMail, "")
+	require.Equal(t, http.StatusForbidden, code, corps)
+	require.Equal(t, "droit", codeErreur(t, corps))
+}
+
 // Comptage : code, forme du 200, refus, méthode.
 func TestHTTP_Compte(t *testing.T) {
 	m, _ := espaceAvecReponse(t, "http-compte")

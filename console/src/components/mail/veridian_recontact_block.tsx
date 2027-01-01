@@ -7,8 +7,8 @@ import dayjs from 'dayjs'
 import { useLingui } from '@lingui/react/macro'
 
 import { recontactRefus } from '../../services/api/veridian_recontact'
-import { dateChangee, dateComplete, dateInitiale, estJour, estOpposee, peutRemettre, trouverPersonne } from './veridian_recontact_rules'
-import { useOpposition, useRecontactActions, useRecontactListe } from './veridian_recontact_queries'
+import { dateChangee, dateComplete, dateInitiale, estJour, estOpposee, peutRemettre } from './veridian_recontact_rules'
+import { useOpposition, useRecontactActions, useRecontactPersonne } from './veridian_recontact_queries'
 import { useRecontactLabels } from './veridian_recontact_labels'
 import { VeridianRemettre } from './veridian_remettre'
 
@@ -29,9 +29,9 @@ export const VeridianRecontactBlock: React.FC<RecontactBlockProps> = ({ workspac
   const { message } = App.useApp()
   const { refus } = useRecontactLabels()
   const opp = useOpposition(workspaceId, email, droitEcrire)
-  const liste = useRecontactListe(workspaceId, droitEcrire)
+  const etat = useRecontactPersonne(workspaceId, email, droitEcrire)
   const { poser, retirer } = useRecontactActions(workspaceId)
-  const personne = trouverPersonne(liste.data, email)
+  const personne = etat.data
   const posee = personne?.date_posee ?? null
   const opposee = estOpposee(opp.data)
 
@@ -39,21 +39,21 @@ export const VeridianRecontactBlock: React.FC<RecontactBlockProps> = ({ workspac
   const [touchee, setTouchee] = useState(false)
   const [erreur, setErreur] = useState<string>()
 
-  // La suggestion de la réponse préremplit le choix, une seule fois, tant que la personne n'y a pas touché.
+  // Une date déjà posée passe avant la suggestion : sinon l'écran rendrait la date de la machine à la place du choix de la personne.
   useEffect(() => {
-    if (!touchee) setChoisie(dateInitiale(personne?.suggestion) ?? posee ?? undefined)
+    if (!touchee) setChoisie(posee ?? dateInitiale(personne?.suggestion))
   }, [personne?.suggestion, posee, touchee])
 
   if (!droitEcrire) return null
-  if (opp.isLoading || liste.isLoading) return <Skeleton active paragraph={{ rows: 2 }} />
-  if (opp.isError) {
+  if (opp.isLoading || etat.isLoading) return <Skeleton active paragraph={{ rows: 2 }} />
+  if (opp.isError || etat.isError) {
     return (
       <Alert
         type="warning"
         showIcon
-        message={t`The opt-out status could not be read. Check it before you write.`}
+        message={opp.isError ? t`The opt-out status could not be read. Check it before you write.` : t`The recontact date cannot be read right now.`}
         action={
-          <Button size="small" onClick={() => void opp.refetch()}>
+          <Button size="small" onClick={() => void (opp.isError ? opp.refetch() : etat.refetch())}>
             {t`Retry`}
           </Button>
         }
@@ -94,7 +94,7 @@ export const VeridianRecontactBlock: React.FC<RecontactBlockProps> = ({ workspac
       ) : (
         <>
           <Text type="secondary" style={{ fontSize: 13 }}>
-            {posee ? t`Date set: ${dateComplete(posee, timezone)}` : personne ? t`No date set.` : t`The current date is not shown here.`}
+            {posee ? t`Date set: ${dateComplete(posee, timezone)}` : t`No date set.`}
           </Text>
           <Space wrap style={{ width: '100%' }}>
             <DatePicker
@@ -127,7 +127,7 @@ export const VeridianRecontactBlock: React.FC<RecontactBlockProps> = ({ workspac
         </>
       )}
 
-      {personne && peutRemettre(opposee, droitAutomations) && <VeridianRemettre workspaceId={workspaceId} email={email} />}
+      {(posee || personne?.interet === 'plus_tard') && peutRemettre(opposee, droitAutomations) && <VeridianRemettre workspaceId={workspaceId} email={email} />}
       {erreur && <Alert type="warning" showIcon message={erreur} data-testid="recontact-erreur-fil" />}
     </section>
   )

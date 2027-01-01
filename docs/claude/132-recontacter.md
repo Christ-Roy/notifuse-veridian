@@ -112,3 +112,11 @@ de la console.
   sans parcours séquentiel (`recontact_requetes_test.go`).
 - Liste et comptage : UNE requête chacun, quel que soit le nombre de personnes (essai de compteur de requêtes).
 - Le texte est déchiffré seulement pour les lignes rendues (au plus 200). Un texte illisible : la personne reste, sans `reponse`.
+
+## L'écran (console, 01/01/2027)
+
+- Dossier « À recontacter » de la boîte de réception : dates arrivées, puis « plus tard » sans date. Aucun envoi sans un clic.
+- « Remettre dans une séquence » lève le blocage de cette personne, puis l'inscrit ; le statut d'inscription est lu, pas le seul code 200.
+  `already_done` propose de reprendre depuis le début (`automations.resetContact`).
+- Sous le message, la date posée passe avant la date suggérée. `GET contacts.aRecontacter?email=` rend l'état d'UNE personne, date future
+  comprise : la liste ne porte que les dates arrivées, et sans cette lecture une date posée pour plus tard semblait perdue.
