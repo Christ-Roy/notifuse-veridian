@@ -11774,6 +11774,10 @@ msgstr "Retry"
 msgid "Retry possible from {0}"
 msgstr "Retry possible from {0}"
 
+#: src/components/mail/veridian_opposition_notice.tsx
+msgid "Retry the opt-out status"
+msgstr "Retry the opt-out status"
+
 #: src/components/mail/veridian_mail_labels.ts
 msgid "Retry. If it persists, tell the team."
 msgstr "Retry. If it persists, tell the team."
@@ -15124,8 +15128,8 @@ msgid "To recontact"
 msgstr "To recontact"
 
 #: src/pages/InboxPage.tsx
-msgid "To recontact ({aRecontacter})"
-msgstr "To recontact ({aRecontacter})"
+#~ msgid "To recontact ({aRecontacter})"
+#~ msgstr "To recontact ({aRecontacter})"
 
 #: src/pages/BroadcastsPage.tsx
 msgid "To send a broadcast you need a sending profile: the mailbox your emails are sent from. It takes two minutes to create one."
