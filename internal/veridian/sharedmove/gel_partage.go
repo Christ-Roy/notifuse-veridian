@@ -15,11 +15,11 @@ import (
 // instruction refuse toute écriture de l'espace gelé (SQLSTATE 25006, comme une base dédiée en lecture seule). Le
 // propriétaire (sans app.workspace_id) n'est pas soumis au gel ; le rôle applicatif l'est toujours.
 //
-// Verrous : le gel prend le verrou EXCLUSIF de l'espace, clé 64 bits distincte de celle de la file ; chaque écriture
-// prend le verrou PARTAGÉ, donc le gel attend les écritures en cours, et une écriture qui démarre après le gel voit la
-// ligne. Aucun verrou de table : la base partagée est commune.
+// Sans verrou consultatif : le déclencheur lit la ligne de gel par sa clé (instantané par instruction). Le gel valide sa
+// ligne, puis attend les transactions déjà ouvertes (transactions virtuelles, comme CREATE INDEX CONCURRENTLY), puis
+// vérifie la file. Aucun verrou de table, aucune place prise dans la table des verrous de l'espace.
 
-// ErrGelInstable : le gel n'a pas pu être posé (prises en charge ouvertes, verrou indisponible) : réessayer.
+// ErrGelInstable : le gel n'a pas pu être posé (écritures ou prises en charge encore ouvertes) : réessayer.
 var ErrGelInstable = errors.New("gel de l'espace : écritures ou prises en charge encore ouvertes, réessayer")
 
 // GelTableShared : la table de gel, dans la base partagée. Le rôle applicatif la lit, ne l'écrit jamais.
@@ -35,16 +35,22 @@ func TablesSansGel(ctx context.Context, db *sql.DB) ([]string, error) {
 	return sharedschema.SansGel(ctx, db)
 }
 
-// PoserGelShared gèle l'espace ws dans la base partagée : verrou exclusif de l'espace (attend les écritures en cours),
-// zéro « processing » sous ce verrou, puis la ligne de gel, COMMIT. Le verrou n'est pas gardé après le COMMIT.
+// DelaiAttenteGel : temps accordé aux transactions déjà ouvertes avant la validation du gel. Au dépassement, le gel posé
+// est retiré et l'essai recommence plus tard : jamais un client gelé qui attend.
+const DelaiAttenteGel = 10 * time.Second
+
+// PoserGelShared gèle l'espace ws dans la base partagée, SANS verrou consultatif (le déclencheur lit la ligne de gel par sa
+// clé). Étapes : 1) la ligne de gel est validée ; 2) on attend les transactions virtuelles ouvertes à cet instant, comme
+// CREATE INDEX CONCURRENTLY (une écriture déjà commencée finit, une écriture commencée après voit la ligne) ; 3) la file ne
+// doit plus avoir de « processing » (un envoi en vol) ; sinon le gel est retiré et l'essai recommence.
 func PoserGelShared(ctx context.Context, admin *sql.DB, ws, outil string) error {
 	for tour := 0; tour < 120; tour++ {
-		ok, err := tenterGelShared(ctx, admin, ws, outil)
-		if err != nil {
-			return err
-		}
-		if ok {
+		err := tenterGelShared(ctx, admin, ws, outil, DelaiAttenteGel)
+		if err == nil {
 			return nil
+		}
+		if !errors.Is(err, ErrGelInstable) {
+			return err
 		}
 		select {
 		case <-ctx.Done():
@@ -55,46 +61,31 @@ func PoserGelShared(ctx context.Context, admin *sql.DB, ws, outil string) error 
 	return ErrGelInstable
 }
 
-func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string) (bool, error) {
-	tx, err := admin.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
+// tenterGelShared : un essai. Rend ErrGelInstable si le gel a été retiré faute de place.
+func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string, delai time.Duration) error {
+	if _, err := admin.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, $2)`, ws, outil); err != nil {
+		return fmt.Errorf("gel : %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
-		return false, err
-	}
-	// Premier verrou pris : le gel de l'espace. Toujours avant tout autre verrou (pas d'ordre inverse).
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "veridian_espace_gel:"+ws); err != nil {
-		return false, nil // délai dépassé : une écriture de l'espace est en cours, nouvel essai
+	if err := attendreTransactions(ctx, admin, delai); err != nil {
+		_ = LeverGelShared(context.Background(), admin, ws)
+		return err
 	}
 	var encours int64
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE workspace_id = $1 AND status = 'processing'`, ws).Scan(&encours); err != nil {
-		return false, err
+	if err := admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE workspace_id = $1 AND status = 'processing'`, ws).Scan(&encours); err != nil {
+		_ = LeverGelShared(context.Background(), admin, ws)
+		return err
 	}
 	if encours > 0 {
-		return false, nil
+		_ = LeverGelShared(context.Background(), admin, ws)
+		return ErrGelInstable
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, $2)`, ws, outil); err != nil {
-		return false, err
-	}
-	return true, tx.Commit()
+	return nil
 }
 
-// LeverGelShared retire la ligne de gel : l'espace accepte à nouveau les écritures. Sous le même verrou exclusif.
+// LeverGelShared retire la ligne de gel : l'espace accepte à nouveau les écritures. Propriétaire seulement.
 func LeverGelShared(ctx context.Context, admin *sql.DB, ws string) error {
-	tx, err := admin.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "veridian_espace_gel:"+ws); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM `+GelTableShared+` WHERE workspace_id = $1`, ws); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := admin.ExecContext(ctx, `DELETE FROM `+GelTableShared+` WHERE workspace_id = $1`, ws)
+	return err
 }
 
 // EstGele dit si une écriture est refusée par le gel (SQLSTATE 25006).

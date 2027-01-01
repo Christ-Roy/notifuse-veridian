@@ -8,20 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// installerVariante pose le corps sans verrou du déclencheur, et rend la fonction de restauration (définition d'origine).
-func installerVariante(t *testing.T, m *monde) func() {
-	t.Helper()
-	ctx := context.Background()
-	var origine string
-	require.NoError(t, m.admin.QueryRowContext(ctx, `SELECT pg_get_functiondef('veridian_gel_controle'::regproc)`).Scan(&origine))
-	_, err := m.admin.ExecContext(ctx, gelControleSansVerrou)
-	require.NoError(t, err)
-	return func() {
-		_, err := m.admin.ExecContext(context.Background(), origine)
-		require.NoError(t, err)
-	}
-}
-
 // ecritureLente : une transaction qui a PASSÉ le contrôle du déclencheur (BEFORE STATEMENT) puis attend dans la source de son
 // INSERT ... SELECT. Elle n'a pas encore de xid. Le gel ne doit finir qu'après sa validation.
 func ecritureLente(t *testing.T, m *monde, ws, id string, attente time.Duration) <-chan error {
@@ -54,15 +40,13 @@ func ecritureLente(t *testing.T, m *monde, ws, id string, attente time.Duration)
 func TestGelSansVerrouEcritureAvantLeGel(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
-	restaurer := installerVariante(t, m)
-	defer restaurer()
 	const ws = "sansverrou"
 
 	ecriture := ecritureLente(t, m, ws, "avant-1", 3*time.Second)
 	time.Sleep(1 * time.Second) // l'écriture a passé le contrôle et attend dans pg_sleep
 
 	debut := time.Now()
-	require.NoError(t, PoserGelSansVerrou(ctx, m.admin, ws, "outil-avant", 30*time.Second))
+	require.NoError(t, PoserGelShared(ctx, m.admin, ws, "outil-avant"))
 	attendu := time.Since(debut)
 	require.NoError(t, <-ecriture)
 	require.GreaterOrEqual(t, attendu.Seconds(), 1.5, "le gel a attendu la fin de l'écriture déjà en cours (%v)", attendu)
@@ -84,11 +68,10 @@ func TestGelSansVerrouEcritureAvantLeGel(t *testing.T) {
 }
 
 // ROUGE attendu : la même attente, mais sur les backend_xid. L'écriture lente n'a pas encore de xid : le gel finit trop tôt.
+// Cet essai reproduit l'attente sur les xid à la main, pour montrer que l'essai ci-dessus la prend en défaut.
 func TestGelAttenteXidRatueLEcritureLente(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
-	restaurer := installerVariante(t, m)
-	defer restaurer()
 	const ws = "attentexid"
 	const xids = `SELECT COALESCE(array_agg(a.pid::text), '{}') FROM pg_stat_activity a
 		WHERE a.backend_xid IS NOT NULL AND a.datname = current_database() AND a.pid <> pg_backend_pid()`
@@ -96,8 +79,10 @@ func TestGelAttenteXidRatueLEcritureLente(t *testing.T) {
 
 	ecriture := ecritureLente(t, m, ws, "ratee-1", 3*time.Second)
 	time.Sleep(1 * time.Second)
+	_, err := m.admin.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, 'outil-xid')`, ws)
+	require.NoError(t, err)
 	debut := time.Now()
-	require.NoError(t, poserGelAttente(ctx, m.admin, ws, "outil-xid", 30*time.Second, xids, xidsEncore))
+	require.NoError(t, attendreSelon(ctx, m.admin, 30*time.Second, xids, xidsEncore))
 	attendu := time.Since(debut)
 	require.NoError(t, <-ecriture)
 	require.GreaterOrEqual(t, attendu.Seconds(), 1.5, "le gel doit attendre l'écriture lente, pas seulement les xid (attendu %v)", attendu)
@@ -108,25 +93,11 @@ func TestGelAttenteXidRatueLEcritureLente(t *testing.T) {
 func TestGelSansVerrouDelaiBorne(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
-	restaurer := installerVariante(t, m)
-	defer restaurer()
 	const ws = "delaigel"
 	ecriture := ecritureLente(t, m, ws, "longue-1", 6*time.Second)
 	time.Sleep(1 * time.Second)
-	err := PoserGelSansVerrou(ctx, m.admin, ws, "outil-delai", time.Second)
+	err := tenterGelShared(ctx, m.admin, ws, "outil-delai", time.Second)
 	require.ErrorIs(t, err, ErrGelInstable)
 	require.False(t, gelPose(t, m, ws), "au dépassement, le gel posé est retiré")
 	require.NoError(t, <-ecriture)
-}
-
-// Mesure de la variante : temps du seul déclencheur, même protocole que la mesure à verrou.
-func TestMesureCoutGelSansVerrou(t *testing.T) {
-	m := monter(t)
-	restaurer := installerVariante(t, m)
-	defer restaurer()
-	mediane, p95 := mesureDeclencheur(t, m, "sansverrou-mesure")
-	t.Logf("VARIANTE SANS VERROU, déclencheur seul, 100 insertions après chauffe : médiane %.1f µs, 95e centile %.1f µs", mediane, p95)
-	if mediane > 50 {
-		t.Errorf("seuil dépassé : médiane %.1f µs", mediane)
-	}
 }

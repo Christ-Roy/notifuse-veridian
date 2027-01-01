@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Mesure : temps du seul déclencheur de gel, par insertion d'une ligne, lu dans EXPLAIN (ANALYZE, TIMING). Insensible à
+// Mesure : temps du seul déclencheur de gel (version sans verrou, la version retenue), par insertion d'une ligne, lu dans EXPLAIN (ANALYZE, TIMING). Insensible à
 // la charge du reste de la machine. Cent insertions après chauffe ; médiane et 95e centile, en microsecondes.
 // Seuil du coordinateur (inchangé) : 50 µs par écriture, sur la médiane.
 func TestMesureCoutGelParInsertion(t *testing.T) {

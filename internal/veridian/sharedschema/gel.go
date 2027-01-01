@@ -43,7 +43,8 @@ BEGIN
 	IF ws IS NULL THEN
 		RETURN NULL; -- pas d'espace dans la session : le propriétaire, la maintenance
 	END IF;
-	PERFORM pg_advisory_xact_lock_shared(hashtextextended('veridian_espace_gel:' || ws, 0));
+	-- Sans verrou consultatif : une lecture de la ligne de gel par sa clé. Le gel attend les écritures déjà ouvertes
+	-- (voir sharedmove.attendreTransactions).
 	IF EXISTS (SELECT 1 FROM ` + GelTable + ` WHERE workspace_id = ws) THEN
 		RAISE EXCEPTION 'espace gelé : réessayer après le déplacement' USING ERRCODE = '25006';
 	END IF;
