@@ -36,8 +36,10 @@ func TestEspaceSupprimePendantLeGel(t *testing.T) {
 		defer func() { _ = tx.Rollback() }()
 		_, err = tx.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws)
 		require.NoError(t, err)
-		_, err = sharedschema.Delete(ctx, tx, ws)
-		return err
+		if _, err = sharedschema.Delete(ctx, tx, ws); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	require.ErrorIs(t, effacer(), sharedschema.ErrEspaceGele)
 	require.True(t, gelPose(t, m, ws), "le refus ne retire pas le gel")

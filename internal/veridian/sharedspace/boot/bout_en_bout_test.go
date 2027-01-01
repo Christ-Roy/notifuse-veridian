@@ -264,6 +264,7 @@ func TestEffacementGeleParLaPorte(t *testing.T) {
 	_, err := m.admin.ExecContext(ctx, `INSERT INTO veridian_espace_gel (workspace_id, outil) VALUES ('gamma', 'retour-essai')`)
 	require.NoError(t, err)
 	require.NoError(t, m.espace.Delete(ctx, "gamma"))
+	require.Eventually(t, func() bool { _, err := m.espace.GetConnection(ctx, "gamma"); return err != nil }, 2*sharedspace.Refresh, 200*time.Millisecond)
 	effacer := m.cm.(interface {
 		VeridianSharedEraseRows(context.Context, string) (int64, error)
 	}).VeridianSharedEraseRows
