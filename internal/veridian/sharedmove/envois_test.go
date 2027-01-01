@@ -127,10 +127,18 @@ func TestDoubleEnvoiAncienOrdreReproduitLeDefaut(t *testing.T) {
 // gelerAncien : l'ordre d'avant (ALTER puis coupure puis attente), sans verrou sur la file. Gardé ici seulement pour
 // reproduire le défaut ; le déplacement n'utilise plus que geler.
 func gelerAncien(ctx context.Context, admin *sql.DB, nom string) error {
-	if _, err := admin.ExecContext(ctx, `ALTER DATABASE `+quoteIdent(nom)+` SET default_transaction_read_only = on`); err != nil {
+	c, err := admin.Conn(ctx)
+	if err != nil {
 		return err
 	}
-	if _, err := admin.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
+	defer jeter(c)
+	if _, err := c.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+		return err
+	}
+	if _, err := c.ExecContext(ctx, `ALTER DATABASE `+quoteIdent(nom)+` SET default_transaction_read_only = on`); err != nil {
+		return err
+	}
+	if _, err := c.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
 		return err
 	}
 	time.Sleep(200 * time.Millisecond)

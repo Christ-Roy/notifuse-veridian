@@ -473,4 +473,3 @@ func TestGelReel(t *testing.T) {
 	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
 	require.NoError(t, err, "dégelée : l'écriture repasse")
 }
-

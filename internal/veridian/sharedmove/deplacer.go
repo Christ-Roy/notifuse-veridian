@@ -280,6 +280,10 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 	if err != nil {
 		return nil, err
 	}
+	if _, err := vc.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+		jeter(vc)
+		return nil, err
+	}
 	verrou, err := vc.BeginTx(ctx, nil)
 	if err != nil {
 		jeter(vc)
@@ -317,6 +321,10 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 		return nil, err
 	}
 	defer jeter(conn)
+	if _, err := conn.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+		fermer()
+		return nil, err
+	}
 	var pidAlter int
 	if err := conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidAlter); err != nil {
 		fermer()
@@ -352,14 +360,23 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+	// Contrôle sur une session NOUVELLE : le réglage ne vaut que pour les sessions qui commencent après l'ALTER.
+	// Les sessions d'avant ont été coupées ; le pool ouvre donc une connexion neuve, lue en lecture seule.
+	chk, err := admin.Conn(ctx)
+	if err != nil {
+		fermer()
+		return nil, err
+	}
 	var ro string
-	if err := conn.QueryRowContext(ctx, `SELECT current_setting('default_transaction_read_only')`).Scan(&ro); err != nil {
+	err = chk.QueryRowContext(ctx, `SELECT current_setting('default_transaction_read_only')`).Scan(&ro)
+	jeter(chk)
+	if err != nil {
 		fermer()
 		return nil, err
 	}
 	if ro != "on" {
 		fermer()
-		return nil, fmt.Errorf("lecture seule non posée (réglage lu : %q)", ro)
+		return nil, fmt.Errorf("lecture seule non posée sur une session neuve (réglage lu : %q)", ro)
 	}
 	return func() error {
 		err := verrou.Commit()
@@ -370,7 +387,16 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 
 // degeler lève le gel. Retour arrière, ou échéance d'un bail sans bascule.
 func degeler(ctx context.Context, admin *sql.DB, nom string) error {
-	_, err := admin.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` RESET default_transaction_read_only`)
+	c, err := admin.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer jeter(c)
+	// Une session ouverte pendant le gel est en lecture seule : ALTER DATABASE y serait refusé.
+	if _, err := c.ExecContext(ctx, `SET default_transaction_read_only = off`); err != nil {
+		return err
+	}
+	_, err = c.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` RESET default_transaction_read_only`)
 	return err
 }
 
