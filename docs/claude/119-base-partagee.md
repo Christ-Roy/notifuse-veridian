@@ -141,3 +141,11 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
   promotion de plus que le lot D, pour que l'image précédente la connaisse.
 - **Ramener un espace dans une base à lui** : sens inverse de l'outil de déplacement (fiche 128). À prouver en préproduction avant la première naissance.
 
+## Ce qui peut gêner les voisins
+
+- **Jamais un verrou de table entière** : il arrête tous les clients. La file et la suppression d'un profil d'envoi prennent un verrou consultatif par
+  espace (`veridian_queue_lock.go`) ; `TestVerrousDeTable_TousConnus` fait rougir tout nouveau `LOCK TABLE`.
+- **Chemins hors web** (file, relève, séquences, webhooks, campagnes, exports, réponses, segments) : `chemins_hors_web_test.go`, deux espaces aux mêmes
+  identifiants, et chaque chemin se trahit quand la protection est retirée.
+- **Toute ouverture de connexion est recensée** dans ce même fichier (`ouvreurs`), avec sa raison.
+

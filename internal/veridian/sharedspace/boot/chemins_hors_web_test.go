@@ -309,3 +309,63 @@ func TestPortes_TouteConnexionEstConnue(t *testing.T) {
 		require.True(t, vus[k], "%s n'ouvre plus de connexion : retirer sa ligne", k)
 	}
 }
+
+// Un client qui supprime un profil d'envoi ne fait attendre que lui. L'amont verrouille la table de la file : commune ici, elle arrêterait tous
+// les envois de tous les clients pendant ce geste.
+func TestSuppressionDUnProfil_NArretePasLesAutres(t *testing.T) {
+	m := deuxJumeaux(t)
+	ctx := context.Background()
+	file := repository.NewEmailQueueRepository(m.espace)
+	_, err := m.admin.Exec(`DELETE FROM email_queue`) // un profil qui a des envois en attente ne se supprime pas
+	require.NoError(t, err)
+	entree := func(id string) []*domain.EmailQueueEntry {
+		return []*domain.EmailQueueEntry{{ID: id, Status: domain.EmailQueueStatusPending, SourceType: domain.EmailQueueSourceAutomation, SourceID: "sequence",
+			IntegrationID: "smtp", ProviderKind: domain.EmailProviderKindSMTP, ContactEmail: communMail, MessageID: id, TemplateID: "modele", MaxAttempts: 3}}
+	}
+	require.NoError(t, file.Enqueue(ctx, "beta", entree("b1")))
+
+	dedans, lacher, fini := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		fini <- file.WithIntegrationQueueIdle(ctx, "alpha", "smtp", func() error { close(dedans); <-lacher; return nil })
+	}()
+	select {
+	case <-dedans:
+	case err := <-fini:
+		t.Fatalf("la suppression n'a pas commencé : %v", err)
+	}
+	court, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	require.NoError(t, file.Enqueue(court, "beta", entree("b2")), "beta met en file pendant la suppression chez alpha")
+	require.NoError(t, file.MarkAsProcessing(court, "beta", "b1"), "et prend un envoi en charge")
+	require.NoError(t, file.MarkAsSent(court, "beta", "b1"))
+
+	// Chez alpha, le verrou tient toujours : sa mise en file attend la fin de la suppression.
+	bref, stop2 := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer stop2()
+	require.Error(t, file.Enqueue(bref, "alpha", entree("a1")), "alpha attend son propre verrou")
+	close(lacher)
+	require.NoError(t, <-fini)
+	require.NoError(t, file.Enqueue(ctx, "alpha", entree("a2")))
+}
+
+// Un verrou de table entière arrête tous les clients de la base partagée : chacun est connu, avec sa raison.
+func TestVerrousDeTable_TousConnus(t *testing.T) {
+	racine := "../../../.."
+	verrou := regexp.MustCompile("(?i)`\\s*LOCK (TABLE )?[a-z_]+")
+	connus := map[string]string{"internal/repository/veridian_queue_lock.go": "bases dédiées seulement ; verrou par espace dans la base partagée"}
+	require.NoError(t, filepath.WalkDir(filepath.Join(racine, "internal"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || !verrou.Match(b) {
+			return err
+		}
+		rel, _ := filepath.Rel(racine, p)
+		require.Contains(t, connus, rel, "verrouille une table entière : qui attend, dans la base partagée ?")
+		delete(connus, rel)
+		return nil
+	}))
+	require.Empty(t, connus, "ne verrouillent plus de table : retirer leur ligne")
+}
+
