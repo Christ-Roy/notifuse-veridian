@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"testing"
 	"time"
 
@@ -200,6 +201,44 @@ func TestVeridianContactReplyRepository_HasReplied(t *testing.T) {
 		ok, err := repo.HasReplied(ctx, ws, "a@b.io")
 		require.Error(t, err)
 		assert.False(t, ok)
+	})
+}
+
+// Le prédicat d'arrêt : ce qu'il rend décide si un mail part. Une base muette rend « bloqué » ET l'erreur. Les règles elles-mêmes
+// (levée, opposition, réponse plus récente) se jouent sur une vraie base : internal/veridian/sharedspace/boot.
+func TestVeridianContactReplyRepository_Bloque(t *testing.T) {
+	ctx := context.Background()
+	const ws = "ws1"
+
+	for _, attendu := range []bool{true, false} {
+		wsRepo, repo, mock, db, cleanup := setupContactReplyTest(t)
+		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
+		mock.ExpectQuery(regexp.QuoteMeta(RequeteBloque())).WithArgs("prospect@acme.fr").
+			WillReturnRows(sqlmock.NewRows([]string{"bloque"}).AddRow(attendu))
+		ok, err := repo.Bloque(ctx, ws, " Prospect@ACME.fr ")
+		require.NoError(t, err)
+		assert.Equal(t, attendu, ok)
+		assert.NoError(t, mock.ExpectationsWereMet())
+		cleanup()
+	}
+
+	t.Run("requête en échec : bloqué, et l'erreur remonte", func(t *testing.T) {
+		wsRepo, repo, mock, db, cleanup := setupContactReplyTest(t)
+		defer cleanup()
+		wsRepo.EXPECT().GetConnection(ctx, ws).Return(db, nil)
+		mock.ExpectQuery(`SELECT`).WillReturnError(errors.New("db down"))
+		ok, err := repo.Bloque(ctx, ws, "a@b.io")
+		require.Error(t, err)
+		assert.True(t, ok, "une base muette ne laisse jamais partir un mail")
+	})
+
+	t.Run("espace injoignable : bloqué, et l'erreur remonte", func(t *testing.T) {
+		wsRepo, repo, _, _, cleanup := setupContactReplyTest(t)
+		defer cleanup()
+		wsRepo.EXPECT().GetConnection(ctx, ws).Return(nil, errors.New("injoignable"))
+		ok, err := repo.Bloque(ctx, ws, "a@b.io")
+		require.Error(t, err)
+		assert.True(t, ok)
 	})
 }
 

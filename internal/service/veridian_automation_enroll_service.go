@@ -103,7 +103,7 @@ func (s *VeridianAutomationEnrollService) Enroll(
 			resp.Skipped++
 			resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 				Email:  email,
-				Status: "already_active",
+				Status: domain.VeridianEnrollAlreadyActive,
 			})
 			continue
 		}
@@ -128,7 +128,7 @@ func (s *VeridianAutomationEnrollService) Enroll(
 			resp.Failed++
 			resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 				Email:  email,
-				Status: "error",
+				Status: domain.VeridianEnrollError,
 				Error:  err.Error(),
 			})
 			continue
@@ -137,7 +137,7 @@ func (s *VeridianAutomationEnrollService) Enroll(
 			resp.Skipped++
 			resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 				Email:  email,
-				Status: "already_done",
+				Status: domain.VeridianEnrollAlreadyDone,
 			})
 			continue
 		}
@@ -145,7 +145,7 @@ func (s *VeridianAutomationEnrollService) Enroll(
 		resp.Enrolled++
 		resp.Results = append(resp.Results, domain.VeridianEnrollResult{
 			Email:  email,
-			Status: "enrolled",
+			Status: domain.VeridianEnrollEnrolled,
 		})
 	}
 

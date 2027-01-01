@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -87,4 +88,18 @@ func itoaTest(n int) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+// Les statuts sont lus par la console, la CLI et des clients d'API : les renommer les casse en silence.
+func TestVeridianEnrollStatuts_ContratPublic(t *testing.T) {
+	b, err := json.Marshal([]VeridianEnrollResult{{Email: "a@x.fr", Status: VeridianEnrollEnrolled}, {Email: "b@x.fr", Status: VeridianEnrollAlreadyActive},
+		{Email: "c@x.fr", Status: VeridianEnrollAlreadyDone}, {Email: "d@x.fr", Status: VeridianEnrollError, Error: "x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"email":"a@x.fr","status":"enrolled"},{"email":"b@x.fr","status":"already_active"},` +
+		`{"email":"c@x.fr","status":"already_done"},{"email":"d@x.fr","status":"error","error":"x"}]`
+	if string(b) != want {
+		t.Fatalf("contrat changé :\n%s\n%s", b, want)
+	}
 }

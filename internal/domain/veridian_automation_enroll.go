@@ -24,19 +24,27 @@ type VeridianEnrollContactsRequest struct {
 	ContactEmails []string `json:"contact_emails"`
 }
 
+// Statuts d'une inscription. Contrat public (API, CLI, console) : ne pas renommer.
+const (
+	VeridianEnrollEnrolled      = "enrolled"       // un passage a vraiment été créé
+	VeridianEnrollAlreadyActive = "already_active" // déjà en cours, ou son mail attend dans la file
+	VeridianEnrollAlreadyDone   = "already_done"   // séquence « une seule fois » déjà suivie : rien n'est créé
+	VeridianEnrollError         = "error"
+)
+
 // VeridianEnrollResult reports the outcome for a single contact email.
 type VeridianEnrollResult struct {
 	Email  string `json:"email"`
-	Status string `json:"status"` // "enrolled", "already_active", "already_done" (séquence « une seule fois » déjà suivie) ou "error"
+	Status string `json:"status"` // VeridianEnrollEnrolled, AlreadyActive, AlreadyDone ou Error
 	Error  string `json:"error,omitempty"`
 }
 
 // VeridianEnrollContactsResponse aggregates the per-contact outcomes.
 type VeridianEnrollContactsResponse struct {
-	Enrolled int                    `json:"enrolled"`      // newly enrolled contacts
-	Skipped  int                    `json:"skipped"`       // already active or already done (no-op)
-	Failed   int                    `json:"failed"`        // per-contact errors
-	Results  []VeridianEnrollResult `json:"results"`       // one entry per requested email
+	Enrolled int                    `json:"enrolled"` // newly enrolled contacts
+	Skipped  int                    `json:"skipped"`  // already active or already done (no-op)
+	Failed   int                    `json:"failed"`   // per-contact errors
+	Results  []VeridianEnrollResult `json:"results"`  // one entry per requested email
 }
 
 // maxEnrollBatch caps the number of contacts enrolled in a single call to keep the

@@ -87,6 +87,27 @@ func TestVeridianAutomationEnrollHandler_POST_HappyPath(t *testing.T) {
 	assert.Equal(t, "enrolled", resp.Results[0].Status)
 }
 
+// Séquence « une seule fois » déjà suivie : la route répond 200, mais ne compte aucune inscription et le dit.
+func TestVeridianAutomationEnrollHandler_DejaSuivie_NAnnoncePasInscrit(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h, repo, authSvc := newEnrollHandler(ctrl)
+	auto := liveAuto()
+	auto.Trigger.Frequency = domain.TriggerFrequencyOnce
+	passe := &domain.ContactAutomation{ID: "p1", Status: domain.ContactAutomationStatusCompleted}
+	authSvc.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws1").Return(context.Background(), &domain.User{}, writeWorkspace(), nil)
+	repo.EXPECT().GetByID(gomock.Any(), "ws1", "auto1").Return(auto, nil)
+	repo.EXPECT().GetContactAutomationByEmail(gomock.Any(), "ws1", "auto1", "a@example.com").Return(passe, nil).Times(2)
+	repo.EXPECT().EnrollContact(gomock.Any(), "ws1", "auto1", "root1", "a@example.com", domain.TriggerFrequencyOnce).Return(nil)
+
+	r := httptest.NewRequest(http.MethodPost, "/api/automations.enroll",
+		bytes.NewReader([]byte(`{"workspace_id":"ws1","automation_id":"auto1","contact_emails":["a@example.com"]}`)))
+	rec := httptest.NewRecorder()
+	h.handleEnroll(rec, r)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"enrolled":0,"skipped":1,"failed":0,"results":[{"email":"a@example.com","status":"already_done"}]}`, rec.Body.String())
+}
+
 func TestVeridianAutomationEnrollHandler_GET_405(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
