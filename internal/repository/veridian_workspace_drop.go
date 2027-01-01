@@ -63,6 +63,9 @@ func VeridianWorkspaceIDFromDBName(prefix, dbName string) string {
 // l'interface étroite veridianForceDropper). DROP la base du workspace avec FORCE.
 // Idempotent (IF EXISTS), best-effort sur revoke/terminate (cf. doc du helper).
 func (r *workspaceRepository) VeridianForceDropDatabase(ctx context.Context, workspaceID string, log logger.Logger) error {
+	if done, err := r.veridianSharedErase(ctx, workspaceID); done || err != nil { // fiche 119 : ses lignes, pas une base
+		return err
+	}
 	dbName := VeridianWorkspaceDBName(r.dbConfig.Prefix, workspaceID)
 	// Ferme le pool de connexions de ce workspace côté app AVANT le DROP (réduit
 	// les backends que le FORCE devra tuer ; non bloquant si ça échoue).

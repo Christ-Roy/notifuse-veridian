@@ -28,6 +28,7 @@ Réponse : `{action, rejoue, simulation, resultat}`. Aucun champ inconnu n'est a
 - `listes.lister` `{}` : `resultat.lists [{id, name, starts_sequence}]` (200 au plus). Lecture, sans `Idempotency-Key`.
 - `listes.creer` `{id (1 à 32 lettres ou chiffres), name}` : privée, sans double opt-in. `resultat {id, name, existait}` ; même id et même nom = rendue ;
   même id, autre nom = 409.
+- `listes.retirer` (portée `notifuse:listes.retirer`, `app:prospection` seule) : retire d'une liste ce que Prospection y avait mis. Fiche 126.
 - `contacts.lire` (portée `notifuse:contacts.lire`) `{emails (1 à 50)}` : `resultat.contacts [{email, existe, listes [{id, name, status}], bloque
   (desinscrit, rebond, plainte ou null), a_repondu, sequences_en_cours [{id, name}], dernier_envoi}]`, dans l'ordre demandé. Lecture ; droits contacts,
   listes, séquences et historique de l'utilisateur. Route `POST /api/veridian/contacts.state`, CLI `contacts:state`.

@@ -32,6 +32,9 @@ type Manager struct {
 type defaultConnector struct{}
 
 func (c *defaultConnector) connectToWorkspace(cfg *config.DatabaseConfig, workspaceID string) (*sql.DB, error) {
+	if workspaceID == veridianSharedID { // === Veridian patch (fiche 119) ===
+		return veridianOpenShared(cfg)
+	}
 	// Replace hyphens with underscores for PostgreSQL compatibility
 	safeID := strings.ReplaceAll(workspaceID, "-", "_")
 	dbName := fmt.Sprintf("%s_ws_%s", cfg.Prefix, safeID)
@@ -221,6 +224,9 @@ func (m *Manager) executeMigration(ctx context.Context, cfg *config.Config, db *
 		workspaces, err := m.getAllWorkspaces(ctx, db)
 		if err != nil {
 			return fmt.Errorf("failed to get workspaces: %w", err)
+		}
+		if workspaces, err = veridianWithShared(ctx, db, workspaces); err != nil { // === Veridian patch (fiche 119) ===
+			return err
 		}
 
 		for _, workspace := range workspaces {

@@ -604,6 +604,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/reconcile.resolve` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:resolve` | `reconcile_resolve` |
 | POST | `/api/veridian/reconcile.run` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:run` | `reconcile_run` |
 | POST | `/api/veridian/reservoir.activate` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:activate` | `reservoir_activate` |
+| POST | `/api/veridian/reservoir.detach` | `internal/veridian/reservoir/handler.go` | exemption : Retrait d'une liste de ce qu'une app y avait mis : appelée par l'action listes.retirer, avec l'app lue dans le jeton du Hub. À la main, un contact se retire par contactLists.removeContact. Fiche 126. | — |
 | GET | `/api/veridian/reservoir.lists` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:lists` | `reservoir_lists` |
 | GET | `/api/veridian/reservoir.summary` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:status` | `reservoirs_status` |
 | * | `/api/veridian/segments.move` | `internal/veridian/folders/api/handler.go` | `notifuse segments:move` | `segments_move` |

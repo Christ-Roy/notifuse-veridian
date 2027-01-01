@@ -36,7 +36,7 @@ func TestStore_ListOverrides(t *testing.T) {
 
 func TestStore_UpsertOverrideConserveLesValeursNonFournies(t *testing.T) {
 	st, mock := newMockStore(t)
-	mock.ExpectExec(q("ON CONFLICT (class) DO UPDATE SET")).
+	mock.ExpectExec(q("ON CONFLICT ON CONSTRAINT veridian_policy_override_pkey DO UPDATE SET")).
 		WithArgs("ovh", 7, 0.0, 0.0, 0.0, "", "agent").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, st.UpsertOverride(context.Background(), "ws", Override{Class: "ovh", DailyCap: 7, UpdatedBy: "agent"}))
 	require.NoError(t, mock.ExpectationsWereMet())

@@ -99,7 +99,7 @@ func (r *inboundWebhookEventRepository) StoreEvents(ctx context.Context, workspa
 		}
 
 		// Build and execute the SQL for this batch
-		batchSQL := baseSQL + strings.Join(placeholders[:len(currentBatch)], ",") + " ON CONFLICT (id) DO NOTHING"
+		batchSQL := baseSQL + strings.Join(placeholders[:len(currentBatch)], ",") + " ON CONFLICT ON CONSTRAINT inbound_webhook_events_pkey DO NOTHING"
 		_, err = workspaceDB.ExecContext(ctx, batchSQL, args...)
 
 		if err != nil {

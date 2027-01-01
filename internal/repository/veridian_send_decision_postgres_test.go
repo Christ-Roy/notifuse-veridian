@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -152,4 +153,25 @@ func TestVeridianSendDecisionRepository_InsertSQLUsesNullsForEmptyFields(t *test
 
 func TestNewVeridianSendDecisionRepository_Constructor(t *testing.T) {
 	assert.NotNil(t, NewVeridianSendDecisionRepository(nil))
+}
+
+// Base partagée (fiche 119) : retirer une semaine du journal la retirerait à TOUS les espaces. La passe d'un espace n'y touche donc jamais ;
+// placement illisible, elle s'abstient aussi.
+func TestVeridianSendDecisionRepository_MaintainNeverTouchesSharedPartitions(t *testing.T) {
+	db := lot1TestDB(t)
+	clock := time.Now().UTC()
+	old := clock.Add(-45 * 24 * time.Hour)
+	ctx := context.Background()
+	require.NoError(t, journaldecisions.Ensure(ctx, db, old, 1))
+	partition := journaldecisions.PartitionName(journaldecisions.WeekStart(old))
+	reste := func() (n int) {
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM pg_class WHERE relname = $1`, partition).Scan(&n))
+		return n
+	}
+	for nom, p := range map[string]placement{"partagé": {shared: true}, "illisible": {err: errors.New("panne")}} {
+		(&veridianSendDecisionRepository{workspaceRepo: p, now: func() time.Time { return clock }}).maintain(ctx, "ws", db)
+		assert.Equal(t, 1, reste(), nom)
+	}
+	(&veridianSendDecisionRepository{workspaceRepo: placement{}, now: func() time.Time { return clock }}).maintain(ctx, "ws", db)
+	assert.Equal(t, 0, reste(), "base dédiée : la passe retire la semaine échue, comme avant")
 }

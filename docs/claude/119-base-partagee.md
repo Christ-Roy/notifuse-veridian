@@ -53,7 +53,9 @@ et le verrou de migration entre copies (`d693563e2`).
 1. Ce qui sert dans les deux cas : les entrées réexaminées en boucle (échelle de réveils, `veridian_wake_ladder.go`),
    puis l'échéancier et l'équité entre clients.
 2. L'enrobage de contexte sur les 238 sites, encore sur les bases séparées : aucun changement visible, prépare A.
-3. Le schéma partagé en expand : colonnes, clés composites, politiques créées, test de fuite.
+3. Le schéma partagé : colonnes, clés composites, politiques créées, test de fuite. **Écart du 01/01/2027 :** les bases
+   existantes ne sont PAS modifiées (ni clé, ni réécriture, ni verrou sur les grosses tables des clients). Seule la base
+   partagée a ce schéma, produit depuis le schéma actuel ; un espace en change au moment de son déplacement.
 4. Les nouveaux inscrits naissent dans la base partagée.
 5. Les espaces existants migrent un par un, les plus petits d'abord, comparaison par clé avant et après, jamais
    pendant une campagne en cours.
@@ -77,3 +79,50 @@ budget de connexions réécrit et mesuré, migration de volume répétée sur un
 - Ouverture de fenêtre : chaque entrée garde un décalage stable de 0 à 20 min (`veridianWindowOpeningSpread`), au lieu
   que 14 000 se réveillent à la même seconde.
 - Une part par espace existe déjà : une base et un lot par espace, en parallèle sous `WorkerCount` (worker.go).
+
+## Étape 2 : le contexte sous la porte commune (01/01/2027)
+Robert, 01/01/2027 : « je comprend pas ce que attend notifuse pour qu'il face du vrai multitenant scalable on attend la
+catastrophe pour réagir ? ». Mesuré ce jour : 35 espaces, 57 tables d'espace, 227 appels, tous par `GetWorkspaceConnection`.
+- Le contexte ne se pose pas site par site : `internal/veridian/tenantdb` le pose **sous** le `*sql.DB` rendu. Aucun site
+  modifié, aucun oubli possible.
+- **Coût mesuré d'abord** : Mail est à 5 à 9 ms de sa base principale (pointes au-delà de 40 ms). Une transaction par
+  requête (`BEGIN`, `SET LOCAL`, `COMMIT`) ajoutait deux allers-retours, soit 10 à 18 ms : écrite, testée, abandonnée.
+  - Base dédiée : la connexion ne sert qu'un espace et naît avec (`WithContext`, réglage dans le DSN). Coût nul.
+  - Base partagée : `Pool.Workspace` rend un `*sql.DB` sans connexion à lui ; une vraie connexion est empruntée le temps
+    d'une requête ou d'une transaction, et mise à l'espace par `SET` seulement si elle en portait un autre. Au plus un
+    aller-retour, aucune transaction ouverte pendant une lecture (piège b sans objet). Le contrat de coût est un test.
+- **Le réglage vit donc sur la SESSION, plus sur la transaction** (écart avec la règle « SET LOCAL » plus haut). Ce qui le
+  rend sûr : l'espace porté est retenu dans le même objet que la connexion, le pool nu n'est jamais rendu, un réglage
+  refusé ou une connexion abîmée la fait jeter. 🔴 **Jamais de répartiteur en mode transaction** (PgBouncer, Pooler CNPG)
+  devant cette base : il ferait passer la session du serveur d'un client à l'autre sans que la porte le sache.
+- Interrupteur `VERIDIAN_TENANT_CONTEXT=on` (valeurs k8s) pour les bases dédiées : retour en arrière sans nouvelle image.
+- Relevé du 01/01/2027 : aucun `CONCURRENTLY`, `LISTEN` ni `VACUUM` à l'exécution ; les verrous de session (chef, création
+  et suppression d'un espace) vivent sur la base système ; 178 boucles de lecture relues, aucune n'envoie ni n'appelle une API.
+- Limite réelle : 25 espaces vivants sur 35 (10 supprimés ne tiennent rien). 50 connexions par exemplaire, moins 6 système
+  et 2 libres : 42 espaces vivants. Secours : 65 par exemplaire et 195 au rôle, ensemble (57 espaces).
+- **`ON CONFLICT`** (demande de l'infra, 01/01/2027 : aucune réécriture de SQL à la volée). Une requête d'espace écrit
+  `ON CONFLICT ON CONSTRAINT <nom>` : même nom dans les deux schémas, seules les colonnes de la contrainte changent. 32
+  requêtes et fonctions converties, noms vérifiés identiques dans les 36 bases de production. Deux visaient un index unique
+  partiel (`veridian_mail_message`) : `ON CONFLICT DO NOTHING` sans cible, puis un `UPDATE` pour la capture. Garde :
+  `internal/veridian/tenantdb/onconflict_test.go`, qui refuse toute cible en colonnes sur une table d'espace.
+
+## « Client + domaine + sortie » : aucune clé à changer (01/01/2027)
+
+Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, un domaine peut avoir 2 IP. `sortie` : texte stable
+`^[a-z0-9-]{1,32}$`, jamais l'adresse IP, `defaut` pour l'existant.
+- **Plafond du jour** : dans `veridian_daily_quota_counters`, `sender_domain` porte la PORTÉE du compteur (domaine, profil, séquence selon
+  `quota_kind`). Le plafond par sortie sera une portée de plus (`quota_kind = 'sortie'`, portée `domaine|sortie`), réservée EN PLUS de
+  celle du domaine, qui reste le total toutes sorties confondues. Une deuxième IP ne double donc rien.
+  Les deux réservations réussissent ensemble ou pas du tout : un envoi refusé par le domaine ne consomme pas la sortie (infra, 01/01).
+- **`veridian_sending_domain`** (base système, pas la base partagée) porte la clé DKIM du domaine : une ligne par sortie ferait deux clés,
+  donc un DNS de plus chez le client. Les sorties d'un domaine iront dans une table à part (espace, domaine, sortie).
+- **Le fil garde sa sortie** : une colonne sur l'envoi et sur le contact, ajoutée avec le branchement du moteur.
+- **Garde** : `sharedschema/sortie_test.go` lit toutes les clés uniques au catalogue et rougit sur une clé neuve à domaine sans sortie.
+
+## Ouvrir la base d'un espace à la main (01/01/2027)
+
+- **Jamais `notifuse_ws_<id>` en dur** : un espace placé n'a pas cette base. Préproduction : `scripts/e2e/base_espace.py` lit le placement et
+  prend l'identité de `notifuse_app` avec le contexte de l'espace. L'administrateur ignore la protection par client : sa requête toucherait tous les espaces.
+- **Avant le premier espace partagé en production** : les tâches `~/all-cron/notifuse/` lisent encore `notifuse_ws_<id>`. `boites-refusees.sh` le fait
+  pour TOUS les espaces vivants (elle dirait « illisible ») ; `doublons-*`, `pieges.py`, `reserve-prospects.py`, `reclasser-refus.py` à relire aussi.
+- Scripts morts depuis la sortie de Nomad et de Docker (à retirer) : `cold-cap-par-infra.sh`, `cold-warmup-total.sh`, `gmail-multi-profile-sink.sh`, `reponse-recue-staging.py`.

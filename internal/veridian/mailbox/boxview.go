@@ -121,7 +121,7 @@ func (s *Store) BoxSetFlags(ctx context.Context, ws, profileID, id string, flags
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO veridian_mail_box_flag (profile_id, message_id, flags, hidden, updated_at)
 		SELECT $1::varchar, m.id, $3, COALESCE($4, FALSE), NOW() FROM veridian_mail_message m WHERE m.id = $2 AND m.profile_id = $1::text
-		ON CONFLICT (profile_id, message_id) DO UPDATE SET flags = EXCLUDED.flags,
+		ON CONFLICT ON CONSTRAINT veridian_mail_box_flag_pkey DO UPDATE SET flags = EXCLUDED.flags,
 			hidden = COALESCE($4, veridian_mail_box_flag.hidden), updated_at = NOW()`,
 		profileID, id, pq.Array(nonNilStr(flags)), hidden)
 	return err
@@ -230,7 +230,7 @@ func (s *Store) BoxMove(ctx context.Context, ws, profileID, id string, flags []s
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_mail_box_flag (profile_id, message_id, flags, hidden, junk, updated_at)
 		VALUES ($1, $2, $3, $4, $5, NOW())
-		ON CONFLICT (profile_id, message_id) DO UPDATE SET flags = EXCLUDED.flags, hidden = EXCLUDED.hidden, junk = EXCLUDED.junk, updated_at = NOW()`,
+		ON CONFLICT ON CONSTRAINT veridian_mail_box_flag_pkey DO UPDATE SET flags = EXCLUDED.flags, hidden = EXCLUDED.hidden, junk = EXCLUDED.junk, updated_at = NOW()`,
 		profileID, id, pq.Array(nonNilStr(flags)), hidden, junk); err != nil {
 		return err
 	}

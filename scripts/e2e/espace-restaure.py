@@ -16,6 +16,8 @@ sys.path.insert(0, ICI)
 import jeton_admin_hub  # noqa: E402
 from hub_session import CompteTest  # noqa: E402
 
+import base_espace  # même dossier
+
 TABLES = {105: "veridian_box_repair", 106: "veridian_box_refusal"}
 NUMEROS = ",".join(map(str, TABLES))
 faux = []
@@ -56,6 +58,8 @@ def statut(ws):
 def jouer(ws):
     if not re.fullmatch(r"tst[0-9a-f]{6,}", ws):
         raise RuntimeError(f"{ws} n'est pas un espace jetable")
+    if base_espace.est_partage(ws):  # ce test retire des TABLES : dans la base partagée, celles de tout le monde
+        raise RuntimeError(f"{ws} vit dans la base partagée : sans objet, prendre un espace qui a sa propre base")
     pleine = ({n: True for n in TABLES}, NUMEROS)
     dire(etat(ws) == pleine, "un espace neuf a toutes ses tables")
     code, lu = cli("tenants:soft-delete", ws)

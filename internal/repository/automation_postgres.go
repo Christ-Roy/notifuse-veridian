@@ -513,6 +513,9 @@ func (r *AutomationRepository) CreateAutomationTrigger(ctx context.Context, work
 	if err != nil {
 		return fmt.Errorf("failed to get database connection: %w", err)
 	}
+	if done, err := r.veridianPoserPartage(ctx, db, workspaceID, automation); done { // === Veridian patch (fiche 119) ===
+		return err
+	}
 	return r.createAutomationTrigger(ctx, db, automation)
 }
 
@@ -521,6 +524,9 @@ func (r *AutomationRepository) CreateAutomationTrigger(ctx context.Context, work
 func (r *AutomationRepository) CreateAutomationTriggerTx(ctx context.Context, tx *sql.Tx, workspaceID string, automation *domain.Automation) error {
 	if tx == nil {
 		return fmt.Errorf("transaction is required")
+	}
+	if done, err := r.veridianPoserPartage(ctx, tx, workspaceID, automation); done { // === Veridian patch (fiche 119) ===
+		return err
 	}
 	return r.createAutomationTrigger(ctx, tx, automation)
 }
@@ -561,6 +567,9 @@ func (r *AutomationRepository) DropAutomationTrigger(ctx context.Context, worksp
 	if err != nil {
 		return fmt.Errorf("failed to get database connection: %w", err)
 	}
+	if done, err := r.veridianRetirerPartage(ctx, db, workspaceID, automationID); done { // === Veridian patch (fiche 119) ===
+		return err
+	}
 	return r.dropAutomationTrigger(ctx, db, automationID)
 }
 
@@ -568,6 +577,9 @@ func (r *AutomationRepository) DropAutomationTrigger(ctx context.Context, worksp
 func (r *AutomationRepository) DropAutomationTriggerTx(ctx context.Context, tx *sql.Tx, workspaceID, automationID string) error {
 	if tx == nil {
 		return fmt.Errorf("transaction is required")
+	}
+	if done, err := r.veridianRetirerPartage(ctx, tx, workspaceID, automationID); done { // === Veridian patch (fiche 119) ===
+		return err
 	}
 	return r.dropAutomationTrigger(ctx, tx, automationID)
 }

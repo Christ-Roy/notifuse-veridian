@@ -12,7 +12,7 @@ une brique neuve = une fiche + une ligne d'index.
 1. **Zéro contournement (règle d'or, Robert, 10/06).** Jamais de
    cron bricolé, de store parallèle ou de job maison pour éviter l'API/la DB réelle de
    l'app. Un blocage (accès, credential) se débloque via le lead, il ne se contourne
-   pas. Détail : CLAUDE.md racine `veridian-platform`.
+   pas.
 2. **Ne jamais patcher un fichier upstream Notifuse.** Tout code Veridian vit dans des
    fichiers `veridian_*.go` au même niveau que l'upstream (code existant). Un handler à
    étendre se wrappe, il ne se modifie pas en place. → `02`
@@ -38,8 +38,7 @@ une brique neuve = une fiche + une ligne d'index.
    `canary*` et clients réels toujours exclus. → `39`, `40`
 6. **Une cellule de la matrice HMAC cross-app ne se modifie jamais sans lire le code
    des deux parties** (Notifuse ET Hub). Le canonical string diverge selon le sens du
-   flux pour le même secret — une doc qui contredit le code a déjà coûté une session
-   P0 (2026-05-25). → `46`
+   flux pour le même secret. → `46`
 7. **Promotion prod : l'agent propriétaire de Notifuse tranche, pas Robert** (🟢 CI
    verte / 🟡 smoke staging / 🔴 E2E on-premise / 💀 irréversible = SEUL tier qui demande
    go/stop à Robert). Auto-promotion : `[risk:low]` en 1re ligne du commit, ou
@@ -84,6 +83,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `47` pricing — source de vérité
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25)
+- `129` **événements Hub** : `origine`, `message.classified`, rejeu
 
 **CI, tests, déploiement**
 - `48` constitution CI — règles non négociables (tiers de promotion prod)
@@ -135,6 +135,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `123` **échec de notre côté** : essai rendu, boîte refusée (535) retenue ; **lecture refusée** visible, réparable
 - `124` **adresses mortes** communes à tous les espaces, route ODH
 - `125` **réserve de prospects** : avance par client, recharge, alerte
+- `126` **liste reliée à un segment** : `listes.retirer`, origine par app
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel

@@ -288,7 +288,6 @@ func TestWorkspaceRepository_VeridianWorkspaceDBExists(t *testing.T) {
 	assert.False(t, exists)
 }
 
-
 // === Durcissement 2026-10-04 (audit sécurité, race wipe/recréation) ===
 //
 // VeridianAcquireWorkspaceLock prend le MÊME advisory lock Postgres nommé
@@ -371,4 +370,14 @@ func TestWorkspaceRepository_VeridianAcquireWorkspaceLock_KeyFormatMatchesCreate
 	require.NoError(t, err, "VeridianAcquireWorkspaceLock must use EXACTLY the canonical key format expected by sqlmock's WithArgs above")
 	release()
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Un espace de la base partagée n'a pas de base : il est marqué, ses connexions ferment, et AUCUN DROP DATABASE ne part.
+func TestWorkspaceRepository_VeridianForceDropDatabase_SharedSpaceIsMarked(t *testing.T) {
+	basePartagee(t, "")
+	r, mock, g := depotPartage(t)
+	mock.ExpectExec(`UPDATE veridian_espace_partage SET etat = 'efface'`).WithArgs("xyz").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, r.VeridianForceDropDatabase(context.Background(), "xyz", nil))
+	require.NoError(t, mock.ExpectationsWereMet())
+	assert.Equal(t, []string{"xyz"}, g.fermes)
 }

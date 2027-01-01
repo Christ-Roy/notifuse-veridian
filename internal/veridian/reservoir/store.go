@@ -263,7 +263,7 @@ func (s *Store) TransactionalTemplates(ctx context.Context, ws, automationID str
 const subscribeSQL = `
 	INSERT INTO contact_lists (email, list_id, status, created_at, updated_at, deleted_at)
 	SELECT e, l, 'active', NOW(), NOW(), NULL FROM unnest($1::text[]) e CROSS JOIN unnest($2::text[]) l
-	ON CONFLICT (email, list_id) DO UPDATE SET status = 'active', updated_at = NOW(), deleted_at = NULL
+	ON CONFLICT ON CONSTRAINT contact_lists_pkey DO UPDATE SET status = 'active', updated_at = NOW(), deleted_at = NULL
 	WHERE contact_lists.status NOT IN ('unsubscribed', 'bounced', 'complained') AND (contact_lists.status <> 'active' OR contact_lists.deleted_at IS NOT NULL)`
 
 // Subscribe inscrit des adresses à des listes ; rend le nombre de lignes écrites.

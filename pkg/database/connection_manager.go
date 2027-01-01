@@ -12,7 +12,6 @@ import (
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database"
-	"github.com/Notifuse/notifuse/pkg/pgdial"
 )
 
 // pingHealthCheckTimeout caps the GetWorkspaceConnection pool health check.
@@ -71,6 +70,11 @@ type connectionManager struct {
 	poolAccessTimes     map[string]time.Time // workspaceID -> last access time
 	maxConnections      int
 	maxConnectionsPerDB int
+
+	// === Veridian patch (fiche 119) === espaces de la base partagee (veridian_shared.go).
+	sharedOnce sync.Once
+	shared     *sharedSide
+	sharedErr  error
 }
 
 var (
@@ -150,6 +154,11 @@ func (cm *connectionManager) GetWorkspaceConnection(ctx context.Context, workspa
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	default:
+	}
+
+	// === Veridian patch (fiche 119) === espace de la base partagee : pas de pool a lui.
+	if db, err := cm.veridianSharedDB(ctx, workspaceID); db != nil || err != nil {
+		return db, err
 	}
 
 	// Check if we already have a connection pool for this workspace
@@ -304,7 +313,8 @@ func (cm *connectionManager) createWorkspacePool(ctx context.Context, workspaceI
 	// Open connection pool
 	// === Veridian patch (09/11/2026, fiche 81) === transport durci (TCP_USER_TIMEOUT + keepalive) :
 	// une connexion morte apres une bascule de la grappe ne bloque plus une requete 15 min.
-	db, err := pgdial.Open("postgres", dsn)
+	// === Veridian patch (01/01/2027, fiche 119) === chaque requete porte app.workspace_id, pose sous le pool.
+	db, err := openWorkspacePool(dsn, workspaceID)
 	if err != nil {
 		// Don't include dsn in error (contains password)
 		return nil, fmt.Errorf("failed to open connection to workspace %s: %w", workspaceID, err)
@@ -448,6 +458,7 @@ func (cm *connectionManager) closeLRUIdlePools(count int) int {
 
 // CloseWorkspaceConnection closes a specific workspace connection pool
 func (cm *connectionManager) CloseWorkspaceConnection(workspaceID string) error {
+	cm.veridianSharedForget(workspaceID) // === Veridian patch (fiche 119) ===
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 
@@ -522,6 +533,10 @@ func (cm *connectionManager) Close() error {
 		}
 		delete(cm.workspacePools, workspaceID)
 		delete(cm.poolAccessTimes, workspaceID)
+	}
+
+	if err := cm.veridianSharedClose(); err != nil { // === Veridian patch (fiche 119) ===
+		errors = append(errors, err)
 	}
 
 	// Note: systemDB is closed by the application

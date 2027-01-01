@@ -327,6 +327,9 @@ func (r *workspaceRepository) WithWorkspaceTransaction(ctx context.Context, work
 }
 
 func (r *workspaceRepository) CreateDatabase(ctx context.Context, workspaceID string) error {
+	if done, err := r.veridianSharedBorn(ctx, workspaceID); done || err != nil { // === Veridian patch (fiche 119) ===
+		return err
+	}
 	// Use the utility function to ensure the database exists and initialize it
 	if err := database.EnsureWorkspaceDatabaseExists(r.dbConfig, workspaceID); err != nil {
 		return err
@@ -335,6 +338,9 @@ func (r *workspaceRepository) CreateDatabase(ctx context.Context, workspaceID st
 }
 
 func (r *workspaceRepository) DeleteDatabase(ctx context.Context, workspaceID string) error {
+	if done, err := r.veridianSharedErase(ctx, workspaceID); done || err != nil { // === Veridian patch (fiche 119) ===
+		return err
+	}
 	// Replace hyphens with underscores for PostgreSQL compatibility
 	safeID := strings.ReplaceAll(workspaceID, "-", "_")
 	dbName := fmt.Sprintf("%s_ws_%s", r.dbConfig.Prefix, safeID)

@@ -1,0 +1,26 @@
+-- Base partagée de Mail (fiche 119). À jouer UNE fois par un administrateur de la grappe, sur la base « postgres » :
+--   psql -v ON_ERROR_STOP=1 -v proprietaire=notifuse -v limite=90 -f creer.sql
+-- Le mot de passe de notifuse_app se pose à part (\password notifuse_app), jamais dans ce fichier ni sur la ligne de commande.
+-- Les tables, l'isolation et les droits sont posés par Mail lui-même à son démarrage (internal/veridian/sharedspace/boot).
+--
+-- JAMAIS de répartiteur en mode transaction (PgBouncer, Pooler CNPG) devant cette base : l'espace de chaque client est porté par la
+-- SESSION PostgreSQL. Un tel répartiteur ferait passer une session d'un client à l'autre sans que Mail le sache.
+\set ON_ERROR_STOP on
+
+-- Rôle applicatif : ni propriétaire, ni superutilisateur, ni BYPASSRLS. Mail refuse de démarrer la base s'il a l'un des trois.
+SELECT 'CREATE ROLE notifuse_app LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'notifuse_app') \gexec
+ALTER ROLE notifuse_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT CONNECTION LIMIT :limite;
+
+SELECT 'CREATE DATABASE notifuse_partagee OWNER ' || quote_ident(:'proprietaire') WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'notifuse_partagee') \gexec
+REVOKE ALL ON DATABASE notifuse_partagee FROM PUBLIC;
+GRANT CONNECT ON DATABASE notifuse_partagee TO notifuse_app;
+SELECT 'GRANT CONNECT ON DATABASE notifuse_partagee TO pgsaas_mon' WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pgsaas_mon') \gexec
+
+\connect notifuse_partagee
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO :"proprietaire";
+
+-- Contrôle : une ligne, toutes les colonnes à « f », sinon rien ne doit s'y brancher.
+SELECT rolsuper AS superutilisateur, rolbypassrls AS contourne_rls, rolcreatedb AS cree_des_bases,
+	pg_has_role('notifuse_app', :'proprietaire', 'MEMBER') AS membre_du_proprietaire
+FROM pg_roles WHERE rolname = 'notifuse_app';

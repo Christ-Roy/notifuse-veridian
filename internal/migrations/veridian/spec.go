@@ -60,12 +60,9 @@ var Reserved = map[int]string{
 	104: "Mortes",
 	105: "Lecture",
 	106: "Lecture",
-	// 107 : lot « Actions » de feat/listes-retirer (fiche 126), pas encore fusionné.
-	107: "Actions",
-	// 108 et 109 : réservés par d'autres branches (lots non visibles ici) ; à remplacer par leur lot au merge.
-	108: "Reserve",
-	109: "Reserve",
-	110: "EvHub",
+	107: "Actions", // fiche 126
+	108: "Partage", // fiche 119 ; 109 : suivi (fiche 127)
+	110: "EvHub",   // fiche 129
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une

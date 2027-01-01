@@ -1281,7 +1281,7 @@ func (r *contactRepository) BulkUpsertContacts(ctx context.Context, workspaceID 
 	// For updates, we only update fields that were provided (non-null in the import)
 	// This preserves the merge behavior from the single upsert
 	queryBuilder.WriteString(`
-	ON CONFLICT (email) DO UPDATE SET
+	ON CONFLICT ON CONSTRAINT contacts_pkey DO UPDATE SET
 		external_id = CASE WHEN EXCLUDED.external_id IS NOT NULL THEN EXCLUDED.external_id ELSE contacts.external_id END,
 		timezone = CASE WHEN EXCLUDED.timezone IS NOT NULL THEN EXCLUDED.timezone ELSE contacts.timezone END,
 		language = CASE WHEN EXCLUDED.language IS NOT NULL THEN EXCLUDED.language ELSE contacts.language END,

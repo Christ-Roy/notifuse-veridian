@@ -293,7 +293,7 @@ func (r *MessageHistoryRepository) Upsert(ctx context.Context, workspaceID strin
 			$17, $18, $19, $20, $21,
 			$22, $23, $24, NULLIF($25, ''), NULLIF(lower($26), ''), NULLIF(lower($27), ''), NULLIF($28, ''), NULLIF($29, '')
 		)
-		ON CONFLICT (id) DO UPDATE SET
+		ON CONFLICT ON CONSTRAINT message_history_pkey DO UPDATE SET
 			sent_at = EXCLUDED.sent_at,
 			failed_at = EXCLUDED.failed_at,
 			status_info = EXCLUDED.status_info,
