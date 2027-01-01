@@ -121,13 +121,13 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		}
 	}()
 
-	mort, gele, basculee := false, false, false
+	mort, gele, basculee, garderGel := false, false, false, false
 	bg := context.Background()
 	defer func() {
 		if mort {
 			return // outil mort : rien ne se nettoie, le bail fait le travail
 		}
-		if err != nil && gele && !basculee {
+		if err != nil && gele && !basculee && !garderGel {
 			if derr := degeler(bg, d.DedieeAdm, nom); derr != nil {
 				err = errors.Join(err, fmt.Errorf("DÉGEL ÉCHOUÉ, à lever à la main (espace degeler) : %w", derr))
 			}
@@ -136,6 +136,15 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 			_ = supprimerBail(bg, d.Systeme, d.Ws, outil)
 		}
 	}()
+	// nettoyer : annulation gardée (point 3). Refusée si l'espace est placé ou tenu par un autre outil : rien n'est effacé,
+	// et le gel ne se lève pas (il appartient à l'autre).
+	nettoyer := func() error {
+		e := annulerGarde(bg, db, d.Systeme, d.Ws, outil)
+		if errors.Is(e, ErrNettoyageRefuse) {
+			garderGel = true
+		}
+		return e
+	}
 	arret := func(nom string) bool {
 		if d.etape != nil && d.etape(nom) {
 			mort = true
@@ -173,27 +182,27 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	bilan, rerr := Restaurer(ctx, db, d.Ws, in, Options{Version: version})
 	_ = in.Close()
 	if rerr != nil {
-		err = errors.Join(fmt.Errorf("restauration : %w", rerr), annuler(bg, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("restauration : %w", rerr), nettoyer())
 		return res, err
 	}
 	res.Lignes = bilan.Lignes
 
 	orph, total, oerr := Orphelins(ctx, db, d.Ws)
 	if oerr != nil || total > 0 {
-		err = errors.Join(fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr), annuler(bg, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr), nettoyer())
 		return res, err
 	}
 	rep, cerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
 	if cerr != nil || rep.Verdict != Identique {
 		res.Verdict = rep.Verdict
-		err = errors.Join(fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr), annuler(bg, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr), nettoyer())
 		return res, err
 	}
 	res.Verdict = Identique
 	n, derr := poserDeclencheurs(ctx, d.Dediee, db, d.Ws)
 	res.Declencheurs = n
 	if derr != nil {
-		err = errors.Join(fmt.Errorf("déclencheurs : %w", derr), annuler(bg, db, d.Systeme, d.Ws, false))
+		err = errors.Join(fmt.Errorf("déclencheurs : %w", derr), nettoyer())
 		return res, err
 	}
 
@@ -201,23 +210,35 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, errors.New("outil arrêté avant la bascule (essai)")
 	}
 	if perdu.Load() {
-		err = errors.Join(ErrBailPerdu, annuler(bg, db, d.Systeme, d.Ws, false))
+		err = errors.Join(ErrBailPerdu, nettoyer())
 		return res, err
 	}
 	if berr := basculer(ctx, d.Systeme, d.Ws, outil); berr != nil {
-		err = errors.Join(berr, annuler(bg, db, d.Systeme, d.Ws, false))
-		return res, err
+		posee, lisible := placementPose(bg, d.Systeme, d.Ws)
+		switch {
+		case !lisible:
+			// Placement illisible : on ne touche à RIEN. Le COMMIT a pu passer.
+			garderGel = true
+			return res, fmt.Errorf("non abouti : bascule en erreur (%v) et placement illisible : rien n'est touché, "+
+				"base dédiée %q reste gelée. Geste : lire le placement de %s dans la base système ; posé = bascule faite "+
+				"(ne pas dégeler) ; absent = espace degeler puis relancer", berr, nom, d.Ws)
+		case !posee:
+			// Le COMMIT n'a pas eu lieu : rien n'est posé, on annule ce qui a été copié, gel levé.
+			err = errors.Join(berr, nettoyer())
+			return res, err
+		default:
+			// Placement posé : la bascule a eu lieu malgré l'erreur. On continue comme une bascule réussie.
+		}
 	}
 	basculee = true
 	if d.etape != nil {
 		d.etape("apres_bascule") // essai : l'application écrit déjà dans la base partagée
 	}
-	controle, kerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
-	if kerr != nil || controle.Verdict != Identique {
-		// Le placement est posé : on le retire, le gel reste (la base dédiée ne doit pas reprendre d'écritures).
-		err = errors.Join(fmt.Errorf("contrôle après bascule %s : %v", controle.Verdict, kerr), annuler(bg, db, d.Systeme, d.Ws, true))
-		basculee = false
-		return res, err
+	// Après bascule : plus aucune comparaison, plus de nettoyage, plus de dégel. On relit seulement le placement.
+	if posee, lisible := placementPose(bg, d.Systeme, d.Ws); !lisible || !posee {
+		garderGel = true
+		return res, fmt.Errorf("bascule faite, placement à relire en échec (posé=%v, lisible=%v) : rien n'est effacé, "+
+			"base dédiée %q reste gelée. Geste : vérifier le placement de %s dans la base système", posee, lisible, nom, d.Ws)
 	}
 	res.Retour = fmt.Sprintf("retour arrière : DELETE FROM veridian_espace_partage WHERE workspace_id = '%s' ; "+
 		"effacer les lignes partagées ; espace degeler. La base dédiée %q reste gelée et n'est jamais supprimée.", d.Ws, nom)
@@ -523,18 +544,4 @@ func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db *sql.DB, ws strin
 		return len(autos), fmt.Errorf("%d lignes de déclencheur partagé, %d automations actives", partages, len(autos))
 	}
 	return len(autos), nil
-}
-
-// annuler ramène la base partagée à l'état d'avant. La base dédiée n'est pas touchée.
-func annuler(ctx context.Context, db *sql.DB, systeme *sql.DB, ws string, placed bool) error {
-	var errs []error
-	if placed {
-		if _, err := systeme.ExecContext(ctx, `DELETE FROM veridian_espace_partage WHERE workspace_id = $1`, ws); err != nil {
-			errs = append(errs, fmt.Errorf("retrait du placement : %w", err))
-		}
-	}
-	if _, err := sharedschema.Delete(ctx, db, ws); err != nil {
-		errs = append(errs, fmt.Errorf("effacement des lignes partagées : %w", err))
-	}
-	return errors.Join(errs...)
 }

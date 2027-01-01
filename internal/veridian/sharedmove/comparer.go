@@ -265,7 +265,7 @@ func colonnesDifferentes(ctx context.Context, src Querier, srcWS string, dst Que
 	var diff []string
 	for i, c := range cols {
 		if !sameText(a[i], b[i]) {
-			diff = append(diff, c)
+			diff = append(diff, fmt.Sprintf("%s [source=%s | destination=%s]", c, montrer(a[i]), montrer(b[i])))
 		}
 	}
 	return "colonnes " + strings.Join(diff, ", "), nil
@@ -319,4 +319,16 @@ func contient(liste []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// montrer : une valeur pour un rapport, tronquée à 60 caractères.
+func montrer(v *string) string {
+	if v == nil {
+		return "NULL"
+	}
+	r := []rune(*v)
+	if len(r) > 60 {
+		return string(r[:60]) + "…"
+	}
+	return string(r)
 }

@@ -61,10 +61,16 @@ type Table struct {
 
 // Key : la clé primaire (nil si la table n'en a pas : la comparaison passe alors par le contenu, en multi-ensemble).
 func (t Table) Key() []string {
-	if len(t.PK) == 0 {
+	var out []string
+	for _, k := range t.PK {
+		if k != WorkspaceColumn { // l'identifiant d'espace n'est pas une identité : la base dédiée le porte, la partagée aussi
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
 		return nil
 	}
-	return t.PK
+	return out
 }
 
 // ErrCycle : des clés étrangères bouclent, aucun ordre parents-avant-enfants n'existe.

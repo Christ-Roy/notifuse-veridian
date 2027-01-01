@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 )
 
 // BailStatements : la ligne de bail d'un déplacement, dans la base système. Un gel ne tient que le temps de son bail :
@@ -156,4 +158,49 @@ func LeverGelsExpires(ctx context.Context, sys *sql.DB, adm func(base string) (*
 func supprimerBail(ctx context.Context, sys *sql.DB, ws, outil string) error {
 	_, err := sys.ExecContext(ctx, `DELETE FROM veridian_espace_bail WHERE workspace_id = $1 AND outil = $2`, ws, outil)
 	return err
+}
+
+// ErrNettoyageRefuse : l'espace est placé, ou tenu par un autre outil : le nettoyage n'efface rien.
+var ErrNettoyageRefuse = errors.New("nettoyage refusé : l'espace est placé ou tenu par un autre outil ; rien n'est effacé")
+
+// placementPose relit le placement avec une connexion : posé, et si la lecture a réussi (lisible).
+func placementPose(ctx context.Context, sys *sql.DB, ws string) (posee, lisible bool) {
+	var n int
+	if err := sys.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&n); err != nil {
+		return false, false
+	}
+	return n > 0, true
+}
+
+// annulerGarde efface les lignes copiées de l'espace, SEULEMENT si, sous verrou du bail (même transaction) :
+// l'espace n'est pas placé, et le bail est à nous ou à personne. Sinon il s'abstient (ErrNettoyageRefuse).
+func annulerGarde(ctx context.Context, db *sql.DB, sys *sql.DB, ws, outil string) error {
+	tx, err := sys.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var placee int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&placee); err != nil {
+		return err
+	}
+	if placee > 0 {
+		return ErrNettoyageRefuse
+	}
+	var proprio string
+	err = tx.QueryRowContext(ctx, `SELECT outil FROM veridian_espace_bail WHERE workspace_id = $1 FOR UPDATE`, ws).Scan(&proprio)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	case proprio != outil:
+		return ErrNettoyageRefuse
+	}
+	if _, err := sharedschema.Delete(ctx, db, ws); err != nil {
+		return fmt.Errorf("effacement des lignes copiées : %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM veridian_espace_bail WHERE workspace_id = $1 AND outil = $2`, ws, outil); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

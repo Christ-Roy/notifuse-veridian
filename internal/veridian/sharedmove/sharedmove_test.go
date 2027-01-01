@@ -363,7 +363,7 @@ func monter(t *testing.T) *monde {
 	t.Cleanup(func() { _ = appPool.Close() })
 
 	sys := testpg.System(t, func(db *sql.DB) error {
-		for _, s := range sharedspace.Statements {
+		for _, s := range append(append([]string{}, sharedspace.Statements...), BailStatements...) {
 			if _, err := db.Exec(s); err != nil {
 				return err
 			}
