@@ -1,3 +1,4 @@
+internal/database/creer_base.go | "CREATE DATABASE %s" | // Proper quoting to prevent SQL injection strings.ReplaceAll(dbName, `"`, `""`
 internal/database/init.go | "DROP TABLE IF EXISTS %s CASCADE" | schema.TableNames[i]
 internal/database/utils.go | "CREATE DATABASE %s" | // Proper quoting to prevent SQL injection strings.ReplaceAll(dbName, `"`, `""`
 internal/database/veridian_hooks.go | "GRANT CONNECT ON DATABASE %s TO %s" | qdb, pq.QuoteIdentifier(monitoringRole
@@ -209,13 +210,61 @@ internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN
 internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL
 internal/veridian/reservoir/store.go | `SELECT ` | automationCols
 internal/veridian/seqcap/store.go | `SELECT c.automation_id, m.n, m.at FROM veridian_automation_daily_cap c CROSS JOIN LATERAL (SELECT count(DISTINCT lower(contact_email)) AS n, max(interest_at) AS at FROM veridian_mail_message WHERE direction = 'in' AND interest_label IN (` | interested
+internal/veridian/sharedmove/comparer.go | " AND %s = $%d" | pq.QuoteIdentifier(WorkspaceColumn
+internal/veridian/sharedmove/comparer.go | " AND %s::text IS NOT DISTINCT FROM $%d" | pq.QuoteIdentifier(c
+internal/veridian/sharedmove/comparer.go | " FROM " | quoteTable(table)
+internal/veridian/sharedmove/comparer.go | " WHERE " | pq.QuoteIdentifier(WorkspaceColumn)
+internal/veridian/sharedmove/comparer.go | "SELECT " | strings.Join(sel
+internal/veridian/sharedmove/deplacer.go | `ALTER DATABASE ` | pq.QuoteIdentifier(nom)
+internal/veridian/sharedmove/deplacer.go | `SELECT COUNT(*) FROM ` | sharedtriggers.Table
+internal/veridian/sharedmove/exporter.go | ` FROM ` | quoteTable(t.Name)
+internal/veridian/sharedmove/exporter.go | ` ORDER BY ` | ord
+internal/veridian/sharedmove/exporter.go | ` WHERE ` | pq.QuoteIdentifier(WorkspaceColumn)
+internal/veridian/sharedmove/exporter.go | `SELECT COUNT(*) FROM ` | quoteTable(t.Name)
+internal/veridian/sharedmove/exporter.go | `SELECT ` | strings.Join(cols
+internal/veridian/sharedmove/gel_partage.go | `DELETE FROM ` | GelTableShared
+internal/veridian/sharedmove/gel_partage.go | `INSERT INTO ` | GelTableShared
+internal/veridian/sharedmove/gel_partage.go | `UPDATE ` | GelTableShared
+internal/veridian/sharedmove/integrite.go | ` = $1 AND ` | strings.Join(conds
+internal/veridian/sharedmove/integrite.go | ` AND NOT EXISTS (SELECT 1 FROM ` | quoteTable(f.Parent)
+internal/veridian/sharedmove/integrite.go | ` c WHERE ` | strings.Join(conds
+internal/veridian/sharedmove/integrite.go | ` c WHERE c.` | pq.QuoteIdentifier(WorkspaceColumn)
+internal/veridian/sharedmove/integrite.go | ` p WHERE ` | strings.Join(joins
+internal/veridian/sharedmove/integrite.go | `SELECT COUNT(*) FROM ` | quoteTable(child)
+internal/veridian/sharedmove/restaurer.go | "INSERT INTO " | quoteTable(table)
+internal/veridian/sharedmove/restaurer.go | ` WHERE ` | pq.QuoteIdentifier(WorkspaceColumn)
+internal/veridian/sharedmove/restaurer.go | `GRANT SET ON PARAMETER session_replication_role TO ` | pq.QuoteIdentifier(role))
+internal/veridian/sharedmove/restaurer.go | `SELECT COUNT(*) FROM ` | quoteTable(t.Name)
+internal/veridian/sharedmove/retour.go | `ALTER DATABASE ` | pq.QuoteIdentifier(de)
+internal/veridian/sharedmove/retour.go | `DROP DATABASE IF EXISTS ` | pq.QuoteIdentifier(temp)
+internal/veridian/sharedmove/retour.go | `SELECT COUNT(*) FROM ` | quoteTable(t.Name)).Scan(
+internal/veridian/sharedmove/retour.go | `SELECT COUNT(*) FROM ` | sharedschema.GelTable
+internal/veridian/sharedmove/retour.go | `SELECT EXISTS (SELECT 1 FROM ` | sharedschema.GelTable
+internal/veridian/sharedmove/retour.go | `SELECT to_regclass('` | sharedschema.GelTable
+internal/veridian/sharedmove/retour.go | `SELECT workspace_id FROM ` | sharedschema.GelTable)
+internal/veridian/sharedmove/visibilite.go | ` WHERE ` | pq.QuoteIdentifier(WorkspaceColumn)
+internal/veridian/sharedmove/visibilite.go | `SELECT COUNT(*) FROM ` | quoteTable(t.Name)
 internal/veridian/sharedschema/delete.go | ` = $1 LIMIT ` | fmt.Sprint(deleteBatch)
 internal/veridian/sharedschema/delete.go | ` WHERE ` | WorkspaceColumn
 internal/veridian/sharedschema/delete.go | ` WHERE ctid IN (SELECT ctid FROM ` | qualified(leaf)
 internal/veridian/sharedschema/delete.go | `DELETE FROM ` | qualified(leaf)
 internal/veridian/sharedschema/delete.go | `SELECT COALESCE(current_setting('` | SettingName
+internal/veridian/sharedschema/delete.go | `SELECT EXISTS (SELECT 1 FROM ` | GelTable
+internal/veridian/sharedschema/gel.go | ` BEFORE INSERT OR UPDATE OR DELETE ON ` | qualified(r.name)
+internal/veridian/sharedschema/gel.go | `' || c.relname AND NOT t.tgisinternal AND t.tgenabled <> 'D' AND (t.tgtype & 1) = 0 AND (t.tgtype & 2) = 2 AND t.tgfoid::regproc::text = '` | GelFunction
+internal/veridian/sharedschema/gel.go | `') AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped) AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = '` | gelPrefixe
+internal/veridian/sharedschema/gel.go | `() RETURNS trigger LANGUAGE plpgsql AS $f$ DECLARE ws TEXT := NULLIF(current_setting('app.workspace_id', true), ''); BEGIN IF ws IS NULL THEN RETURN NULL; -- pas d'espace dans la session : le propriétaire, la maintenance END IF; -- Sans verrou consultatif : une lecture de la ligne de gel par sa clé. Le gel attend les écritures déjà ouvertes -- (voir sharedmove.attendreTransactions). La phase « vidange » ne refuse rien ici : voir veridian_gel_prise. IF EXISTS (SELECT 1 FROM ` | GelTable
+internal/veridian/sharedschema/gel.go | `ALTER TABLE ` | GelTable
+internal/veridian/sharedschema/gel.go | `CREATE OR REPLACE FUNCTION ` | GelFunction
+internal/veridian/sharedschema/gel.go | `CREATE OR REPLACE FUNCTION veridian_gel_prise() RETURNS trigger LANGUAGE plpgsql AS $f$ DECLARE ws TEXT := NULLIF(current_setting('app.workspace_id', true), ''); prise BOOLEAN; BEGIN IF ws IS NULL THEN RETURN NEW; END IF; IF TG_OP = 'INSERT' THEN prise := TRUE; ELSE prise := OLD.status IS DISTINCT FROM 'processing' OR NEW.attempts IS DISTINCT FROM OLD.attempts; END IF; IF prise AND EXISTS (SELECT 1 FROM ` | GelTable
+internal/veridian/sharedschema/gel.go | `CREATE OR REPLACE TRIGGER ` | pq.QuoteIdentifier(nom)
+internal/veridian/sharedschema/gel.go | `CREATE TABLE IF NOT EXISTS ` | GelTable
+internal/veridian/sharedschema/gel.go | `GRANT SELECT ON ` | GelTable
+internal/veridian/sharedschema/gel.go | `REVOKE ALL ON ` | GelTable
+internal/veridian/sharedschema/gel.go | `SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('` | LedgerTable
 internal/veridian/sharedschema/grant.go | ` FROM ` | who
 internal/veridian/sharedschema/grant.go | ` FROM ` | who)
+internal/veridian/sharedschema/grant.go | `GRANT SELECT ON ` | qualified(t)
 internal/veridian/sharedschema/grant.go | `GRANT SELECT, INSERT, UPDATE, DELETE ON ` | qualified(t)
 internal/veridian/sharedschema/grant.go | `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ` | who
 internal/veridian/sharedschema/grant.go | `GRANT USAGE ON SCHEMA public TO ` | who
@@ -231,7 +280,7 @@ internal/veridian/sharedschema/transform.go | `CREATE INDEX IF NOT EXISTS ` | pq
 internal/veridian/sharedschema/transform.go | `CREATE POLICY ` | PolicyName
 internal/veridian/sharedschema/transform.go | `DROP INDEX ` | qualified(x.name))
 internal/veridian/sharedschema/transform.go | `DROP POLICY ` | pq.QuoteIdentifier(p)
-internal/veridian/sharedschema/transform.go | `SELECT c.oid::bigint, c.relname::text, c.relkind::text, c.relispartition FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> '` | LedgerTable
+internal/veridian/sharedschema/transform.go | `SELECT c.oid::bigint, c.relname::text, c.relkind::text, c.relispartition FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('` | LedgerTable
 internal/veridian/sharedschema/transform.go | `SELECT count(*) FROM ` | table).Scan(
 internal/veridian/sharedspace/boot/boot.go | `SELECT pg_advisory_lock(` | verrou
 internal/veridian/sharedspace/boot/boot.go | `SELECT pg_advisory_unlock(` | verrou

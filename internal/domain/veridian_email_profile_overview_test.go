@@ -168,3 +168,19 @@ func TestVeridianOverviewInbox_ContratDeLecture(t *testing.T) {
 	require.NoError(t, json.Unmarshal(b, &got))
 	assert.Equal(t, map[string]any{"state": "refused", "last_ok_at": nil, "sending_profile_id": "p", "password_differs": true}, got.Reading)
 }
+
+// Ce que le Hub lit : « jamais lue » est un null explicite, et un profil non mesuré n'affirme rien.
+func TestVeridianEmailProfileOverview_RepliesEnJSON(t *testing.T) {
+	lire := func(p VeridianEmailProfileOverview) map[string]any {
+		b, err := json.Marshal(p)
+		require.NoError(t, err)
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(b, &m))
+		return m
+	}
+	m := lire(VeridianEmailProfileOverview{Replies: VeridianRepliesRead})
+	require.Equal(t, "read", m["replies"])
+	require.Contains(t, m, "replies_checked_at")
+	require.Nil(t, m["replies_checked_at"])
+	require.NotContains(t, lire(VeridianEmailProfileOverview{}), "replies")
+}

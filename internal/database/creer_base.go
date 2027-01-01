@@ -3,15 +3,22 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/Notifuse/notifuse/config"
 )
 
+// nomDeBase : ce qu'un nom de base peut contenir. Il part dans un CREATE DATABASE, qui n'accepte pas de paramètre.
+var nomDeBase = regexp.MustCompile(`^[A-Za-z0-9_]{1,63}$`)
+
 // CreerBaseNommee crée une base workspace de nom dbName par le chemin normal : CREATE DATABASE, fermeture à PUBLIC
 // (fiche 81), schéma et migrations Veridian. EnsureWorkspaceDatabaseExists s'en sert pour le nom canonique ; le retour
 // d'un espace s'en sert pour sa base temporaire, puis la renomme.
 func CreerBaseNommee(cfg *config.DatabaseConfig, dbName, workspaceID string) error {
+	if !nomDeBase.MatchString(dbName) {
+		return fmt.Errorf("nom de base refusé : %q", dbName)
+	}
 	db, err := sql.Open("postgres", GetPostgresDSN(cfg))
 	if err != nil {
 		return fmt.Errorf("failed to connect to PostgreSQL server: %w", err)
