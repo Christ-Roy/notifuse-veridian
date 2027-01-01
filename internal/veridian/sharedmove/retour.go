@@ -591,6 +591,17 @@ func basculerRetour(ctx context.Context, sys *sql.DB, ws, outil string) (bool, e
 // LeverGelsPartagesEchus : un gel partagé dont le bail est échu (ou absent) et dont l'espace est encore partagé est levé,
 // TOUJOURS ; son état part avec lui (copie périmée). Un espace basculé garde son gel. À appeler par la maintenance.
 func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
+	// Pas de partagée configurée, ou pas encore de table de gel : aucun gel partagé n'existe, rien à lever.
+	if admin == nil {
+		return nil
+	}
+	var present bool
+	if err := admin.QueryRowContext(ctx, `SELECT to_regclass('`+sharedschema.GelTable+`') IS NOT NULL`).Scan(&present); err != nil {
+		return err
+	}
+	if !present {
+		return nil
+	}
 	rows, err := admin.QueryContext(ctx, `SELECT workspace_id FROM `+sharedschema.GelTable)
 	if err != nil {
 		return err
