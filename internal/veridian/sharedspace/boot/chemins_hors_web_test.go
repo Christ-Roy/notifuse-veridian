@@ -221,7 +221,11 @@ func deuxJumeaux(t *testing.T) *monde {
 	t.Helper()
 	m := monter(t)
 	for _, ws := range []string{"alpha", "beta"} {
-		m.naitre(t, ws)
+		require.NoError(t, m.espace.Create(context.Background(), &domain.Workspace{ID: ws, Name: ws,
+			Settings: domain.WorkspaceSettings{Timezone: "UTC", SecretKey: "secret"},
+			Integrations: []domain.Integration{{ID: "smtp", Name: "Profil", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
+				Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 60, SMTP: &domain.SMTPSettings{Host: "smtp.exemple.fr", Port: 587, UseTLS: true},
+				Senders: []domain.EmailSender{domain.NewEmailSender("envoi@exemple.fr", "Envoi")}}}}}))
 		semer(t, m, ws)
 	}
 	return m
