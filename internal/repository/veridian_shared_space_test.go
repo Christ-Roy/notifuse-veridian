@@ -71,6 +71,18 @@ func TestVeridianSharedBorn(t *testing.T) {
 		require.NoError(t, r.CreateDatabase(ctx, "neuf"))
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
+	t.Run("liste : l'espace visé y naît, les autres ont leur base", func(t *testing.T) {
+		basePartagee(t, "essai-prod,tst*")
+		r, mock, _ := depotPartage(t)
+		mock.ExpectExec(`INSERT INTO veridian_espace_partage`).WithArgs("essai-prod").WillReturnResult(sqlmock.NewResult(0, 1))
+		done, err := r.veridianSharedBorn(ctx, "essai-prod")
+		require.NoError(t, err)
+		require.True(t, done)
+		done, err = r.veridianSharedBorn(ctx, "client")
+		require.NoError(t, err)
+		require.False(t, done)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
 	t.Run("base partagée pas prête : la création échoue, rien n'est placé", func(t *testing.T) {
 		basePartagee(t, "on")
 		r, mock, g := depotPartage(t)

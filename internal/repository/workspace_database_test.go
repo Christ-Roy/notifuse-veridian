@@ -317,6 +317,7 @@ func TestWorkspaceRepository_DeleteDatabase_SharedSpace(t *testing.T) {
 	r, mock, _ = depotPartage(t)
 	mock.MatchExpectationsInOrder(false)
 	mock.ExpectExec(`UPDATE veridian_espace_partage`).WithArgs("dedie").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`INSERT INTO veridian_espace_partage .* FROM veridian_espace_residu`).WithArgs("dedie").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`REVOKE`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`pg_terminate_backend`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`DROP DATABASE IF EXISTS notifuse_ws_dedie`).WillReturnResult(sqlmock.NewResult(0, 0))

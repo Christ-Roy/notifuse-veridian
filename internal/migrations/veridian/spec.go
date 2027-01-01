@@ -67,6 +67,7 @@ var Reserved = map[int]string{
 	112: "Recontac", // fiche 132
 	113: "Recontac", // fiche 132 : date posée
 	114: "Lecture",  // fiche 134 : date du premier refus de boîte (expand)
+	115: "Partage",  // fiche 128 : bail, retour et résidu d'un déplacement
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une

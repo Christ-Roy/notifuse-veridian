@@ -13,7 +13,7 @@ import (
 
 // veridianSharedBorn place un nouvel espace dans la base partagée si le réglage le demande. done = false : base dédiée.
 func (r *workspaceRepository) veridianSharedBorn(ctx context.Context, workspaceID string) (done bool, err error) {
-	if !pkgDatabase.VeridianSharedNew() {
+	if !pkgDatabase.VeridianSharedNew(workspaceID) {
 		return false, nil
 	}
 	p, ok := r.connectionManager.(interface {

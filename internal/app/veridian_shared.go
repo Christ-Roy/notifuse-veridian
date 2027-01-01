@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/domain"
 	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedmove"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace/boot"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
@@ -107,7 +109,7 @@ func veridianSharedUpkeep(ctx context.Context, h platform.Host) error {
 		if !h.IsLeader() {
 			continue
 		}
-		freed, err := sharedspace.Sweep(ctx, h.DB(), eraser.VeridianSharedEraseRows)
+		freed, err := veridianSharedSweep(ctx, h, eraser.VeridianSharedEraseRows)
 		if err != nil {
 			h.Logger().WithField("error", err.Error()).Error("base partagée : effacement d'un espace supprimé à reprendre")
 		}
@@ -123,6 +125,45 @@ func veridianSharedUpkeep(ctx context.Context, h platform.Host) error {
 		}
 		maintained = time.Now()
 	}
+}
+
+// veridianSharedSweep : levées des gels orphelins (bail échu, gel partagé d'un espace ramené et resté là), puis effacement
+// des espaces marqués supprimés (gel d'effacement levé, lignes effacées, résidu retiré). Chaque levée écrit une ligne de
+// journal en warn : un gel levé sans trace serait invisible.
+func veridianSharedSweep(ctx context.Context, h platform.Host, effacerLignes func(context.Context, string) (int64, error)) ([]string, error) {
+	cfg := &h.Config().Database
+	log := h.Logger()
+	owner, err := pkgDatabase.VeridianSharedOwner(cfg)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = owner.Close() }()
+	var ouverts []*sql.DB
+	defer func() {
+		for _, d := range ouverts {
+			_ = d.Close()
+		}
+	}()
+	adm := func(base string) (*sql.DB, error) {
+		d, err := sql.Open("postgres", database.DSNBase(cfg, base))
+		if err != nil {
+			return nil, err
+		}
+		ouverts = append(ouverts, d)
+		return d, nil
+	}
+	if err := sharedmove.LeverGelsEntretien(ctx, h.DB(), owner, adm, log); err != nil {
+		log.WithField("error", err.Error()).Error("base partagée : levée des gels à reprendre")
+	}
+	return sharedspace.Sweep(ctx, h.DB(), func(ctx context.Context, ws string) (int64, error) {
+		n, err := sharedmove.EffacerEspaceSupprime(ctx, owner, h.DB(), ws, effacerLignes)
+		if err != nil {
+			log.WithFields(map[string]interface{}{"workspace": ws, "error": err.Error()}).Error("base partagée : effacement d'un espace supprimé à reprendre")
+			return n, err
+		}
+		log.WithFields(map[string]interface{}{"workspace": ws, "lignes_effacees": n}).Warn("base partagée : gel d'effacement levé pour un espace supprimé, lignes effacées, résidu retiré")
+		return n, nil
+	})
 }
 
 func veridianSharedMaintain(ctx context.Context, h platform.Host) error {

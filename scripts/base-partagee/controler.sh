@@ -26,7 +26,10 @@ SELECT 'ECART le rôle possède ' || c.oid::regclass FROM pg_class c JOIN pg_rol
 SELECT 'ECART table lisible sans séparation forcée : ' || c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND c.relkind IN ('r', 'p', 'm', 'v', 'f')
   AND has_table_privilege('$ROLE', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
-  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid));
+  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+  -- La table des gels (fiche 128) : le propriétaire l'écrit sans contexte d'espace, donc pas de FORCE. Tolérée si le rôle ne fait que la lire, sous sa règle.
+  AND NOT (c.relname = 'veridian_espace_gel' AND c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)
+    AND NOT has_table_privilege('$ROLE', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE'));
 SELECT 'ECART règle qui ne lit pas l''espace : ' || p.polrelid::regclass || ' ' || p.polname FROM pg_policy p
   WHERE COALESCE(pg_get_expr(p.polqual, p.polrelid), '') NOT LIKE '%app.workspace_id%';
 SELECT 'ECART règle qui laisse écrire chez un autre : ' || p.polrelid::regclass || ' ' || p.polname FROM pg_policy p

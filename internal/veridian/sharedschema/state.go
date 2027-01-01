@@ -83,6 +83,13 @@ func drift(ctx context.Context, db *sql.DB) (bool, error) {
 			return true, nil
 		}
 	}
+	sans, err := SansGel(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if len(sans) > 0 {
+		return true, nil
+	}
 	fks, err := foreignKeys(ctx, db)
 	if err != nil {
 		return false, err

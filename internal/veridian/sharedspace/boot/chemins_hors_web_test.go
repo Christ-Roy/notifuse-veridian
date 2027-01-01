@@ -274,6 +274,8 @@ var ouvreurs = map[string]string{
 	"internal/veridian/testpg/system.go":     "outil de test",
 	"internal/veridian/folders/foldertest/":  "outil de test",
 	"internal/veridian/mailbox/mailboxtest/": "outil de test",
+	"internal/database/creer_base.go":        "création d'une base dédiée par le chemin normal (ramener) : base neuve, fermée à PUBLIC",
+	"cmd/espace/main.go":                     "outil d'exploitation espace : connexions du propriétaire, de la maintenance et du rôle de déplacement",
 }
 
 func TestPortes_TouteConnexionEstConnue(t *testing.T) {
@@ -353,7 +355,10 @@ func TestSuppressionDUnProfil_NArretePasLesAutres(t *testing.T) {
 func TestVerrousDeTable_TousConnus(t *testing.T) {
 	racine := "../../../.."
 	verrou := regexp.MustCompile("(?i)`\\s*LOCK (TABLE )?[a-z_]+")
-	connus := map[string]string{"internal/repository/veridian_queue_lock.go": "bases dédiées seulement ; verrou par espace dans la base partagée"}
+	connus := map[string]string{
+		"internal/repository/veridian_queue_lock.go": "bases dédiées seulement ; verrou par espace dans la base partagée",
+		"internal/veridian/sharedmove/deplacer.go":   "gel d'une base dédiée : la file (email_queue) seulement, jamais la partagée",
+	}
 	require.NoError(t, filepath.WalkDir(filepath.Join(racine, "internal"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return err
@@ -368,4 +373,29 @@ func TestVerrousDeTable_TousConnus(t *testing.T) {
 		return nil
 	}))
 	require.Empty(t, connus, "ne verrouillent plus de table : retirer leur ligne")
+}
+
+// Classe de défaut (propriétaire sous RLS forcée) : le propriétaire de production lit zéro ligne sans app.workspace_id.
+// Toute requête de sharedmove sur le propriétaire passe par avecEspace ou avecProprietaire (espace_tx.go) ; une requête
+// directe sur un nom de propriétaire, ailleurs, fait échouer ce test.
+func TestSharedmoveNePasteAdminNu(t *testing.T) {
+	dir := filepath.Join("../../../..", "internal/veridian/sharedmove")
+	nu := regexp.MustCompile(`\b(db|admin|Admin|prop|proprio|owner)\.(Query|QueryContext|QueryRowContext|Exec|ExecContext|Begin|BeginTx|Prepare)\(`)
+	var trouves []string
+	require.NoError(t, filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.HasSuffix(p, "espace_tx.go") {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for n, l := range strings.Split(string(b), "\n") {
+			if nu.MatchString(l) {
+				trouves = append(trouves, fmt.Sprintf("%s:%d", filepath.Base(p), n+1))
+			}
+		}
+		return nil
+	}))
+	require.Empty(t, trouves, "requête directe sur le propriétaire hors avecEspace / avecProprietaire")
 }

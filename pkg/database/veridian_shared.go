@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,7 +27,7 @@ const (
 	sharedUserEnv     = "VERIDIAN_SHARED_DB_USER"         // rôle applicatif : ni propriétaire, ni superutilisateur, ni BYPASSRLS
 	sharedPasswordEnv = "VERIDIAN_SHARED_DB_PASSWORD"     //
 	sharedMaxEnv      = "VERIDIAN_SHARED_MAX_CONNECTIONS" // par exemplaire
-	sharedNewEnv      = "VERIDIAN_SHARED_NEW"             // « on » : les nouveaux espaces y naissent
+	sharedNewEnv      = "VERIDIAN_SHARED_NEW"             // qui y naît : « on » = tous ; sinon une liste d'identifiants et de préfixes « x* »
 	sharedReserveEnv  = "VERIDIAN_SHARED_RESERVE"         // « on » : réserve de la seconde connexion (éteinte par défaut, fiche 119)
 	sharedMaxDefault  = 20
 )
@@ -34,8 +35,29 @@ const (
 // VeridianSharedEnabled : la base partagée est branchée.
 func VeridianSharedEnabled() bool { return os.Getenv(sharedDBEnv) != "" }
 
-// VeridianSharedNew : les nouveaux espaces naissent dans la base partagée.
-func VeridianSharedNew() bool { return VeridianSharedEnabled() && os.Getenv(sharedNewEnv) == "on" }
+// VeridianSharedNew : cet espace naît-il dans la base partagée ? « on » = tous les nouveaux. Sinon une liste « id,prefixe* » : en production, un
+// seul espace d'essai y naît avant l'ouverture à tous (02/01/2027). Vide, ou « * » seul : personne. « Tous » ne s'écrit que « on », pour
+// qu'une liste mal saisie n'ouvre jamais à tout le monde.
+func VeridianSharedNew(workspaceID string) bool {
+	if !VeridianSharedEnabled() || workspaceID == "" {
+		return false
+	}
+	reglage := strings.TrimSpace(os.Getenv(sharedNewEnv))
+	if reglage == "on" {
+		return true
+	}
+	for _, motif := range strings.Split(reglage, ",") {
+		motif = strings.TrimSpace(motif)
+		if prefixe, ok := strings.CutSuffix(motif, "*"); ok {
+			if prefixe != "" && strings.HasPrefix(workspaceID, prefixe) {
+				return true
+			}
+		} else if motif != "" && motif == workspaceID {
+			return true
+		}
+	}
+	return false
+}
 
 // VeridianSharedAppRole : le rôle applicatif, à qui la création du schéma donne ses droits.
 func VeridianSharedAppRole() string { return os.Getenv(sharedUserEnv) }
