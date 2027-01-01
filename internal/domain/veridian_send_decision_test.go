@@ -339,3 +339,8 @@ func TestVeridianSendTrace_EditorSerialized(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(b), `"editor":"mailinblack"`)
 }
+
+// Le code est lu par la console (QUEUE_REASON_CODES) : il ne change pas sans elle.
+func TestVeridianReasonReplyBoxUnreadable_CodeStable(t *testing.T) {
+	assert.Equal(t, "reply_box_unreadable", VeridianReasonReplyBoxUnreadable)
+}

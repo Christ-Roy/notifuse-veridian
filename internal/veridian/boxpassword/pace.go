@@ -82,6 +82,11 @@ func (p Pace) Refused(ctx context.Context, ws string, box *domain.Integration) {
 		if err != nil {
 			return fmt.Errorf("record box refusal: %w", err)
 		}
+		// Fiche 134 : la boîte attend son rattrapage depuis ce premier refus. ON CONFLICT : la date ne bouge plus tant qu'un cycle
+		// « rattrapé » n'a pas effacé l'attente (ni un nouveau mot de passe, ni un redémarrage ne la remettent à zéro).
+		if _, err := db.ExecContext(ctx, `INSERT INTO veridian_box_catch_up (integration_id) VALUES ($1) ON CONFLICT DO NOTHING`, box.ID); err != nil {
+			return fmt.Errorf("record catch-up wait: %w", err)
+		}
 		p.Log.WithFields(map[string]interface{}{"workspace_id": ws, "integration_id": box.ID, "refusals": n, "next_try_at": next.UTC().Format(time.RFC3339)}).
 			Info("Return inbox: password refused, next poll postponed")
 		return nil

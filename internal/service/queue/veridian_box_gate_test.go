@@ -117,3 +117,24 @@ func TestRegisterBoxGate_SansModule(t *testing.T) {
 	b.p.runOnce(context.Background())
 	require.Len(t, b.syncer.refused, 1)
 }
+
+// Fiche 134 : seul un refus d'authentification est notifié à la porte (qui pose l'attente durable) ; une coupure ordinaire ne l'est pas.
+func TestVeridianBoxGate_RefusAuthentificationEstNotifie(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+
+	refus := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
+	refus.dialer = &fakeIMAPDialer{dialErr: errors.New("authentification IMAP: imap: NO LOGIN failed")}
+	gateRefus := &fakeGate{due: true}
+	refus.RegisterBoxGate(gateRefus)
+	refus.pollGated(context.Background(), ws, &ws.Integrations[0])
+	require.Equal(t, 1, gateRefus.refused)
+
+	coupure := NewVeridianIMAPPollerService(mocks.NewMockWorkspaceRepository(ctrl), nil, newTestLogger(ctrl), 0, 0)
+	coupure.dialer = &fakeIMAPDialer{dialErr: errors.New("coupure")}
+	gateCoupure := &fakeGate{due: true}
+	coupure.RegisterBoxGate(gateCoupure)
+	coupure.pollGated(context.Background(), ws, &ws.Integrations[0])
+	require.Equal(t, 0, gateCoupure.refused)
+}

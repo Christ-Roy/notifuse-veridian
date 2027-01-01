@@ -90,6 +90,8 @@ type VeridianIMAPPollerService struct {
 	// Boîte refusée : rythme en base, réglage présenté au dernier passage (veridian_box_gate.go).
 	boxGate        VeridianBoxGate
 	lastCredential map[string][32]byte
+	// catchUpStore : attente de rattrapage durable (V114, fiche 134). Effacée ici seulement par un cycle « rattrapé ».
+	catchUpStore domain.VeridianBoxCatchUpStore
 }
 
 // NewVeridianIMAPPollerService crée le poller de production. tickInterval et
@@ -115,6 +117,26 @@ func NewVeridianIMAPPollerService(
 		tickInterval:   tickInterval,
 		lookbackWindow: lookbackWindow,
 		lastPolledAt:   make(map[string]time.Time),
+	}
+}
+
+// RegisterBoxCatchUp branche le store de l'attente de rattrapage (fiche 134). Sans store, rien n'est effacé.
+func (s *VeridianIMAPPollerService) RegisterBoxCatchUp(store domain.VeridianBoxCatchUpStore) {
+	s.mu.Lock()
+	s.catchUpStore = store
+	s.mu.Unlock()
+}
+
+// clearCatchUp efface l'attente d'une boîte rattrapée. Un échec est journalisé : l'attente reste, la relance attend le cycle suivant.
+func (s *VeridianIMAPPollerService) clearCatchUp(ctx context.Context, workspaceID, integrationID string, log logger.Logger) {
+	s.mu.RLock()
+	store := s.catchUpStore
+	s.mu.RUnlock()
+	if store == nil {
+		return
+	}
+	if err := store.ClearCatchUp(context.WithoutCancel(ctx), workspaceID, integrationID); err != nil {
+		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: clear catch-up failed, relances keep waiting")
 	}
 }
 
@@ -321,6 +343,16 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		return errBoxNotTried
 	}
 
+	// Fiche 134 : « rattrapé » = ce cycle a examiné toute la fenêtre, rien n'y reste non vu, et tout ce qui était neuf est acquitté.
+	// Seul ce cas efface l'attente de rattrapage d'une boîte refusée (clearCatchUp). Une fenêtre tronquée est rattrapée dès que rien de neuf
+	// ne reste dans ce que Mail lit : le reste n'aurait jamais été lu, et la retenue ne doit pas durer pour toujours.
+	caughtUp := false
+	defer func() {
+		if caughtUp {
+			s.clearCatchUp(parentCtx, workspaceID, integrationID, s.logger.WithFields(map[string]interface{}{"workspace_id": workspaceID, "integration_id": integrationID}))
+		}
+	}()
+
 	ctx, cancel := context.WithTimeout(parentCtx, imapPerBoxFetchTimeout)
 	start := time.Now()
 	// elapsed : durée écoulée du cycle dans chaque journal d'échec, pour savoir quelle étape a mangé le budget.
@@ -351,9 +383,11 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		return nil
 	}
 	if len(uids) == 0 {
+		caughtUp = true
 		return nil
 	}
-	if len(uids) > maxIMAPSearchUIDs {
+	truncated := len(uids) > maxIMAPSearchUIDs
+	if truncated {
 		uids = uids[len(uids)-maxIMAPSearchUIDs:]
 	}
 
@@ -368,6 +402,11 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		return nil
 	}
 	if len(unseen) == 0 {
+		caughtUp = true
+		if truncated {
+			s.logger.WithFields(map[string]interface{}{"workspace_id": workspaceID, "integration_id": integrationID}).
+				Warn("VeridianIMAPPoller: fenêtre tronquée à 5000 UID, rien de neuf dans ce qui est lu : boîte tenue pour rattrapée")
+		}
 		return nil
 	}
 	sort.Slice(unseen, func(i, j int) bool { return unseen[i] < unseen[j] })
@@ -410,6 +449,11 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 			log.WithField("uid", msg.UID).Warn("VeridianIMAPPoller: required consumer failed, UID left unseen for retry")
 		}
 	}
+	// Rattrapé : plus rien de neuf après ce lot, tout le lot acquitté. Un lot partiel (backlog, échec) laisse l'attente en place.
+	rattrape := len(unseen) == len(batch) && len(processed) == len(batch)
+	if truncated && rattrape {
+		log.Warn("VeridianIMAPPoller: fenêtre tronquée à 5000 UID, rien de neuf dans ce qui est lu : boîte tenue pour rattrapée")
+	}
 
 	if len(processed) > 0 {
 		markCtx, cancelMark := context.WithTimeout(parentCtx, imapMarkSeenTimeout)
@@ -425,6 +469,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 			return nil
 		}
 		log.WithField("count", len(processed)).Info("VeridianIMAPPoller: dispatched new messages")
+		caughtUp = rattrape
 	}
 	return nil
 }
