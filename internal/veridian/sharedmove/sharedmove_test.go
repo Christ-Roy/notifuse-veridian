@@ -143,8 +143,6 @@ func TestInsertionConcurrenteDuSetval(t *testing.T) {
 		}
 		close(errs)
 	}()
-	delta, err := m.pool.Workspace("delta2")
-	require.NoError(t, err)
 	_, err = Restaurer(ctx, m.proprio, "delta2", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
 	for e := range errs {
@@ -523,8 +521,6 @@ func TestOctetsDansPieceJointe(t *testing.T) {
 	require.NoError(t, err)
 	var buf bytes.Buffer
 	man, err := Exporter(ctx, src, "pj", SourceDediee, &buf)
-	require.NoError(t, err)
-	pj, err := m.pool.Workspace("pj")
 	require.NoError(t, err)
 	_, err = Restaurer(ctx, m.proprio, "pj", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
