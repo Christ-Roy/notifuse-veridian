@@ -157,3 +157,40 @@ func (r *veridianContactReplyRepository) countRepliedSince(
 	}
 	return count, nil
 }
+
+// Bloque implémente le prédicat « bloqué » (voir domain.VeridianContactReplyRepository.Bloque). Tout en une requête,
+// dans la base de l'espace. La réponse « reçue » est la plus récente des réponses humaines de confiance (même règle
+// de provenance que replystop : message_id, ou expéditeur hors port 25 public) et de la réponse rangée. Une levée
+// couvre la réponse si reponse_vue_le >= cette date. Une erreur remonte : l'appelant réessaie, il n'envoie pas.
+func (r *veridianContactReplyRepository) Bloque(ctx context.Context, workspaceID, email string) (bool, error) {
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	if normalized == "" {
+		return false, nil
+	}
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return true, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	var bloque bool
+	query := `
+		WITH recue AS (
+			SELECT GREATEST(
+				(SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m
+				  WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = $1
+				    AND (m.link->>'match_type' = 'message_id'
+				         OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))),
+				(SELECT MAX(r.replied_at) FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human')
+			) AS at_
+		)
+		SELECT
+			EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = $1 AND o.annulee_at IS NULL)
+			OR (
+				(SELECT at_ FROM recue) IS NOT NULL
+				AND NOT EXISTS (SELECT 1 FROM veridian_contact_levee l
+				                 WHERE l.contact_email = $1 AND l.reponse_vue_le >= (SELECT at_ FROM recue))
+			)`
+	if err := workspaceDB.QueryRowContext(ctx, query, normalized).Scan(&bloque); err != nil {
+		return true, fmt.Errorf("failed to check contact blocked: %w", err)
+	}
+	return bloque, nil
+}

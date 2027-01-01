@@ -98,6 +98,11 @@ func NewVeridianReplyService(
 	}
 }
 
+// Bloque implémente service.ColdReplyChecker (fiche 132) : le prédicat d'arrêt, celui que lit l'exécuteur et la sortie de séquence.
+func (s *VeridianReplyService) Bloque(ctx context.Context, workspaceID, email string) (bool, error) {
+	return s.replyRepo.Bloque(ctx, workspaceID, domain.VeridianNormalizeEmail(email))
+}
+
 // HasReplied implémente service.ColdReplyChecker (contrat du Lot 9) : true si le
 // contact a déjà été marqué 'replied'. Lecture pure sur la table de signal.
 func (s *VeridianReplyService) HasReplied(ctx context.Context, workspaceID, email string) (bool, error) {

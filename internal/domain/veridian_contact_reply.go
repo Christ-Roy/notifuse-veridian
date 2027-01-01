@@ -79,6 +79,14 @@ type VeridianContactReplyRepository interface {
 	// lowercase par le caller.
 	HasReplied(ctx context.Context, workspaceID, email string) (bool, error)
 
+	// Bloque dit si les envois commerciaux vers `email` doivent être arrêtés. C'est le SEUL prédicat que les gardes
+	// d'envoi lisent (séquence, campagne, porte d'exécution des automations, sonde de relance). Bloqué = une réponse
+	// humaine existe (réponse rangée ou reçue) ET qu'aucune levée ne couvre la réponse la plus récente, ET qu'il n'y a
+	// pas d'opposition active. Une levée ne vaut que pour la réponse qu'elle a vue : une réponse plus récente bloque.
+	// En cas d'erreur de lecture, le résultat est true avec l'erreur : l'appelant ne part pas (réessai).
+	// HasReplied reste « a répondu » : stats et idempotence, qui n'arrêtent rien.
+	Bloque(ctx context.Context, workspaceID, email string) (bool, error)
+
 	// CountRepliedSince compte les contacts ayant répondu dans la fenêtre
 	// [since, until[ (replied_at >= since AND replied_at < until). Sert le KPI
 	// reply rate du dashboard (ticket 2026-06-16). Bornes optionnelles :

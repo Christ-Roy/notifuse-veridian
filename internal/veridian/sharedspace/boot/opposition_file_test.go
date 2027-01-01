@@ -256,10 +256,13 @@ func TestParcoursFile_OppositionBloqueLaCampagne(t *testing.T) {
 	require.Equal(t, 1, motifs, "la campagne doit être écartée pour contact_opposed")
 }
 
-// Contre-épreuve : même opposition, garde retirée : l'entrée part. C'est bien la garde qui bloque.
-func TestParcoursFile_ContreEpreuveGardeRetiree(t *testing.T) {
-	envois, _ := parcoursFile(t, "sequence", true, false)
-	require.Equal(t, 1, envois, "garde retirée : la séquence doit partir")
+// Contre-épreuve (fiche 132) : même opposition, garde de suppression retirée. Le prédicat Bloque inclut l'opposition :
+// la séquence reste bloquée (défense en profondeur), et le motif est « contact_replied » puisque la garde ne répond
+// plus « opposed ». La contre-épreuve d'isolement de la garde seule n'existe donc plus ; voir la fiche 132.
+func TestParcoursFile_ContreEpreuveGardeRetireeLOppositionBloqueQuandMeme(t *testing.T) {
+	envois, motifs := parcoursFile(t, "sequence", true, false)
+	require.Equal(t, 0, envois, "garde retirée mais opposée : le prédicat bloque toujours")
+	require.Equal(t, 0, motifs, "sans garde de suppression, le motif n'est pas « contact_opposed »")
 }
 
 // Mail manuel : passe malgré une opposition posée (les gardes commerciales ne le visent pas).

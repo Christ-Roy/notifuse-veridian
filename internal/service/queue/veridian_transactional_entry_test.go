@@ -263,7 +263,7 @@ func TestTransactionalEntry_BulkTriggeredSequencePassesTheCommercialGates(t *tes
 		automations.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").
 			Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive, Trigger: &domain.TimelineTriggerConfig{EventKind: kind}}, nil).AnyTimes()
 		replies := mocks.NewMockVeridianContactReplyRepository(ctrl)
-		replies.EXPECT().HasReplied(gomock.Any(), gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
+		replies.EXPECT().Bloque(gomock.Any(), gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
 		env.worker.SetAutomationSendGuard(automations, mocks.NewMockContactListRepository(ctrl), replies)
 		veridianExpectHealthyReputation(env, "ws-1", "nord.example")
 		veridianExpectHealthyReputation(env, "ws-1", "tx.example")
@@ -315,7 +315,7 @@ func TestTransactionalEntry_BulkWithoutCommercialProfileStillLeaves(t *testing.T
 	automations.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").
 		Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive, Trigger: &domain.TimelineTriggerConfig{EventKind: "list.subscribed"}}, nil).AnyTimes()
 	replies := mocks.NewMockVeridianContactReplyRepository(ctrl)
-	replies.EXPECT().HasReplied(gomock.Any(), gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
+	replies.EXPECT().Bloque(gomock.Any(), gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
 	env.worker.SetAutomationSendGuard(automations, mocks.NewMockContactListRepository(ctrl), replies)
 	veridianExpectHealthyReputation(env, "ws-1", "tx.example")
 	env.mockMessageHistoryRepo.EXPECT().GetByContact(gomock.Any(), "ws-1", gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, 0, nil).AnyTimes()

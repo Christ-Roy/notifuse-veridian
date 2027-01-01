@@ -3839,12 +3839,12 @@ func TestReplyBranchNodeExecutor_Execute_NilCheckerRoutesNotReplied(t *testing.T
 	assert.Equal(t, false, result.Output["replied"])
 }
 
-func TestReplyBranchNodeExecutor_Execute_CheckerErrorRoutesNotReplied(t *testing.T) {
+func TestReplyBranchNodeExecutor_Execute_CheckerErrorRoutesReplied(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	log := setupMockLoggerForNodeExecutor(ctrl)
 
-	// Best-effort : une panne du store de réponses ne bloque pas → route not_replied.
+	// Fiche 132 : en cas de doute (lecture du blocage en échec), le contact est traité comme bloqué → route replied.
 	executor := NewReplyBranchNodeExecutor(&fakeColdReplyChecker{err: errors.New("reply store down")}, log)
 
 	params := NodeExecutionParams{
@@ -3861,9 +3861,9 @@ func TestReplyBranchNodeExecutor_Execute_CheckerErrorRoutesNotReplied(t *testing
 	}
 
 	result, err := executor.Execute(context.Background(), params)
-	require.NoError(t, err, "best-effort: erreur du checker ne fait pas échouer le node")
+	require.NoError(t, err, "erreur du checker ne fait pas échouer le node")
 	require.NotNil(t, result.NextNodeID)
-	assert.Equal(t, "delay_node", *result.NextNodeID)
+	assert.Equal(t, "webhook_node", *result.NextNodeID, "en cas de doute : bloqué, donc la branche « a répondu »")
 }
 
 func TestReplyBranchNodeExecutor_Execute_TerminalWhenNoTarget(t *testing.T) {

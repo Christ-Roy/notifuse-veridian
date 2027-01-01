@@ -66,6 +66,21 @@ func (mr *MockVeridianContactReplyRepositoryMockRecorder) CountHumanRepliedSince
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountHumanRepliedSince", reflect.TypeOf((*MockVeridianContactReplyRepository)(nil).CountHumanRepliedSince), arg0, arg1, arg2, arg3)
 }
 
+// Bloque mocks base method.
+func (m *MockVeridianContactReplyRepository) Bloque(arg0 context.Context, arg1, arg2 string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Bloque", arg0, arg1, arg2)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Bloque indicates an expected call of Bloque.
+func (mr *MockVeridianContactReplyRepositoryMockRecorder) Bloque(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Bloque", reflect.TypeOf((*MockVeridianContactReplyRepository)(nil).Bloque), arg0, arg1, arg2)
+}
+
 // HasReplied mocks base method.
 func (m *MockVeridianContactReplyRepository) HasReplied(arg0 context.Context, arg1, arg2 string) (bool, error) {
 	m.ctrl.T.Helper()

@@ -1235,14 +1235,13 @@ func (e *ReplyBranchNodeExecutor) Execute(ctx context.Context, params NodeExecut
 
 	replied := false
 	if e.coldReplyChecker != nil && email != "" {
-		hasReplied, checkErr := e.coldReplyChecker.HasReplied(ctx, params.WorkspaceID, email)
+		// Fiche 132 : le prédicat d'arrêt. En cas de doute (erreur de lecture), le contact est traité comme bloqué.
+		hasReplied, checkErr := e.coldReplyChecker.Bloque(ctx, params.WorkspaceID, email)
 		if checkErr != nil {
-			// Best-effort : une panne du store de réponses ne bloque pas la cadence,
-			// on route vers "n'a pas répondu" (on ne relance JAMAIS à tort un répondeur,
-			// mais on n'exit pas non plus le contact sur un glitch DB).
 			if e.logger != nil {
-				e.logger.WithField("error", checkErr).Warn("reply_branch: HasReplied check failed (best-effort, routing to not_replied)")
+				e.logger.WithField("error", checkErr).Warn("reply_branch: lecture du blocage en échec, contact traité comme bloqué")
 			}
+			replied = true
 		} else {
 			replied = hasReplied
 		}

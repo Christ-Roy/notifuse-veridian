@@ -48,3 +48,13 @@ func (w *EmailQueueWorker) veridianAddressSuppressed(workspaceID, email string) 
 	}
 	return "contact_" + reason, nil
 }
+
+// veridianBlockReason nomme le blocage d'une personne qui a répondu ou qui est opposée. Le prédicat Bloque inclut
+// l'opposition : le motif journalisé doit alors dire « contact_opposed », pas « contact_replied ». Une lecture en échec
+// garde « contact_replied » (même effet : aucun envoi).
+func (w *EmailQueueWorker) veridianBlockReason(workspaceID, email string) string {
+	if reason, err := w.veridianAddressSuppressed(workspaceID, email); err == nil && reason == "contact_opposed" {
+		return reason
+	}
+	return "contact_replied"
+}
