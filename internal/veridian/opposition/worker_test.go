@@ -97,3 +97,20 @@ func TestWorker_echecDeChiffrementNeMarquePasLeMessage(t *testing.T) {
 	if len(lecteur.marques) != 0 {
 	}
 }
+
+// Le balayage d'effacement tourne une fois par heure, pas à chaque tour.
+func TestWorker_effacementUneFoisParHeure(t *testing.T) {
+	maintenant := time.Date(2027, 1, 5, 10, 0, 0, 0, time.UTC)
+	w := &Worker{Now: func() time.Time { return maintenant }}
+	if !w.erasureDue() {
+		t.Fatal("premier tour : le balayage doit tourner")
+	}
+	maintenant = maintenant.Add(30 * time.Minute)
+	if w.erasureDue() {
+		t.Fatal("30 minutes plus tard : pas de nouveau balayage")
+	}
+	maintenant = maintenant.Add(31 * time.Minute)
+	if !w.erasureDue() {
+		t.Fatal("plus d'une heure : le balayage doit retourner")
+	}
+}

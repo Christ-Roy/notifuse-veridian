@@ -156,3 +156,22 @@ func TestEffacerPhrases_contactDisparuVidePhrase(t *testing.T) {
 		t.Fatal("la phrase d'un contact présent ne doit pas être touchée")
 	}
 }
+
+// Casse : un contact enregistré en majuscules (chemin d'écriture non normalisé) garde sa phrase. Sans la comparaison en
+// minuscules, le balayage la viderait à tort.
+func TestEffacerPhrases_contactEnMajusculesGardeSaPhrase(t *testing.T) {
+	db := baseOpposition(t)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `INSERT INTO contacts (email, created_at, updated_at) VALUES ('Majuscules@X.test', now(), now())`); err != nil {
+		t.Fatalf("contact de test : %v", err)
+	}
+	if _, err := Record(ctx, db, "majuscules@x.test", "m1", MotifNePlusEcrire, "phrase", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := EffacerPhrasesOrphelines(ctx, db); err != nil || n != 0 {
+		t.Fatalf("vidées = %d (err %v), attendu 0 : le contact existe en majuscules", n, err)
+	}
+	if row, _ := Get(ctx, db, "majuscules@x.test"); row.PhraseChiffree != "phrase" {
+		t.Fatal("phrase perdue pour un contact présent sous une autre casse")
+	}
+}

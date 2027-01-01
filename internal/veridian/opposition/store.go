@@ -85,15 +85,48 @@ func Annuler(ctx context.Context, db *sql.DB, email, par string, at time.Time) (
 
 // EffacerPhrasesOrphelines vide la phrase gardée des oppositions dont le contact n'existe plus dans l'espace (effacement
 // demandé, contact supprimé). La LIGNE reste : sans elle, un import recontacterait la personne. Pas de déclencheur sur
-// contacts (verrou DDL sur la table partagée) : le worker balaie à chaque tour, par lots. Rend le nombre de lignes vidées.
+// contacts (verrou DDL sur la table partagée) : le balayage tourne une fois par heure (Worker.effacer), par lots de 50.
+//
+// Casse : les contacts sont normalisés en minuscules au décodage (domain.NormalizeEmail), mais ce n'est pas garanti sur
+// tous les chemins d'écriture. Le balayage compare donc en minuscules des deux côtés : un contact présent sous une
+// autre casse garde sa phrase. Le second test ne coûte un parcours de contacts que pour les candidats sans correspondance exacte.
 func EffacerPhrasesOrphelines(ctx context.Context, db *sql.DB) (int64, error) {
-	res, err := db.ExecContext(ctx, `UPDATE veridian_contact_opposition o SET phrase_chiffree = ''
-		WHERE o.contact_email IN (
-			SELECT o2.contact_email FROM veridian_contact_opposition o2
-			WHERE o2.phrase_chiffree <> '' AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = o2.contact_email)
-			LIMIT 500)`)
+	rows, err := db.QueryContext(ctx, `SELECT contact_email FROM veridian_contact_opposition
+		WHERE phrase_chiffree <> '' ORDER BY contact_email LIMIT 50`)
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	var candidats []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		candidats = append(candidats, e)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+	var vides int64
+	for _, e := range candidats {
+		var present bool
+		err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM contacts WHERE email = $1)
+			OR EXISTS (SELECT 1 FROM contacts WHERE lower(email) = $1)`, e).Scan(&present)
+		if err != nil {
+			return vides, err
+		}
+		if present {
+			continue
+		}
+		res, err := db.ExecContext(ctx, `UPDATE veridian_contact_opposition SET phrase_chiffree = '' WHERE contact_email = $1 AND phrase_chiffree <> ''`, e)
+		if err != nil {
+			return vides, err
+		}
+		n, _ := res.RowsAffected()
+		vides += n
+	}
+	return vides, nil
 }

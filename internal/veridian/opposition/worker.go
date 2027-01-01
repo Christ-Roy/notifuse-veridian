@@ -39,6 +39,8 @@ type Worker struct {
 	Log    logger.Logger
 	Every  time.Duration
 	Now    func() time.Time
+
+	lastErase time.Time // dernier balayage d'effacement (une fois par heure)
 }
 
 const batch = 200
@@ -72,6 +74,7 @@ func (w *Worker) Pass(ctx context.Context) int {
 		return 0
 	}
 	total := 0
+	erase := w.erasureDue()
 	for _, ws := range wss {
 		if ctx.Err() != nil {
 			return total
@@ -79,7 +82,9 @@ func (w *Worker) Pass(ctx context.Context) int {
 		if ws == nil || ws.ID == "" {
 			continue
 		}
-		w.effacer(ctx, ws.ID)
+		if erase {
+			w.effacer(ctx, ws.ID)
+		}
 		if !w.Config.Covers(ws.ID) {
 			continue
 		}
@@ -93,6 +98,17 @@ func (w *Worker) Pass(ctx context.Context) int {
 		}
 	}
 	return total
+}
+
+// erasureDue dit si le balayage d'effacement doit tourner à ce tour : une fois par heure, pas à chaque minute
+// (il ouvre une connexion par espace, y compris là où rien n'est allumé).
+func (w *Worker) erasureDue() bool {
+	now := w.now()
+	if !w.lastErase.IsZero() && now.Sub(w.lastErase) < time.Hour {
+		return false
+	}
+	w.lastErase = now
+	return true
 }
 
 // effacer vide les phrases des contacts disparus (toujours, détection allumée ou non). Un échec se journalise et se reprend au tour suivant.

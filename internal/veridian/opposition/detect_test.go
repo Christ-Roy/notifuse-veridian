@@ -72,7 +72,6 @@ var cas = []struct {
 	{"vide", "", false},
 	{"deux_phrases_refus", "Pas intéressés. Merci.", false},
 	{"stop_sans_virgule_positif", "Stop à la hausse des prix, nous sommes preneurs d'une offre.", false},
-	{"pas_de_relance_merci", "Pas de relance merci, on vous recontacte si besoin.", false},
 	{"rappel_et_ne_plus_ecrire", "Rappelez-moi en mars. Ne m'écrivez plus d'ici là.", true},
 	{"ne_plus_ecrire_tard", "Je vous demande de ne plus m'écrire, merci.", true},
 	{"entete_urgence", "URGENT : ne plus jamais nous écrire.", true},
@@ -90,6 +89,12 @@ var cas = []struct {
 	{"en_do_not_email", "Do not email me anymore.", true},
 	{"en_dont_write", "Please don't write to me again.", true},
 	{"en_opt_out", "I opt out of further messages.", true},
+	{"en_unsubscribe_seul", "Unsubscribe", true},
+	{"en_remove_me_liste", "Remove me from your mailing list.", true},
+	{"en_please_unsubscribe_liste", "Please unsubscribe me from this list.", true},
+	{"en_remove_me_reunion", "Remove me from the meeting invite, I can't make it.", false},
+	{"pas_de_relance_merci", "Pas de relance merci, on vous recontacte si besoin.", true},
+	{"pas_de_mail_recu", "Pas de mail reçu, pouvez-vous le renvoyer ?", false},
 }
 
 func TestDetect_jeu(t *testing.T) {
