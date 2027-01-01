@@ -3839,15 +3839,82 @@ func TestReplyBranchNodeExecutor_Execute_NilCheckerRoutesNotReplied(t *testing.T
 	assert.Equal(t, false, result.Output["replied"])
 }
 
-func TestReplyBranchNodeExecutor_Execute_CheckerErrorRoutesReplied(t *testing.T) {
+// Fiche 132 : une erreur de lecture du blocage ne range personne. Le nœud rend l'erreur ; l'exécuteur reprend.
+func TestReplyBranchNodeExecutor_Execute_ErreurDeLectureRendErreur(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	log := setupMockLoggerForNodeExecutor(ctrl)
-
-	// Fiche 132 : en cas de doute (lecture du blocage en échec), le contact est traité comme bloqué → route replied.
 	executor := NewReplyBranchNodeExecutor(&fakeColdReplyChecker{err: errors.New("reply store down")}, log)
+	params := replyBranchParams()
+	result, err := executor.Execute(context.Background(), params)
+	require.Error(t, err, "erreur de lecture : le nœud doit rendre l'erreur, pas choisir une branche")
+	assert.Nil(t, result)
+}
 
-	params := NodeExecutionParams{
+// Erreur puis lecture bonne : la reprise donne la bonne branche, et personne n'est rangé côté « a répondu » par erreur.
+func TestReplyBranchNodeExecutor_Execute_ErreurPuisLectureBonne(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := setupMockLoggerForNodeExecutor(ctrl)
+	checker := &sequenceColdReplyChecker{steps: []checkerStep{{err: errors.New("db muette")}, {replied: false}}}
+	executor := NewReplyBranchNodeExecutor(checker, log)
+	params := replyBranchParams()
+
+	_, err := executor.Execute(context.Background(), params)
+	require.Error(t, err)
+	result, err := executor.Execute(context.Background(), params)
+	require.NoError(t, err)
+	require.NotNil(t, result.NextNodeID)
+	assert.Equal(t, "delay_node", *result.NextNodeID, "lecture bonne sans réponse : branche « pas répondu »")
+}
+
+// Erreurs répétées : chaque tentative rend l'erreur ; l'échec définitif est celui de handleError après MaxRetries.
+func TestReplyBranchNodeExecutor_Execute_ErreursRepeteesRestentErreurs(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := setupMockLoggerForNodeExecutor(ctrl)
+	checker := &sequenceColdReplyChecker{steps: []checkerStep{{err: errors.New("x")}, {err: errors.New("x")}, {err: errors.New("x")}}}
+	executor := NewReplyBranchNodeExecutor(checker, log)
+	params := replyBranchParams()
+	for i := 0; i < 3; i++ {
+		_, err := executor.Execute(context.Background(), params)
+		require.Error(t, err, "tentative %d", i+1)
+	}
+}
+
+// Une réponse lue comme « répondu » : branche « a répondu ».
+func TestReplyBranchNodeExecutor_Execute_ReponseLueRoutesReplied(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := setupMockLoggerForNodeExecutor(ctrl)
+	executor := NewReplyBranchNodeExecutor(&fakeColdReplyChecker{replied: true}, log)
+	result, err := executor.Execute(context.Background(), replyBranchParams())
+	require.NoError(t, err)
+	assert.Equal(t, "webhook_node", *result.NextNodeID)
+}
+
+type checkerStep struct {
+	replied bool
+	err     error
+}
+
+// sequenceColdReplyChecker rend une suite de réponses, une par appel (erreur puis lecture bonne, etc.).
+type sequenceColdReplyChecker struct {
+	steps []checkerStep
+	calls int
+}
+
+func (s *sequenceColdReplyChecker) Bloque(_ context.Context, _, _ string) (bool, error) {
+	i := s.calls
+	s.calls++
+	if i >= len(s.steps) {
+		i = len(s.steps) - 1
+	}
+	return s.steps[i].replied, s.steps[i].err
+}
+
+func replyBranchParams() NodeExecutionParams {
+	return NodeExecutionParams{
 		WorkspaceID: "ws1",
 		Node: &domain.AutomationNode{
 			ID:   "rb1",
@@ -3859,11 +3926,6 @@ func TestReplyBranchNodeExecutor_Execute_CheckerErrorRoutesReplied(t *testing.T)
 		},
 		ContactData: &domain.Contact{Email: "prospect@acme.fr"},
 	}
-
-	result, err := executor.Execute(context.Background(), params)
-	require.NoError(t, err, "erreur du checker ne fait pas échouer le node")
-	require.NotNil(t, result.NextNodeID)
-	assert.Equal(t, "webhook_node", *result.NextNodeID, "en cas de doute : bloqué, donc la branche « a répondu »")
 }
 
 func TestReplyBranchNodeExecutor_Execute_TerminalWhenNoTarget(t *testing.T) {

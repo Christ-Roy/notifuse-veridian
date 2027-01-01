@@ -172,23 +172,24 @@ func (r *veridianContactReplyRepository) Bloque(ctx context.Context, workspaceID
 		return true, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 	var bloque bool
+	// Sans opposition ni levée, la règle est EXACTEMENT celle de HasReplied (même filtre, même table) : le prédicat ne
+	// change rien pour qui n'a pas été levé. La boîte n'est lue qu'avec une levée, pour voir une réponse plus récente.
 	query := `
-		WITH recue AS (
-			SELECT GREATEST(
-				(SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m
-				  WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = $1
-				    AND (m.link->>'match_type' = 'message_id'
-				         OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))),
-				(SELECT MAX(r.replied_at) FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human')
-			) AS at_
-		)
 		SELECT
-			EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = $1 AND o.annulee_at IS NULL)
-			OR (
-				(SELECT at_ FROM recue) IS NOT NULL
-				AND NOT EXISTS (SELECT 1 FROM veridian_contact_levee l
-				                 WHERE l.contact_email = $1 AND l.reponse_vue_le >= (SELECT at_ FROM recue))
-			)`
+			CASE
+				WHEN EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = $1 AND o.annulee_at IS NULL) THEN TRUE
+				WHEN NOT EXISTS (SELECT 1 FROM veridian_contact_levee l WHERE l.contact_email = $1) THEN
+					EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human')
+				ELSE COALESCE((
+					SELECT GREATEST(
+						(SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m
+						  WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = $1
+						    AND (m.link->>'match_type' = 'message_id'
+						         OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))),
+						(SELECT MAX(r.replied_at) FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human'))
+					> (SELECT l.reponse_vue_le FROM veridian_contact_levee l WHERE l.contact_email = $1)
+				), FALSE)
+			END`
 	if err := workspaceDB.QueryRowContext(ctx, query, normalized).Scan(&bloque); err != nil {
 		return true, fmt.Errorf("failed to check contact blocked: %w", err)
 	}

@@ -1235,16 +1235,14 @@ func (e *ReplyBranchNodeExecutor) Execute(ctx context.Context, params NodeExecut
 
 	replied := false
 	if e.coldReplyChecker != nil && email != "" {
-		// Fiche 132 : le prédicat d'arrêt. En cas de doute (erreur de lecture), le contact est traité comme bloqué.
+		// Fiche 132 : reply_branch est un AIGUILLAGE, pas une garde. Ranger quelqu'un côté « a répondu » est définitif :
+		// une lecture en échec ne doit donc jamais l'y mettre. L'erreur remonte, et l'exécuteur reprend l'inscription
+		// (retry_count, scheduled_at) ; après MaxRetries, l'échec ordinaire.
 		hasReplied, checkErr := e.coldReplyChecker.Bloque(ctx, params.WorkspaceID, email)
 		if checkErr != nil {
-			if e.logger != nil {
-				e.logger.WithField("error", checkErr).Warn("reply_branch: lecture du blocage en échec, contact traité comme bloqué")
-			}
-			replied = true
-		} else {
-			replied = hasReplied
+			return nil, fmt.Errorf("reply_branch: lecture de la réponse en échec: %w", checkErr)
 		}
+		replied = hasReplied
 	}
 
 	var targetNodeID string
