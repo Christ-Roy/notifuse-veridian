@@ -688,6 +688,35 @@ func TestEmailQueueRepository_EnqueueTxRejectsDeletedIntegration(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+// Base partagée (fiche 119) : la table de la file est celle de tous les clients. Mise en file et suppression d'un profil prennent le verrou de
+// LEUR espace, jamais celui de la table (sqlmock refuse toute instruction non attendue), et la règle ne change pas : verrou d'abord, lecture ensuite.
+func TestEmailQueueRepository_BasePartagee_VerrouDeLEspaceSeul(t *testing.T) {
+	ctx := context.Background()
+	db, mock, cleanup := testutil.SetupMockDB(t)
+	defer cleanup()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace-a").Return(db, nil).AnyTimes()
+	workspaceRepo.EXPECT().GetByID(gomock.Any(), "workspace-a").Return(&domain.Workspace{ID: "workspace-a"}, nil)
+	repo := &EmailQueueRepository{workspaceRepo: placement{WorkspaceRepository: workspaceRepo, shared: true}}
+
+	mock.ExpectBegin()
+	mock.ExpectExec(`pg_advisory_xact_lock_shared`).WithArgs("workspace-a").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectRollback()
+	err := repo.Enqueue(ctx, "workspace-a", []*domain.EmailQueueEntry{{ID: "entry-1", IntegrationID: "deleted-profile"}})
+	require.ErrorContains(t, err, "is not configured in workspace")
+
+	mock.ExpectBegin()
+	mock.ExpectExec(`pg_advisory_xact_lock\(`).WithArgs("workspace-a").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(`(?s)SELECT EXISTS .*WHERE integration_id = \$1`).WithArgs("profile-1").WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
+	mock.ExpectCommit()
+	appele := false
+	require.NoError(t, repo.WithIntegrationQueueIdle(ctx, "workspace-a", "profile-1", func() error { appele = true; return nil }))
+	require.True(t, appele)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestEmailQueueRepository_WithIntegrationQueueIdle(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
