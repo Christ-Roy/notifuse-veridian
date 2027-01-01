@@ -288,7 +288,6 @@ func TestWorkspaceRepository_VeridianWorkspaceDBExists(t *testing.T) {
 	assert.False(t, exists)
 }
 
-
 // === Durcissement 2026-10-04 (audit sécurité, race wipe/recréation) ===
 //
 // VeridianAcquireWorkspaceLock prend le MÊME advisory lock Postgres nommé

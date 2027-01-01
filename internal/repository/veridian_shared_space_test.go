@@ -107,4 +107,3 @@ func TestVeridianIsShared(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, oui)
 }
-
