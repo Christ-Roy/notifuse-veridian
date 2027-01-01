@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 305 routes `/api/*`, 316 commandes (202 client, 114 admin), 17 exemptions motivées, 155 outils MCP.
+Chiffres : 306 routes `/api/*`, 316 commandes (202 client, 114 admin), 18 exemptions motivées, 155 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -527,6 +527,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/automations.setDailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:set-daily-cap` | `automations_set_daily_cap` |
 | POST | `/api/veridian/contacts.annulerOpposition` | `internal/veridian/opposition/capability.go` | exemption : Levée d'une opposition (fiche 131), réservée aux administrateurs de l'espace avec confirmation : console seule. Commande à ajouter dans la CLI distribuée hors dépôt. | — |
 | POST | `/api/veridian/contacts.intake` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:intake` | `contacts_import` |
+| POST | `/api/veridian/contacts.lever` | `internal/veridian/recontact/capability.go` | exemption : Levée d'un blocage « Recontacter » (fiche 132), administrateur d'espace avec confirmation : console seule pour l'instant. La commande de la CLI distribuée (hors dépôt) sera ajoutée avec la console. | — |
 | GET | `/api/veridian/contacts.opposition` | `internal/veridian/opposition/capability.go` | exemption : Lecture d'une opposition « ne m'écrivez plus » (fiche 131) : console seule pour l'instant. La CLI distribuée (skill notifuse-cli) vit hors dépôt ; la commande sera ajoutée là-bas avec la vue de la fiche contact. | — |
 | GET POST | `/api/veridian/contacts.providerBreakdown` | `internal/http/veridian_contact_breakdown_handler.go` | `notifuse breakdown` | `contacts_by_provider` |
 | POST | `/api/veridian/contacts.state` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:state` | `contacts_state` |

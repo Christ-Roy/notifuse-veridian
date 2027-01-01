@@ -17,3 +17,4 @@
 /api/veridian/espace.apercu	Carte de Mail sur le tableau de bord du Hub (fiche 130) : même donnée par l'outil MCP apercu_espace (`veridian notifuse apercu_espace`).
 /api/veridian/contacts.opposition	Lecture d'une opposition « ne m'écrivez plus » (fiche 131) : console seule pour l'instant. La CLI distribuée (skill notifuse-cli) vit hors dépôt ; la commande sera ajoutée là-bas avec la vue de la fiche contact.
 /api/veridian/contacts.annulerOpposition	Levée d'une opposition (fiche 131), réservée aux administrateurs de l'espace avec confirmation : console seule. Commande à ajouter dans la CLI distribuée hors dépôt.
+/api/veridian/contacts.lever	Levée d'un blocage « Recontacter » (fiche 132), administrateur d'espace avec confirmation : console seule pour l'instant. La commande de la CLI distribuée (hors dépôt) sera ajoutée avec la console.
