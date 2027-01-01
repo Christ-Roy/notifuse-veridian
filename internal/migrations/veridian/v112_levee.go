@@ -9,9 +9,11 @@ func init() {
 			contact_email  TEXT NOT NULL,
 			levee_le       TIMESTAMPTZ NOT NULL DEFAULT now(),
 			levee_par      TEXT NOT NULL,
+			par_genre      TEXT NOT NULL DEFAULT 'personne',
 			reponse_vue_le TIMESTAMPTZ NOT NULL,
 			CONSTRAINT veridian_contact_levee_pk PRIMARY KEY (contact_email),
-			CONSTRAINT veridian_contact_levee_par_ck CHECK (levee_par <> '')
+			CONSTRAINT veridian_contact_levee_par_ck CHECK (levee_par <> ''),
+			CONSTRAINT veridian_contact_levee_genre_ck CHECK (par_genre IN ('personne', 'cle'))
 		)`,
 	}})
 }

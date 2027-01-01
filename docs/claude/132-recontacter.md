@@ -41,13 +41,19 @@ conservé) ; lecture revenue → la bonne branche ; échecs répétés → au 3e
 - `GET /api/veridian/contacts.aRecontacter.compte?workspace_id=&jour=AAAA-MM-JJ` → 200 `{"jour","dues","sans_date"}`.
 - `POST /api/veridian/contacts.recontacter` `{workspace_id, email, date:"AAAA-MM-JJ"}` → 200 `{"date_posee"}`.
   `{workspace_id, email, retirer:true}` → 200 `{"date_posee": null}`.
-- `POST /api/veridian/contacts.lever` `{workspace_id, email, confirme:true}` → 200 `{"levee":true,"par"}`.
+- `POST /api/veridian/contacts.lever` `{workspace_id, email}` (`confirme` facultatif, ignoré) → 200 `{"levee":true,"par","par_genre"}`.
 - `Item` : `{email, reponse_le, date_posee, pose_par, interet, suggestion?, reponse?, reponse_message_id?}`.
-  `suggestion`, `reponse` et `reponse_message_id` ne sortent que si la personne peut lire les messages (`message_history:read`).
-- Refus stables (JSON `{"code","error"}`) : 400 `parametres` / `corps_invalide` / `date` ; 403 `acces` / `droit` / `cle_api` ;
-  409 `opposition_active` ; 409 `pas_de_reponse`.
-- Droits : la liste et le comptage exigent `message_history:read` ; poser ou retirer une date exige `message_history:write` ;
-  lever exige l'administration de l'espace. Une clé d'API ne fait rien de ces trois gestes.
+  `suggestion`, `reponse` et `reponse_message_id` ne sortent que si le droit de lecture des messages est accordé (`message_history:read`),
+  exactement comme `messages.get` : une clé d'API lit le texte comme une personne.
+  La liste est bornée à 200 personnes ; `compte` donne les totaux exacts (requête SQL `COUNT ... FILTER`).
+- Refus stables (JSON `{"code","error"}`) : 400 `parametres` / `corps_invalide` / `date` ; 403 `acces` / `droit` ;
+  409 `opposition_active` (absolu, pour tous) ; 409 `pas_de_reponse`.
+- Droits (décision du 01/01/2027, Robert : Mail se pilote d'abord par IA) : une personne, une IA ou une clé d'API ont les mêmes
+  droits, seul le droit compte. Liste, comptage et texte : `message_history:read`. Poser ou retirer une date :
+  `message_history:write`. Lever : `automations:write` (lever permet à une séquence d'écrire, d'où ce droit et non
+  l'administration). `contacts.annulerOpposition` ne change PAS : une opposition reste une demande légale, à un administrateur.
+- Auteur : l'historique garde `par` (identifiant) et son genre `par_genre` ∈ {`personne`, `cle`} (colonnes `par_genre` de V112
+  et `pose_par_genre` de V113).
 - Aucune route n'envoie de mail. Un essai le prouve : date échue, moteur tournant, zéro envoi.
 
 ## Lecteurs de HasReplied (recensés le 01/01/2027)
@@ -91,6 +97,14 @@ les méthodes fausses reçoivent 405 ; le corps brut d'une clé d'API ne contien
 ## Trou connu (à dire à la console)
 « Lui écrire » ouvre la boîte existante, sans blocage : l'avertissement « a demandé à ne plus être contacté le JJ/MM » est à la charge
 de la console.
+
+## Index et coût (V113)
+- `idx_vmm_reponse_humaine_email` : `veridian_mail_message (lower(contact_email), COALESCE(received_at, occurred_at) DESC)`
+  partiel sur `direction = 'in' AND kind = 'reply_human'`. Sert le prédicat `Bloque`, la liste (LATERAL, dernière réponse par
+  personne) et le comptage. Preuve : `EXPLAIN` sur 100 000 messages, base dédiée et base partagée (rôle applicatif, RLS active),
+  sans parcours séquentiel (`recontact_requetes_test.go`).
+- Liste et comptage : UNE requête chacun, quel que soit le nombre de personnes (essai de compteur de requêtes).
+- Le texte est déchiffré seulement pour les lignes rendues (au plus 200).
 
 ## Index (CLAUDE.md du dépôt, à ajouter par la parente)
 `132` **Recontacter** : prédicat « bloqué » (`Bloque`), levée par un administrateur pour la réponse vue, opposition

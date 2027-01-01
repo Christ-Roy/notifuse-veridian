@@ -5,6 +5,7 @@ package boot_test
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -17,6 +18,17 @@ import (
 )
 
 func jourDe(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+
+// candidats : aide de lecture au-dessus de recontact.Candidats (liste bornée, même forme qu'avant).
+func candidats(ctx context.Context, db *sql.DB, ws string, box recontact.Ouvreur, jour time.Time, peut bool) ([]recontact.Item, []recontact.Item, error) {
+	res, err := recontact.Candidats(ctx, db, ws, box, jour, peut, 0)
+	return res.Dues, res.SansDate, err
+}
+
+// comptage : aide au-dessus de recontact.Comptage.
+func comptage(ctx context.Context, db *sql.DB, jour time.Time) (recontact.Compte, error) {
+	return recontact.Comptage(ctx, db, jour)
+}
 
 // dansLaListe rend vrai si l'email figure dans la liste donnée.
 func dansLaListe(items []recontact.Item, email string) bool {
@@ -47,14 +59,14 @@ func TestRecontact_DateEchueNEnvoieRien(t *testing.T) {
 	m, db := espaceAvecReponse(t, "rc-echue")
 	ctx := context.Background()
 	box := module.NewStore(m.espace)
-	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 31), "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 31), "admin@exemple.test", "personne", time.Now()))
 
-	dues, sans, err := recontact.Candidats(ctx, db, "rc-echue", box, jourDe(2027, time.January, 1), true)
+	dues, sans, err := candidats(ctx, db, "rc-echue", box, jourDe(2027, time.January, 1), true)
 	require.NoError(t, err)
 	require.True(t, dansLaListe(dues, communMail), "date passée : la personne est à recontacter")
 	require.Empty(t, sans)
 
-	compte, err := recontact.Comptage(ctx, db, "rc-echue", box, jourDe(2027, time.January, 1))
+	compte, err := comptage(ctx, db, jourDe(2027, time.January, 1))
 	require.NoError(t, err)
 	require.Equal(t, recontact.Compte{Dues: 1, SansDate: 0}, compte, "le comptage suit le même filtre que la liste")
 
@@ -67,9 +79,9 @@ func TestRecontact_DateEchueNEnvoieRien(t *testing.T) {
 func TestRecontact_DateFutureNApparaitPas(t *testing.T) {
 	m, db := espaceAvecReponse(t, "rc-future")
 	ctx := context.Background()
-	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2027, time.June, 1), "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2027, time.June, 1), "admin@exemple.test", "personne", time.Now()))
 	box := module.NewStore(m.espace)
-	dues, sans, err := recontact.Candidats(ctx, db, "rc-future", box, jourDe(2027, time.January, 1), true)
+	dues, sans, err := candidats(ctx, db, "rc-future", box, jourDe(2027, time.January, 1), true)
 	require.NoError(t, err)
 	require.Empty(t, dues)
 	require.Empty(t, sans)
@@ -80,7 +92,7 @@ func TestRecontact_PlusTardSansDateEtSuggestion(t *testing.T) {
 	ctx := context.Background()
 	reponseAvecTexte(t, m, "rc-sans", "rep-tard", "Rappelez-moi en mars, merci.", "plus_tard", time.Now().UTC().Add(-time.Minute))
 	box := module.NewStore(m.espace)
-	dues, sans, err := recontact.Candidats(ctx, db, "rc-sans", box, time.Now().UTC(), true)
+	dues, sans, err := candidats(ctx, db, "rc-sans", box, time.Now().UTC(), true)
 	require.NoError(t, err)
 	require.Empty(t, dues)
 	require.Len(t, sans, 1)
@@ -89,14 +101,14 @@ func TestRecontact_PlusTardSansDateEtSuggestion(t *testing.T) {
 	require.NotNil(t, sans[0].Reponse, "texte visible pour qui peut lire")
 
 	// Sans droit de lecture : ni texte, ni suggestion, ni identifiant.
-	_, sans2, err := recontact.Candidats(ctx, db, "rc-sans", box, time.Now().UTC(), false)
+	_, sans2, err := candidats(ctx, db, "rc-sans", box, time.Now().UTC(), false)
 	require.NoError(t, err)
 	require.Len(t, sans2, 1, "la personne reste dans la liste")
 	require.Nil(t, sans2[0].Reponse)
 	require.Nil(t, sans2[0].Suggestion)
 	require.Nil(t, sans2[0].ReponseID)
 
-	compte, err := recontact.Comptage(ctx, db, "rc-sans", box, time.Now().UTC())
+	compte, err := comptage(ctx, db, time.Now().UTC())
 	require.NoError(t, err)
 	require.Equal(t, recontact.Compte{Dues: 0, SansDate: 1}, compte)
 }
@@ -108,9 +120,9 @@ func TestRecontact_OpposeeExclueEtPoseRefusee(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, posee)
 	box := module.NewStore(m.espace)
-	err = recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", time.Now())
+	err = recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", "personne", time.Now())
 	require.ErrorIs(t, err, recontact.ErrOpposee)
-	dues, _, err := recontact.Candidats(ctx, db, "rc-opp", box, jourDe(2027, time.January, 1), true)
+	dues, _, err := candidats(ctx, db, "rc-opp", box, jourDe(2027, time.January, 1), true)
 	require.NoError(t, err)
 	require.False(t, dansLaListe(dues, communMail), "une personne opposée n'est jamais dans la liste")
 }
@@ -118,10 +130,10 @@ func TestRecontact_OpposeeExclueEtPoseRefusee(t *testing.T) {
 func TestRecontact_LeveeSortDeLaListe(t *testing.T) {
 	m, db := espaceAvecReponse(t, "rc-levee")
 	ctx := context.Background()
-	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", time.Now()))
-	require.NoError(t, recontact.Lever(ctx, db, communMail, "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", "personne", time.Now()))
+	require.NoError(t, recontact.Lever(ctx, db, communMail, "admin@exemple.test", "personne", time.Now()))
 	box := module.NewStore(m.espace)
-	dues, _, err := recontact.Candidats(ctx, db, "rc-levee", box, jourDe(2027, time.January, 1), true)
+	dues, _, err := candidats(ctx, db, "rc-levee", box, jourDe(2027, time.January, 1), true)
 	require.NoError(t, err)
 	require.False(t, dansLaListe(dues, communMail), "une personne remise dans la séquence ne figure plus à recontacter")
 }
@@ -129,7 +141,7 @@ func TestRecontact_LeveeSortDeLaListe(t *testing.T) {
 func TestRecontact_RetraitDeLaDate(t *testing.T) {
 	_, db := espaceAvecReponse(t, "rc-retrait")
 	ctx := context.Background()
-	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", "personne", time.Now()))
 	require.NoError(t, recontact.RetirePoseDate(ctx, db, communMail))
 	var n int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM veridian_contact_recontact WHERE contact_email = $1`, communMail).Scan(&n))
@@ -141,6 +153,6 @@ func TestRecontact_PoseSansReponseRefusee(t *testing.T) {
 	ctx := context.Background()
 	_, err := db.Exec(`DELETE FROM veridian_contact_reply WHERE contact_email = $1`, communMail)
 	require.NoError(t, err)
-	err = recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", time.Now())
+	err = recontact.PoseDate(ctx, db, communMail, jourDe(2026, time.December, 1), "admin@exemple.test", "personne", time.Now())
 	require.ErrorIs(t, err, recontact.ErrPasDeReponse)
 }

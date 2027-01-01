@@ -9,14 +9,17 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/mailbox/mailapi"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
-// Levée (fiche 132) : POST /api/veridian/contacts.lever. Administrateur de l'espace, confirmation obligatoire, jamais une
-// clé d'API. Refus stables : 409 avec code opposition_active ou pas_de_reponse.
+// Levée (fiche 132) : POST /api/veridian/contacts.lever. Le droit seul compte : automations:write, pour une personne,
+// une IA ou une clé d'API (décision du 01/01/2027 : Mail se pilote d'abord par IA). Lever permet à une séquence d'écrire,
+// d'où ce droit et non l'administration. Le refus 409 opposition_active reste absolu.
 type api struct {
 	repo    domain.WorkspaceRepository
 	auth    membre
+	authz   mailapi.Authorizer
 	logger  logger.Logger
 	horloge func() time.Time
 }
@@ -24,7 +27,7 @@ type api struct {
 type leverRequest struct {
 	WorkspaceID string `json:"workspace_id"`
 	Email       string `json:"email"`
-	Confirme    bool   `json:"confirme"`
+	Confirme    bool   `json:"confirme"` // facultatif, ignoré
 }
 
 func writeErr(w http.ResponseWriter, status int, code, msg string) {
@@ -49,21 +52,13 @@ func (a *api) lever(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id et email requis")
 		return
 	}
-	if !req.Confirme {
-		writeErr(w, http.StatusBadRequest, "confirmation", "confirmation requise : confirme=true")
-		return
-	}
-	ctx, user, uw, err := a.auth.AuthenticateUserForWorkspace(r.Context(), req.WorkspaceID)
+	ctx, user, _, err := a.auth.AuthenticateUserForWorkspace(r.Context(), req.WorkspaceID)
 	if err != nil || user == nil {
 		writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
 		return
 	}
-	if user.Type == domain.UserTypeAPIKey {
-		writeErr(w, http.StatusForbidden, "cle_api", "une clé d'API ne lève pas un blocage")
-		return
-	}
-	if !uw.VeridianAdministers() {
-		writeErr(w, http.StatusForbidden, "droit", "seul un administrateur de l'espace lève un blocage")
+	if _, _, err := a.authz.Authorize(ctx, req.WorkspaceID, domain.PermissionResourceAutomations, domain.PermissionTypeWrite); err != nil {
+		writeErr(w, http.StatusForbidden, "droit", "droit d'écriture sur les automations requis")
 		return
 	}
 	db, err := a.repo.GetConnection(ctx, req.WorkspaceID)
@@ -71,7 +66,8 @@ func (a *api) lever(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "espace", "espace indisponible")
 		return
 	}
-	err = Lever(ctx, db, email, user.Email, a.horloge())
+	genre := GenreDe(user)
+	err = Lever(ctx, db, email, user.Email, genre, a.horloge())
 	switch {
 	case errors.Is(err, ErrOpposee):
 		writeErr(w, http.StatusConflict, "opposition_active", "cette personne a demandé à ne plus être contactée : la levée est refusée")
@@ -85,5 +81,5 @@ func (a *api) lever(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.logger.WithField("workspace_id", req.WorkspaceID).Info("Levée : blocage levé pour la réponse vue")
-	writeJSON(w, map[string]any{"levee": true, "par": user.Email})
+	writeJSON(w, map[string]any{"levee": true, "par": user.Email, "par_genre": genre})
 }

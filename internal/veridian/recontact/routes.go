@@ -33,8 +33,8 @@ func Enregistrer(mux *http.ServeMux, d Deps) {
 	if horloge == nil {
 		horloge = func() time.Time { return time.Now().UTC() }
 	}
-	a := &api{repo: d.Repo, auth: d.Membre, logger: d.Log, horloge: horloge}
-	l := &listeAPI{api: a, authz: d.Authz, box: d.Box}
+	a := &api{repo: d.Repo, auth: d.Membre, authz: d.Authz, logger: d.Log, horloge: horloge}
+	l := &listeAPI{api: a, box: d.Box}
 	garde := d.Garde
 	if garde == nil {
 		garde = func(h http.Handler) http.Handler { return h }

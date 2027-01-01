@@ -3,54 +3,61 @@ package recontact
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"strings"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
-	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 )
 
-// Liste « À recontacter » (fiche 132, V113) : les personnes dont la date posée est arrivée, et les réponses « plus tard »
-// sans date. Un seul filtre, lu par la liste ET par le comptage. Exclus : les personnes opposées, et les personnes
-// levées depuis leur dernière réponse (elles sont remises dans la séquence par la levée). Rien ici n'envoie quoi que ce soit.
+// Liste « À recontacter » (fiche 132, V113). UNE requête pour la liste et UNE pour le comptage, quel que soit le nombre
+// de personnes : la dernière réponse de confiance de chaque personne est lue par LATERAL (une recherche indexée par
+// lower(contact_email), voir l'index de V113), le motif se filtre en SQL, et le texte n'est déchiffré que pour les lignes
+// rendues. Exclus : les personnes opposées, et les personnes levées depuis leur dernière réponse.
+
+// LimiteListe : nombre maximal de personnes rendues. Le total exact est dans Compte (fenêtre SQL), jamais tronqué.
+const LimiteListe = 200
+
+// Requete : ce que les lectures ont besoin d'une base. *sql.DB la satisfait ; les essais y branchent un compteur.
+type Requete interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
 
 // Ouvreur déchiffre le texte d'un message (implémenté par la boîte, mailbox.Store).
 type Ouvreur interface {
 	OpenText(ws, enc string) (string, error)
 }
 
-// Item : une personne de la liste. Suggestion et Reponse ne sortent que pour qui peut lire le message.
+// Item : une personne de la liste. Suggestion, Reponse et ReponseID ne sortent que pour qui peut lire les messages.
 type Item struct {
-	Email      string    `json:"email"`
-	ReponseLe  time.Time `json:"reponse_le"`
-	DatePosee  *string   `json:"date_posee"`
-	PosePar    string    `json:"pose_par,omitempty"`
-	Interet    string    `json:"interet"`
-	Suggestion *string   `json:"suggestion,omitempty"`
-	Reponse    *string   `json:"reponse,omitempty"`
-	ReponseID  *string   `json:"reponse_message_id,omitempty"`
+	Email        string    `json:"email"`
+	ReponseLe    time.Time `json:"reponse_le"`
+	DatePosee    *string   `json:"date_posee"`
+	PosePar      string    `json:"pose_par,omitempty"`
+	PoseParGenre string    `json:"pose_par_genre,omitempty"`
+	Interet      string    `json:"interet"`
+	Suggestion   *string   `json:"suggestion,omitempty"`
+	Reponse      *string   `json:"reponse,omitempty"`
+	ReponseID    *string   `json:"reponse_message_id,omitempty"`
 }
 
-// Compte : le nombre de personnes pour le jour donné (même filtre que la liste).
+// Compte : totaux exacts pour le jour donné (même filtre que la liste).
 type Compte struct {
 	Dues     int `json:"dues"`
 	SansDate int `json:"sans_date"`
 }
 
-// Candidat : une personne du filtre SQL, avant le tri par date et par motif.
-type candidat struct {
-	email     string
-	reponseLe time.Time
-	datePosee sql.NullTime
-	posePar   string
+// Resultat : la liste bornée et les totaux exacts.
+type Resultat struct {
+	Dues     []Item
+	SansDate []Item
+	Compte   Compte
 }
 
-// candidatsSQL : personnes qui ont répondu humainement, sans opposition, et dont la levée ne couvre pas la dernière
-// réponse. Le tri fin (date, « plus tard ») se fait ensuite, en Go, sur la dernière réponse de confiance.
-// Même provenance que le prédicat Bloque (recueSQL) : un doublon volontaire, vérifié par les essais.
-const candidatsSQL = `
-	WITH reponses AS (
+// candidatsDe : la source UNIQUE des personnes à recontacter. Liste et comptage la lisent ; rien d'autre ne filtre.
+// Trust : une réponse compte si son message_id est connu, ou si son expéditeur vient d'ailleurs que le port 25 public
+// (même règle que replystop et que le prédicat Bloque).
+const candidatsDe = `
+	FROM (
 		SELECT r.contact_email AS email,
 		       GREATEST(
 		           (SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m
@@ -61,133 +68,104 @@ const candidatsSQL = `
 		FROM veridian_contact_reply r
 		WHERE r.reply_type = 'human'
 		GROUP BY r.contact_email
-	)
-	SELECT c.email, c.reponse_le, d.recontact_a, COALESCE(d.pose_par, '')
-	FROM reponses c
+	) c
+	LEFT JOIN LATERAL (
+		SELECT m.id, m.body_text, COALESCE(m.interest_label, '') AS interet
+		FROM veridian_mail_message m
+		WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = c.email
+		  AND (m.link->>'match_type' = 'message_id'
+		       OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))
+		ORDER BY COALESCE(m.received_at, m.occurred_at) DESC, m.seq DESC
+		LIMIT 1
+	) dm ON TRUE
 	LEFT JOIN veridian_contact_recontact d ON d.contact_email = c.email
 	LEFT JOIN veridian_contact_levee l ON l.contact_email = c.email
 	WHERE NOT EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = c.email AND o.annulee_at IS NULL)
 	  AND (l.contact_email IS NULL OR c.reponse_le > l.reponse_vue_le)
-	  AND (
-	       (d.contact_email IS NOT NULL AND d.recontact_a <= $1::date)
-	    OR (d.contact_email IS NULL AND EXISTS (SELECT 1 FROM veridian_mail_message p
-	          WHERE p.direction = 'in' AND p.kind = 'reply_human' AND lower(p.contact_email) = c.email))
-	  )`
+	  AND ((d.contact_email IS NOT NULL AND d.recontact_a <= $1::date)
+	       OR (d.contact_email IS NULL AND dm.interet = 'plus_tard'))`
 
-// dernierMessageSQL : la dernière réponse de confiance d'une personne (texte chiffré, motif d'intérêt).
-const dernierMessageSQL = `
-	SELECT m.id, COALESCE(m.body_text, ''), COALESCE(m.interest_label, '')
-	FROM veridian_mail_message m
-	WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = $1
-	  AND (m.link->>'match_type' = 'message_id'
-	       OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))
-	ORDER BY COALESCE(m.received_at, m.occurred_at) DESC, m.seq DESC
-	LIMIT 1`
-
-// Candidats rend les deux listes pour le jour donné : dues (date posée arrivée) et sans date (« plus tard »).
+// Candidats rend la liste bornée (limite, 0 = LimiteListe) et les totaux, en UNE requête.
 // peutLire : la personne peut lire les messages ; sans cela, ni texte, ni suggestion, ni identifiant de message.
-func Candidats(ctx context.Context, db *sql.DB, ws string, ouvreur Ouvreur, jour time.Time, peutLire bool) (dues, sansDate []Item, err error) {
+func Candidats(ctx context.Context, db Requete, ws string, ouvreur Ouvreur, jour time.Time, peutLire bool, limite int) (Resultat, error) {
+	if limite <= 0 || limite > LimiteListe {
+		limite = LimiteListe
+	}
 	jourDate := time.Date(jour.Year(), jour.Month(), jour.Day(), 0, 0, 0, 0, time.UTC)
-	rows, err := db.QueryContext(ctx, candidatsSQL, jourDate)
+	rows, err := db.QueryContext(ctx, requeteListe, jourDate, limite)
 	if err != nil {
-		return nil, nil, err
+		return Resultat{}, err
 	}
-	var cands []candidat
+	defer rows.Close()
+	var res Resultat
 	for rows.Next() {
-		var c candidat
-		if err := rows.Scan(&c.email, &c.reponseLe, &c.datePosee, &c.posePar); err != nil {
-			rows.Close()
-			return nil, nil, err
+		var (
+			email, posePar, genre string
+			reponseLe             time.Time
+			datePosee             sql.NullTime
+			msgID, corps, intret  sql.NullString
+			nbDues, nbSans        int
+		)
+		// Une personne peut n'avoir qu'un signal (réponse rangée sans message dans la boîte) : dm est alors NULL.
+		if err := rows.Scan(&email, &reponseLe, &datePosee, &posePar, &genre, &msgID, &corps, &intret, &nbDues, &nbSans); err != nil {
+			return Resultat{}, err
 		}
-		cands = append(cands, c)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, nil, err
-	}
-	rows.Close()
-
-	for _, c := range cands {
-		var msgID, corps, interet string
-		err := db.QueryRowContext(ctx, dernierMessageSQL, c.email).Scan(&msgID, &corps, &interet)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, err
-		}
-		it := Item{Email: c.email, ReponseLe: c.reponseLe.UTC(), Interet: interet, PosePar: c.posePar}
+		interet := intret.String
+		res.Compte = Compte{Dues: nbDues, SansDate: nbSans}
+		it := Item{Email: email, ReponseLe: reponseLe.UTC(), PosePar: posePar, PoseParGenre: genre, Interet: interet}
 		var texte string
-		if peutLire && msgID != "" && ouvreur != nil {
-			enClair, err := ouvreur.OpenText(ws, corps)
+		if peutLire && msgID.Valid && ouvreur != nil {
+			enClair, err := ouvreur.OpenText(ws, corps.String)
 			if err != nil {
-				return nil, nil, err
+				return Resultat{}, err
 			}
 			texte = mailbox.ReplyText(enClair, 300)
-			id := msgID
+			id := msgID.String
 			it.ReponseID = &id
 			it.Reponse = &texte
 		}
-		if c.datePosee.Valid {
-			d := c.datePosee.Time.Format("2006-01-02")
+		if datePosee.Valid {
+			d := datePosee.Time.Format("2006-01-02")
 			it.DatePosee = &d
-			dues = append(dues, it)
-			continue
-		}
-		// Sans date : seulement une réponse dont le dernier motif est « plus tard ».
-		if interet != "plus_tard" {
+			res.Dues = append(res.Dues, it)
 			continue
 		}
 		if peutLire && texte != "" {
-			if s, ok := SuggererDate(texte, c.reponseLe); ok {
+			if s, ok := SuggererDate(texte, reponseLe); ok {
 				d := s.Format("2006-01-02")
 				it.Suggestion = &d
 			}
 		}
-		sansDate = append(sansDate, it)
+		res.SansDate = append(res.SansDate, it)
 	}
-	return dues, sansDate, nil
+	if err := rows.Err(); err != nil {
+		return Resultat{}, err
+	}
+	// Sans ligne, les totaux sont nuls : une fenêtre sur zéro ligne ne rend rien.
+	return res, nil
 }
 
-// Comptage rend le nombre de personnes à recontacter pour le jour, avec le même filtre que la liste.
-func Comptage(ctx context.Context, db *sql.DB, ws string, ouvreur Ouvreur, jour time.Time) (Compte, error) {
-	dues, sans, err := Candidats(ctx, db, ws, ouvreur, jour, false)
-	if err != nil {
-		return Compte{}, err
-	}
-	return Compte{Dues: len(dues), SansDate: len(sans)}, nil
-}
-
-// PoseDate pose la date « Recontacter à partir du… » d'une personne qui a répondu. Refus : opposition (409
-// opposition_active), aucune réponse (409 pas_de_reponse). Ne lève rien, n'envoie rien.
-func PoseDate(ctx context.Context, db *sql.DB, email string, jour time.Time, par string, at time.Time) error {
-	email = strings.ToLower(strings.TrimSpace(email))
-	par = strings.TrimSpace(par)
-	if email == "" || par == "" {
-		return errors.New("email et personne requis")
-	}
-	opposed, err := opposition.Active(ctx, db, email)
-	if err != nil {
-		return err
-	}
-	if opposed {
-		return ErrOpposee
-	}
-	var rangee bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM veridian_contact_reply WHERE contact_email = $1 AND reply_type = 'human')`, email).Scan(&rangee); err != nil {
-		return err
-	}
-	if !rangee {
-		return ErrPasDeReponse
-	}
+// Comptage rend les totaux exacts pour le jour, avec le même filtre que la liste, en UNE requête SQL (COUNT ... FILTER).
+func Comptage(ctx context.Context, db Requete, jour time.Time) (Compte, error) {
 	jourDate := time.Date(jour.Year(), jour.Month(), jour.Day(), 0, 0, 0, 0, time.UTC)
-	_, err = db.ExecContext(ctx, `INSERT INTO veridian_contact_recontact (contact_email, recontact_a, pose_par, pose_le)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT ON CONSTRAINT veridian_contact_recontact_pk DO UPDATE SET
-			recontact_a = EXCLUDED.recontact_a, pose_par = EXCLUDED.pose_par, pose_le = EXCLUDED.pose_le`,
-		email, jourDate, par, at.UTC())
-	return err
+	var c Compte
+	err := db.QueryRowContext(ctx, requeteComptage, jourDate).Scan(&c.Dues, &c.SansDate)
+	return c, err
 }
 
-// RetirePoseDate retire la date posée. Sans effet si aucune date n'est posée.
-func RetirePoseDate(ctx context.Context, db *sql.DB, email string) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM veridian_contact_recontact WHERE contact_email = $1`, strings.ToLower(strings.TrimSpace(email)))
-	return err
-}
+
+// requeteListe et requeteComptage : le SQL exécuté par Candidats et Comptage. Exportés pour l'essai EXPLAIN.
+const requeteListe = `
+	SELECT c.email, c.reponse_le, d.recontact_a, COALESCE(d.pose_par, ''), COALESCE(d.pose_par_genre, ''),
+	       dm.id, dm.body_text, dm.interet,
+	       COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL) OVER (),
+	       COUNT(*) FILTER (WHERE d.contact_email IS NULL) OVER ()` + candidatsDe + `
+	ORDER BY (d.contact_email IS NULL), d.recontact_a, c.reponse_le DESC
+	LIMIT $2`
+
+const requeteComptage = `
+	SELECT COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL), COUNT(*) FILTER (WHERE d.contact_email IS NULL)` + candidatsDe
+
+// RequeteListe et RequeteComptage rendent le SQL tel qu'exécuté (paramètres $1 = jour, $2 = limite).
+func RequeteListe() string    { return requeteListe }
+func RequeteComptage() string { return requeteComptage }

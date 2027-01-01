@@ -174,7 +174,16 @@ func (r *veridianContactReplyRepository) Bloque(ctx context.Context, workspaceID
 	var bloque bool
 	// Sans opposition ni levée, la règle est EXACTEMENT celle de HasReplied (même filtre, même table) : le prédicat ne
 	// change rien pour qui n'a pas été levé. La boîte n'est lue qu'avec une levée, pour voir une réponse plus récente.
-	query := `
+	query := requeteBloque
+	if err := workspaceDB.QueryRowContext(ctx, query, normalized).Scan(&bloque); err != nil {
+		return true, fmt.Errorf("failed to check contact blocked: %w", err)
+	}
+	return bloque, nil
+}
+
+// requeteBloque : le SQL du prédicat « bloqué » (une seule requête, paramètre $1 = email normalisé). Exporté pour l'essai
+// EXPLAIN, qui doit mesurer exactement la requête exécutée.
+const requeteBloque = `
 		SELECT
 			CASE
 				WHEN EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = $1 AND o.annulee_at IS NULL) THEN TRUE
@@ -190,8 +199,6 @@ func (r *veridianContactReplyRepository) Bloque(ctx context.Context, workspaceID
 					> (SELECT l.reponse_vue_le FROM veridian_contact_levee l WHERE l.contact_email = $1)
 				), FALSE)
 			END`
-	if err := workspaceDB.QueryRowContext(ctx, query, normalized).Scan(&bloque); err != nil {
-		return true, fmt.Errorf("failed to check contact blocked: %w", err)
-	}
-	return bloque, nil
-}
+
+// RequeteBloque rend le SQL du prédicat « bloqué », tel qu'exécuté.
+func RequeteBloque() string { return requeteBloque }

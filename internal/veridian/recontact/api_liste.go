@@ -10,40 +10,37 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/veridian/mailbox/mailapi"
 )
 
 // Routes de la liste, du comptage et de la date posée (fiche 132). Contrat pour la console :
 //   GET  /api/veridian/contacts.aRecontacter?workspace_id=&jour=AAAA-MM-JJ
-//        → 200 {"jour", "dues":[Item], "sans_date":[Item], "compte":{"dues","sans_date"}}
+//        → 200 {"jour","dues":[Item],"sans_date":[Item],"compte":{"dues","sans_date"}}   (liste bornée à 200)
 //   GET  /api/veridian/contacts.aRecontacter.compte?workspace_id=&jour=AAAA-MM-JJ
-//        → 200 {"jour", "dues", "sans_date"}
+//        → 200 {"jour","dues","sans_date"}   (totaux exacts, aucun texte)
 //   POST /api/veridian/contacts.recontacter {workspace_id, email, date:"AAAA-MM-JJ"} → 200 {"date_posee"}
 //        POST ... {workspace_id, email, retirer:true} → 200 {"date_posee": null}
-//   Refus : 400 (paramètres), 403 (droit), 409 opposition_active, 409 pas_de_reponse. Codes stables.
-// Texte (« reponse », « reponse_message_id », « suggestion ») : seulement si la personne peut lire les messages
-// (message_history:read), et jamais pour une clé d'API. Rien dans ces routes n'envoie un mail.
+// Droit : lire = message_history:read (liste, comptage, et texte : même règle que messages.get) ; poser ou retirer =
+// message_history:write. Une personne, une IA ou une clé d'API ont les mêmes droits. Refus : 400, 403 (acces, droit),
+// 409 opposition_active, 409 pas_de_reponse. Rien dans ces routes n'envoie un mail.
 
-// listeAPI : dépendances des routes de liste.
+// listeAPI : routes de liste. Les droits passent par api.authz.
 type listeAPI struct {
-	api   *api
-	authz mailapi.Authorizer
-	box   Ouvreur
+	api *api
+	box Ouvreur
 }
 
-// lectureCtx : identité d'abord (non membre : 403 acces), puis droit de lecture des messages, comme messages.get
-// (sans ce droit : 403 droit). Rend le contexte authentifié, le fuseau de l'espace, et si la personne peut voir le texte
-// (humain, pas une clé d'API).
-func (l *listeAPI) lectureCtx(r *http.Request, ws string) (context.Context, bool, error) {
+// lectureCtx : identité d'abord (non membre : acces), puis droit de lecture des messages (sans lui : droit). Le texte
+// est lisible par quiconque a ce droit, comme messages.get, clé d'API comprise.
+func (l *listeAPI) lectureCtx(r *http.Request, ws string) (context.Context, error) {
 	ctx, user, _, err := l.api.auth.AuthenticateUserForWorkspace(r.Context(), ws)
 	if err != nil || user == nil {
-		return nil, false, errAcces
+		return nil, errAcces
 	}
-	ctx, actor, err := l.authz.Authorize(ctx, ws, domain.PermissionResourceMessageHistory, domain.PermissionTypeRead)
+	ctx, _, err = l.api.authz.Authorize(ctx, ws, domain.PermissionResourceMessageHistory, domain.PermissionTypeRead)
 	if err != nil {
-		return nil, false, errDroit
+		return nil, errDroit
 	}
-	return ctx, actor.Kind == "humain" && user.Type != domain.UserTypeAPIKey, nil
+	return ctx, nil
 }
 
 var (
@@ -51,7 +48,6 @@ var (
 	errDroit = errors.New("droit")
 )
 
-// refusLecture écrit le refus de lecture avec son code stable.
 func refusLecture(w http.ResponseWriter, err error) {
 	if errors.Is(err, errDroit) {
 		writeErr(w, http.StatusForbidden, "droit", "droit de lecture des messages requis")
@@ -79,7 +75,7 @@ func (l *listeAPI) liste(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id requis")
 		return
 	}
-	ctx, peut, err := l.lectureCtx(r, ws)
+	ctx, err := l.lectureCtx(r, ws)
 	if err != nil {
 		refusLecture(w, err)
 		return
@@ -94,16 +90,20 @@ func (l *listeAPI) liste(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "espace", "espace indisponible")
 		return
 	}
-	dues, sans, err := Candidats(ctx, db, ws, l.box, jour, peut)
+	res, err := Candidats(ctx, db, ws, l.box, jour, true, LimiteListe)
 	if err != nil {
 		l.api.logger.WithField("error", err.Error()).Error("Recontacter : liste impossible")
 		writeErr(w, http.StatusInternalServerError, "lecture", "liste impossible")
 		return
 	}
-	writeJSON(w, map[string]any{
-		"jour": jour.Format("2006-01-02"), "dues": dues, "sans_date": sans,
-		"compte": Compte{Dues: len(dues), SansDate: len(sans)},
-	})
+	dues, sans := res.Dues, res.SansDate
+	if dues == nil {
+		dues = []Item{}
+	}
+	if sans == nil {
+		sans = []Item{}
+	}
+	writeJSON(w, map[string]any{"jour": jour.Format("2006-01-02"), "dues": dues, "sans_date": sans, "compte": res.Compte})
 }
 
 // compte : GET /api/veridian/contacts.aRecontacter.compte
@@ -113,7 +113,7 @@ func (l *listeAPI) compte(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id requis")
 		return
 	}
-	ctx, _, err := l.lectureCtx(r, ws)
+	ctx, err := l.lectureCtx(r, ws)
 	if err != nil {
 		refusLecture(w, err)
 		return
@@ -128,7 +128,7 @@ func (l *listeAPI) compte(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "espace", "espace indisponible")
 		return
 	}
-	c, err := Comptage(ctx, db, ws, l.box, jour)
+	c, err := Comptage(ctx, db, jour)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "lecture", "comptage impossible")
 		return
@@ -153,17 +153,12 @@ func (l *listeAPI) poser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "parametres", "workspace_id et email requis")
 		return
 	}
-	ctx, user, uw, err := l.api.auth.AuthenticateUserForWorkspace(r.Context(), req.WorkspaceID)
+	ctx, user, _, err := l.api.auth.AuthenticateUserForWorkspace(r.Context(), req.WorkspaceID)
 	if err != nil || user == nil {
 		writeErr(w, http.StatusForbidden, "acces", "Forbidden: not a member of this workspace")
 		return
 	}
-	if user.Type == domain.UserTypeAPIKey || uw == nil {
-		writeErr(w, http.StatusForbidden, "cle_api", "une clé d'API ne pose pas de date de recontact")
-		return
-	}
-	// Poser ou retirer une date demande le droit d'écrire sur les messages (même contrôle que les envois manuels).
-	if _, _, err := l.authz.Authorize(ctx, req.WorkspaceID, domain.PermissionResourceMessageHistory, domain.PermissionTypeWrite); err != nil {
+	if _, _, err := l.api.authz.Authorize(ctx, req.WorkspaceID, domain.PermissionResourceMessageHistory, domain.PermissionTypeWrite); err != nil {
 		writeErr(w, http.StatusForbidden, "droit", "droit d'écriture sur les messages requis")
 		return
 	}
@@ -185,7 +180,7 @@ func (l *listeAPI) poser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "date", "date au format AAAA-MM-JJ")
 		return
 	}
-	err = PoseDate(ctx, db, email, jour, user.Email, l.api.horloge())
+	err = PoseDate(ctx, db, email, jour, user.Email, GenreDe(user), l.api.horloge())
 	switch {
 	case errors.Is(err, ErrOpposee):
 		writeErr(w, http.StatusConflict, "opposition_active", "cette personne a demandé à ne plus être contactée : aucune date ne se pose")

@@ -22,8 +22,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/suppression"
 )
 
-// espaceAvecReponse monte un espace dont la personne commune a répondu il y a deux heures (réponse de confiance,
-// rangée dans le signal) et une séquence en file pour elle.
+// espaceAvecReponse monte un monde et un espace dont la personne commune a répondu il y a deux heures.
 func espaceAvecReponse(t *testing.T, ws string) (*monde, *sql.DB) {
 	t.Helper()
 	return espaceAvecReponseFuseau(t, ws, "UTC")
@@ -33,6 +32,14 @@ func espaceAvecReponse(t *testing.T, ws string) (*monde, *sql.DB) {
 func espaceAvecReponseFuseau(t *testing.T, ws, fuseau string) (*monde, *sql.DB) {
 	t.Helper()
 	m := monter(t)
+	return m, espaceDansMonde(t, m, ws, fuseau)
+}
+
+// espaceDansMonde ajoute un espace à un monde déjà monté (monter n'est appelé qu'une fois par test : chaque appel
+// réinitialise le gestionnaire de connexions partagé). Un espace porte une personne, une séquence en file et une réponse
+// de confiance rangée il y a deux heures.
+func espaceDansMonde(t *testing.T, m *monde, ws, fuseau string) *sql.DB {
+	t.Helper()
 	ctx := context.Background()
 	require.NoError(t, m.espace.Create(ctx, &domain.Workspace{ID: ws, Name: ws,
 		Settings: domain.WorkspaceSettings{Timezone: fuseau, SecretKey: "secret"},
@@ -51,7 +58,7 @@ func espaceAvecReponseFuseau(t *testing.T, ws, fuseau string) (*monde, *sql.DB) 
 	require.NoError(t, err)
 	require.NoError(t, repository.NewVeridianContactReplyRepository(m.espace).MarkReplied(ctx, ws, &domain.VeridianContactReply{
 		ContactEmail: communMail, RepliedAt: il, MatchType: domain.VeridianReplyMatchMessageID, ReplyType: domain.VeridianReplyTypeHuman}))
-	return m, db
+	return db
 }
 
 // nouvelleReponse ajoute une réponse humaine de confiance, reçue à l'heure `quand` (même chemin que semer).
@@ -127,7 +134,7 @@ func TestLevee_SansLeveeLaSequenceEstBloquee(t *testing.T) {
 // Levée puis envoi : la séquence part.
 func TestLevee_LeveePuisSequencePart(t *testing.T) {
 	m, db := espaceAvecReponse(t, "levee-b")
-	require.NoError(t, recontact.Lever(context.Background(), db, communMail, "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.Lever(context.Background(), db, communMail, "admin@exemple.test", "personne", time.Now()))
 	envois, _ := envoyer(t, m, "levee-b", true)
 	require.Equal(t, 1, envois, "après levée : la séquence doit partir")
 }
@@ -135,7 +142,7 @@ func TestLevee_LeveePuisSequencePart(t *testing.T) {
 // Levée puis nouvelle réponse : plus rien ne part, sans aucune action.
 func TestLevee_NouvelleReponseBloqueDeNouveau(t *testing.T) {
 	m, db := espaceAvecReponse(t, "levee-c")
-	require.NoError(t, recontact.Lever(context.Background(), db, communMail, "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.Lever(context.Background(), db, communMail, "admin@exemple.test", "personne", time.Now()))
 	nouvelleReponse(t, m, "levee-c", "recu-2", time.Now().UTC().Add(-time.Minute))
 	envois, motif := envoyer(t, m, "levee-c", true)
 	require.Equal(t, 0, envois, "nouvelle réponse après levée : rien ne part")
@@ -149,7 +156,7 @@ func TestLevee_OppositionPasseAvant(t *testing.T) {
 	posee, err := opposition.Record(ctx, db, communMail, "recu", opposition.MotifNePlusEcrire, "phrase", time.Now())
 	require.NoError(t, err)
 	require.True(t, posee)
-	err = recontact.Lever(ctx, db, communMail, "admin@exemple.test", time.Now())
+	err = recontact.Lever(ctx, db, communMail, "admin@exemple.test", "personne", time.Now())
 	require.ErrorIs(t, err, recontact.ErrOpposee, "une personne opposée ne se lève pas")
 	envois, _ := envoyer(t, m, "levee-d", true)
 	require.Equal(t, 0, envois, "opposée : rien ne part, levée ou pas")
@@ -160,7 +167,7 @@ func TestLevee_SansReponseRefusee(t *testing.T) {
 	_, db := espaceAvecReponse(t, "levee-e")
 	_, err := db.Exec(`DELETE FROM veridian_contact_reply WHERE contact_email = $1`, communMail)
 	require.NoError(t, err)
-	err = recontact.Lever(context.Background(), db, communMail, "admin@exemple.test", time.Now())
+	err = recontact.Lever(context.Background(), db, communMail, "admin@exemple.test", "personne", time.Now())
 	require.ErrorIs(t, err, recontact.ErrPasDeReponse)
 }
 
@@ -171,7 +178,7 @@ func TestLevee_UneLeveeNeLibereQueLaPersonne(t *testing.T) {
 	autre := "autre@exemple.fr"
 	require.NoError(t, repository.NewVeridianContactReplyRepository(m.espace).MarkReplied(ctx, "levee-f", &domain.VeridianContactReply{
 		ContactEmail: autre, RepliedAt: time.Now().UTC().Add(-3 * time.Hour), MatchType: domain.VeridianReplyMatchMessageID, ReplyType: domain.VeridianReplyTypeHuman}))
-	require.NoError(t, recontact.Lever(ctx, db, communMail, "admin@exemple.test", time.Now()))
+	require.NoError(t, recontact.Lever(ctx, db, communMail, "admin@exemple.test", "personne", time.Now()))
 
 	repo := repository.NewVeridianContactReplyRepository(m.espace)
 	libre, err := repo.Bloque(ctx, "levee-f", communMail)

@@ -34,9 +34,12 @@ const recueSQL = `
 // Lever pose la levée de `email` par `par` (une personne identifiée). Rend ErrOpposee ou ErrPasDeReponse en refus.
 // Exige une réponse déjà rangée dans le signal (veridian_contact_reply) : ainsi, replystop n'aura plus rien à
 // « découvrir » sur cette réponse, et il ne la reposera pas comme nouvelle.
-func Lever(ctx context.Context, db *sql.DB, email, par string, at time.Time) error {
+func Lever(ctx context.Context, db *sql.DB, email, par, genre string, at time.Time) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	par = strings.TrimSpace(par)
+	if genre != "cle" {
+		genre = "personne"
+	}
 	if email == "" || par == "" {
 		return errors.New("email et personne requis")
 	}
@@ -61,10 +64,10 @@ func Lever(ctx context.Context, db *sql.DB, email, par string, at time.Time) err
 	if !recue.Valid {
 		return ErrPasDeReponse
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO veridian_contact_levee (contact_email, levee_le, levee_par, reponse_vue_le)
-		VALUES ($1, $2, $3, $4)
+	_, err = db.ExecContext(ctx, `INSERT INTO veridian_contact_levee (contact_email, levee_le, levee_par, par_genre, reponse_vue_le)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT ON CONSTRAINT veridian_contact_levee_pk DO UPDATE SET
-			levee_le = EXCLUDED.levee_le, levee_par = EXCLUDED.levee_par, reponse_vue_le = EXCLUDED.reponse_vue_le`,
-		email, at.UTC(), par, recue.Time.UTC())
+			levee_le = EXCLUDED.levee_le, levee_par = EXCLUDED.levee_par, par_genre = EXCLUDED.par_genre, reponse_vue_le = EXCLUDED.reponse_vue_le`,
+		email, at.UTC(), par, genre, recue.Time.UTC())
 	return err
 }
