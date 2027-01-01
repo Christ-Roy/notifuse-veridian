@@ -9,30 +9,13 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
 // fermerRole joue ce que scripts/base-partagee/creer.sql joue en administrateur : PUBLIC perd ces droits, le propriétaire les garde.
 func fermerRole(t *testing.T, admin *sql.DB, owner string) {
 	t.Helper()
-	var base string
-	require.NoError(t, admin.QueryRow(`SELECT current_database()`).Scan(&base))
-	r, err := admin.Query(`SELECT oid::regprocedure::text FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND proname = ANY($1)`, pq.Array(sharedschema.FonctionsFermees))
-	require.NoError(t, err)
-	stmts := []string{`REVOKE ALL ON DATABASE ` + pq.QuoteIdentifier(base) + ` FROM PUBLIC`, `GRANT CONNECT ON DATABASE ` + pq.QuoteIdentifier(base) + ` TO PUBLIC`,
-		`REVOKE CREATE ON SCHEMA public FROM PUBLIC`, `REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC`, `GRANT USAGE ON LANGUAGE plpgsql TO ` + owner}
-	for r.Next() {
-		var f string
-		require.NoError(t, r.Scan(&f))
-		stmts = append(stmts, `REVOKE EXECUTE ON FUNCTION `+f+` FROM PUBLIC`, `GRANT EXECUTE ON FUNCTION `+f+` TO `+owner)
-	}
-	require.NoError(t, r.Err())
-	require.NoError(t, r.Close())
-	for _, q := range stmts {
-		_, err := admin.Exec(q)
-		require.NoError(t, err, q)
-	}
+	require.NoError(t, sharedschema.FermerPublic(context.Background(), admin, owner))
 }
 
 // Le second verrou, sans la porte : le rôle applicatif branché en direct ne peut appeler ni set_config ni DO. Un rôle resté ouvert est refusé.

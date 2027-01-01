@@ -32,3 +32,47 @@ func RoleFerme(ctx context.Context, db *sql.DB, role string) error {
 	}
 	return nil
 }
+
+// FermerPublic retire à PUBLIC ce que scripts/base-partagee/creer.sql retire en administrateur sur la base courante : le
+// rôle applicatif ne garde que ce que la base lui donne. Le propriétaire garde les fonctions et le langage. Exécuté par le
+// superutilisateur (admin) ; les harnais de test s'en servent avant toute création de rôle de déplacement ou d'application.
+func FermerPublic(ctx context.Context, admin *sql.DB, owner string) error {
+	var base string
+	if err := admin.QueryRowContext(ctx, `SELECT current_database()`).Scan(&base); err != nil {
+		return err
+	}
+	r, err := admin.QueryContext(ctx, `SELECT oid::regprocedure::text FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND proname = ANY($1)`, pq.Array(FonctionsFermees))
+	if err != nil {
+		return err
+	}
+	var fonctions []string
+	for r.Next() {
+		var f string
+		if err := r.Scan(&f); err != nil {
+			_ = r.Close()
+			return err
+		}
+		fonctions = append(fonctions, f)
+	}
+	if err := r.Err(); err != nil {
+		_ = r.Close()
+		return err
+	}
+	_ = r.Close()
+	stmts := []string{
+		`REVOKE ALL ON DATABASE ` + pq.QuoteIdentifier(base) + ` FROM PUBLIC`,
+		`GRANT CONNECT ON DATABASE ` + pq.QuoteIdentifier(base) + ` TO PUBLIC`,
+		`REVOKE CREATE ON SCHEMA public FROM PUBLIC`,
+		`REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC`,
+		`GRANT USAGE ON LANGUAGE plpgsql TO ` + pq.QuoteIdentifier(owner),
+	}
+	for _, f := range fonctions {
+		stmts = append(stmts, `REVOKE EXECUTE ON FUNCTION `+f+` FROM PUBLIC`, `GRANT EXECUTE ON FUNCTION `+f+` TO `+pq.QuoteIdentifier(owner))
+	}
+	for _, q := range stmts {
+		if _, err := admin.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("fermeture de PUBLIC : %w", err)
+		}
+	}
+	return nil
+}

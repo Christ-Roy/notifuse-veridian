@@ -52,6 +52,7 @@ func monter(t *testing.T) (*sql.DB, *tenantdb.Pool) {
 	require.NoError(t, err)
 	ownerDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = ownerDB.Close() })
+	require.NoError(t, sharedschema.FermerPublic(ctx, admin, owner))
 	_, err = boot.Prepare(ctx, ownerDB, deplace, veridianmig.Default, nil)
 	require.NoError(t, err)
 	require.NoError(t, sharedmove.GrantRestore(ctx, admin, deplace))
