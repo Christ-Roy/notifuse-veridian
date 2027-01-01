@@ -91,11 +91,18 @@ func veridianSharedUpkeep(ctx context.Context, h platform.Host) error {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	var maintained time.Time
+	var attente sharedspace.Waits
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+		}
+		// Chaque exemplaire a ses connexions : la mesure se fait partout, pas seulement chez le chef.
+		if p, ok := cm.(interface{ VeridianSharedStats() (sql.DBStats, bool) }); ok {
+			if st, ouvert := p.VeridianSharedStats(); ouvert {
+				attente.Report(st, h.Logger())
+			}
 		}
 		if !h.IsLeader() {
 			continue
