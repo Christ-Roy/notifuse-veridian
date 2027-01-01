@@ -1,0 +1,11 @@
+# Site d'accueil du domaine d'envoi casterfen.com (fiche 121 de notifuse-veridian), généré par sites.py. Fichiers statiques seuls.
+name = "casterfen"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "casterfen.com", custom_domain = true }]
+
+[assets]
+directory = "./public"
+html_handling = "drop-trailing-slash"
+not_found_handling = "404-page"
