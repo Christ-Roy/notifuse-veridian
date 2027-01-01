@@ -128,7 +128,7 @@ une brique neuve = une fiche + une ligne d'index.
 
 **Base de données workspace**
 - `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
-- `119` **base partagée** (RLS), dépilage borné
+- `119` **base partagée** (RLS) · `128` ramener un espace
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
 - `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
