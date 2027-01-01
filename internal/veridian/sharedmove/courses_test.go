@@ -31,7 +31,7 @@ func TestCourseAnnulerGarde_ApresBascule(t *testing.T) {
 	go func() { bascule <- basculer(ctx, m.sys, "course", "b-outil") }()
 	time.Sleep(300 * time.Millisecond)
 	aErr := make(chan error, 1)
-	go func() { aErr <- annulerGarde(ctx, db, m.sys, "course", "a-outil") }()
+	go func() { aErr <- annulerGarde(ctx, db, m.sys, "course", "a-outil", nil) }()
 
 	require.NoError(t, <-bascule)
 	require.ErrorIs(t, <-aErr, ErrNettoyageRefuse, "A ne doit pas effacer un espace placé")
@@ -97,9 +97,4 @@ func TestPasseSuivantPartDUneCopiePartielle(t *testing.T) {
 	require.NoError(t, err, "le passage suivant part de la copie partielle")
 	require.Equal(t, Identique, res.Verdict)
 	require.Equal(t, int64(1), compteurs(t, m.admin, "partielle", true)["veridian_mail_message"])
-}
-
-// DegelerEspace : la commande d'espace degeler. Point de repli : ce qu'elle fait aujourd'hui (sans garde).
-func DegelerEspace(ctx context.Context, admin *sql.DB, systeme *sql.DB, ws, nom string) error {
-	return degeler(ctx, admin, nom)
 }

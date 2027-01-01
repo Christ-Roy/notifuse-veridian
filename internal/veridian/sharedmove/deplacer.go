@@ -127,23 +127,16 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 			return // outil mort : rien ne se nettoie, le bail fait le travail
 		}
 		if err != nil && gele && !basculee && !garderGel {
-			if derr := degeler(bg, d.DedieeAdm, nom); derr != nil {
-				err = errors.Join(err, fmt.Errorf("DÉGEL ÉCHOUÉ, à lever à la main (espace degeler) : %w", derr))
+			// Un seul chemin de nettoyage, gardé par le bail : effacer, dégeler, rendre le bail. Un bail qui n'est pas à
+			// nous, ou un espace placé, refusent : rien n'est touché et le gel reste.
+			if nerr := annulerGarde(bg, db, d.Systeme, d.Ws, outil, func() error { return degeler(bg, d.DedieeAdm, nom) }); nerr != nil {
+				err = errors.Join(err, nerr)
 			}
 		}
 		if !basculee {
 			_ = supprimerBail(bg, d.Systeme, d.Ws, outil)
 		}
 	}()
-	// nettoyer : annulation gardée (point 3). Refusée si l'espace est placé ou tenu par un autre outil : rien n'est effacé,
-	// et le gel ne se lève pas (il appartient à l'autre).
-	nettoyer := func() error {
-		e := annulerGarde(bg, db, d.Systeme, d.Ws, outil)
-		if errors.Is(e, ErrNettoyageRefuse) {
-			garderGel = true
-		}
-		return e
-	}
 	arret := func(nom string) bool {
 		if d.etape != nil && d.etape(nom) {
 			mort = true
@@ -181,27 +174,27 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	bilan, rerr := Restaurer(ctx, db, d.Ws, in, Options{Version: version})
 	_ = in.Close()
 	if rerr != nil {
-		err = errors.Join(fmt.Errorf("restauration : %w", rerr), nettoyer())
+		err = errors.Join(fmt.Errorf("restauration : %w", rerr)
 		return res, err
 	}
 	res.Lignes = bilan.Lignes
 
 	orph, total, oerr := Orphelins(ctx, db, d.Ws)
 	if oerr != nil || total > 0 {
-		err = errors.Join(fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr), nettoyer())
+		err = fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr)
 		return res, err
 	}
 	rep, cerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
 	if cerr != nil || rep.Verdict != Identique {
 		res.Verdict = rep.Verdict
-		err = errors.Join(fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr), nettoyer())
+		err = fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr)
 		return res, err
 	}
 	res.Verdict = Identique
 	n, derr := poserDeclencheurs(ctx, d.Dediee, db, d.Ws)
 	res.Declencheurs = n
 	if derr != nil {
-		err = errors.Join(fmt.Errorf("déclencheurs : %w", derr), nettoyer())
+		err = fmt.Errorf("déclencheurs : %w", derr)
 		return res, err
 	}
 
@@ -209,7 +202,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, errors.New("outil arrêté avant la bascule (essai)")
 	}
 	if perdu.Load() {
-		err = errors.Join(ErrBailPerdu, nettoyer())
+		err = ErrBailPerdu
 		return res, err
 	}
 	if berr := basculer(ctx, d.Systeme, d.Ws, outil); berr != nil {
@@ -223,7 +216,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 				"(ne pas dégeler) ; absent = espace degeler puis relancer", berr, nom, d.Ws)
 		case !posee:
 			// Le COMMIT n'a pas eu lieu : rien n'est posé, on annule ce qui a été copié, gel levé.
-			err = errors.Join(berr, nettoyer())
+			err = berr
 			return res, err
 		default:
 			// Placement posé : la bascule a eu lieu malgré l'erreur. On continue comme une bascule réussie.
@@ -239,8 +232,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, fmt.Errorf("bascule faite, placement à relire en échec (posé=%v, lisible=%v) : rien n'est effacé, "+
 			"base dédiée %q reste gelée. Geste : vérifier le placement de %s dans la base système", posee, lisible, nom, d.Ws)
 	}
-	res.Retour = fmt.Sprintf("retour arrière : DELETE FROM veridian_espace_partage WHERE workspace_id = '%s' ; "+
-		"effacer les lignes partagées ; espace degeler. La base dédiée %q reste gelée et n'est jamais supprimée.", d.Ws, nom)
+	res.Retour = fmt.Sprintf("retour : espace ramener %s (commande à venir) ; la base dédiée %q reste gelée", d.Ws, nom)
 	return res, nil
 }
 

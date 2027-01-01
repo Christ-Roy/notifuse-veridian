@@ -172,14 +172,27 @@ func placementPose(ctx context.Context, sys *sql.DB, ws string) (posee, lisible 
 	return n > 0, true
 }
 
-// annulerGarde efface les lignes copiées de l'espace, SEULEMENT si, sous verrou du bail (même transaction) :
-// l'espace n'est pas placé, et le bail est à nous ou à personne. Sinon il s'abstient (ErrNettoyageRefuse).
-func annulerGarde(ctx context.Context, db *sql.DB, sys *sql.DB, ws, outil string) error {
+// annulerGarde efface les lignes copiées de l'espace, SEULEMENT si, dans une seule transaction :
+//  1. le verrou de la LIGNE du bail est pris d'abord, et la ligne doit exister et être à nous (sinon : refus) ;
+//  2. l'espace n'est pas placé (lu sous ce verrou : une bascule ne peut plus se faire entre-temps) ;
+//  3. effacement, puis dégel de la base dédiée (si degel est fourni), puis suppression de notre bail.
+//
+// Un bail absent ou à un autre outil : ErrNettoyageRefuse, rien n'est touché. Les lignes laissées par un outil mort
+// sont nettoyées par le passage suivant, qui prend son propre bail (voir Deplacer).
+func annulerGarde(ctx context.Context, db *sql.DB, sys *sql.DB, ws, outil string, degel func() error) error {
 	tx, err := sys.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var proprio string
+	err = tx.QueryRowContext(ctx, `SELECT outil FROM veridian_espace_bail WHERE workspace_id = $1 FOR UPDATE`, ws).Scan(&proprio)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && proprio != outil) {
+		return ErrNettoyageRefuse
+	}
+	if err != nil {
+		return err
+	}
 	var placee int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&placee); err != nil {
 		return err
@@ -187,20 +200,31 @@ func annulerGarde(ctx context.Context, db *sql.DB, sys *sql.DB, ws, outil string
 	if placee > 0 {
 		return ErrNettoyageRefuse
 	}
-	var proprio string
-	err = tx.QueryRowContext(ctx, `SELECT outil FROM veridian_espace_bail WHERE workspace_id = $1 FOR UPDATE`, ws).Scan(&proprio)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
-		return err
-	case proprio != outil:
-		return ErrNettoyageRefuse
-	}
 	if _, err := sharedschema.Delete(ctx, db, ws); err != nil {
 		return fmt.Errorf("effacement des lignes copiées : %w", err)
+	}
+	if degel != nil {
+		if err := degel(); err != nil {
+			return fmt.Errorf("dégel : %w", err)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM veridian_espace_bail WHERE workspace_id = $1 AND outil = $2`, ws, outil); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ErrEspacePlace : le dégel à la main refuse un espace placé : son retour passe par espace ramener.
+var ErrEspacePlace = errors.New("espace placé dans la base partagée : dégel refusé ; le retour passe par espace ramener")
+
+// DegelerEspace : la commande espace degeler. Refuse un espace placé (rien n'est changé).
+func DegelerEspace(ctx context.Context, admin *sql.DB, systeme *sql.DB, ws, nom string) error {
+	var n int
+	if err := systeme.QueryRowContext(ctx, `SELECT COUNT(*) FROM veridian_espace_partage WHERE workspace_id = $1`, ws).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrEspacePlace
+	}
+	return degeler(ctx, admin, nom)
 }

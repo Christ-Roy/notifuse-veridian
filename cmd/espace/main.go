@@ -190,7 +190,12 @@ func executer(args []string) error {
 		if err != nil {
 			return err
 		}
-		return sharedmove.Degeler(ctx, dedieAdm, nom)
+		sys, err := ouvrir(os.Getenv("ESPACE_SYSTEME_DSN"))
+		if err != nil {
+			return err
+		}
+		defer sys.Close()
+		return sharedmove.DegelerEspace(ctx, dedieAdm, sys, ws, nom)
 
 	case "deplacer":
 		chemin, err := argChemin(flag.NewFlagSet(cmd, flag.ContinueOnError), rest)
