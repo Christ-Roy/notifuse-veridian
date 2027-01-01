@@ -20,12 +20,12 @@ func systeme(t *testing.T) *sql.DB {
 // La migration et ce paquet décrivent la même table : sinon la production aurait un autre schéma que les tests.
 func TestStatements_IdentiquesALaMigration(t *testing.T) {
 	for _, s := range veridianmig.Default.List() {
-		if s.Number == 107 {
+		if s.Number == 108 {
 			require.Equal(t, Statements, s.System)
 			return
 		}
 	}
-	t.Fatal("migration V107 absente")
+	t.Fatal("migration V108 absente")
 }
 
 func TestPlaces_NaissanceCacheEtEffacement(t *testing.T) {
