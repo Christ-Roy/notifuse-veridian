@@ -118,3 +118,11 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
   donc un DNS de plus chez le client. Les sorties d'un domaine iront dans une table à part (espace, domaine, sortie).
 - **Le fil garde sa sortie** : une colonne sur l'envoi et sur le contact, ajoutée avec le branchement du moteur.
 - **Garde** : `sharedschema/sortie_test.go` lit toutes les clés uniques au catalogue et rougit sur une clé neuve à domaine sans sortie.
+
+## Ouvrir la base d'un espace à la main (01/01/2027)
+
+- **Jamais `notifuse_ws_<id>` en dur** : un espace placé n'a pas cette base. Préproduction : `scripts/e2e/base_espace.py` lit le placement et
+  prend l'identité de `notifuse_app` avec le contexte de l'espace. L'administrateur ignore la protection par client : sa requête toucherait tous les espaces.
+- **Avant le premier espace partagé en production** : les tâches `~/all-cron/notifuse/` lisent encore `notifuse_ws_<id>`. `boites-refusees.sh` le fait
+  pour TOUS les espaces vivants (elle dirait « illisible ») ; `doublons-*`, `pieges.py`, `reserve-prospects.py`, `reclasser-refus.py` à relire aussi.
+- Scripts morts depuis la sortie de Nomad et de Docker (à retirer) : `cold-cap-par-infra.sh`, `cold-warmup-total.sh`, `gmail-multi-profile-sink.sh`, `reponse-recue-staging.py`.

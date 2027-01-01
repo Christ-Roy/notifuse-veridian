@@ -18,6 +18,8 @@ n'a ni relais ni boîte de retour. Ce qui est éprouvé est la coupure, sur le v
 Sortie : 0 tient · 1 une case est fausse · 2 non abouti.   Usage : autopause.py [--keep]"""
 import argparse, json, os, subprocess, sys, time, uuid
 
+import base_espace  # même dossier
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--keep", action="store_true")
 a = ap.parse_args()
@@ -89,9 +91,7 @@ def sql(q):
     # Les requêtes de l'essai sont idempotentes (UPDATE ciblés, SELECT) : une coupure du flux kubectl exec se rejoue
     # (25/12 : « connection reset by peer » vers l'API k3s a coupé un essai après ses 25 envois).
     for essai in range(3):
-        p = subprocess.run([KUBECTL, "-n", "notifuse-staging", "exec", "-i", "deploy/notifuse-staging-db", "--",
-                            "psql", "-U", "postgres", "-d", f"notifuse_ws_{WS}", "-v", "ON_ERROR_STOP=1", "-Atq"],
-                           input=q, capture_output=True, text=True, timeout=60, env=KENV)
+        p = base_espace.psql(WS, q)
         if p.returncode == 0:
             return p.stdout.strip()
         if not any(m in p.stderr for m in ("connection reset", "error reading from error stream", "i/o timeout")):

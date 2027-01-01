@@ -28,6 +28,8 @@ sys.path.insert(0, ICI)
 import jeton_admin_hub  # noqa: E402
 from hub_session import MAIL_STAGING, UA, CompteTest  # noqa: E402
 
+import base_espace  # même dossier
+
 RACINE = os.path.dirname(os.path.dirname(ICI))
 ROUTE = "/api/veridian/emailProfiles.useSendingPassword"
 ADRESSE = f"boite-illisible-{int(time.time())}@e2e.veridian.site"
@@ -103,9 +105,7 @@ def poser_refus(ws, boite):
     if not re.fullmatch(r"tst[0-9a-f]{6,}", ws) or not re.fullmatch(r"[0-9a-f-]{36}", boite):
         raise RuntimeError(f"{ws} n'est pas un espace jetable")
     q = f"UPDATE veridian_mail_sync_state SET last_error = '{REFUS}', last_run_at = now() WHERE integration_id = '{boite}' RETURNING 1"
-    p = subprocess.run([os.path.expanduser("~/.local/opt/k8s/kubectl"), "--kubeconfig", os.path.expanduser("~/.kube/veridian.yaml"), "-n", "notifuse-staging",
-                        "exec", "-i", "deploy/notifuse-staging-db", "--", "psql", "-U", "postgres", "-d", f"notifuse_ws_{ws}", "-v", "ON_ERROR_STOP=1", "-Atq"],
-                       input=q, capture_output=True, text=True, timeout=60)
+    p = base_espace.psql(ws, q)
     if p.returncode or p.stdout.strip() != "1":
         raise RuntimeError(f"refus non posé : {p.stdout.strip()} {p.stderr.strip()[-200:]}")
 
