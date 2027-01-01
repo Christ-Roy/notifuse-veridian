@@ -2227,6 +2227,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 				UserID:      "user-123",
 				WorkspaceID: workspaceID,
 				Role:        "member",
+				Permissions: domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}},
 			}, nil)
 
 		// Template not found
@@ -2247,6 +2248,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 				UserID:      "user-123",
 				WorkspaceID: workspaceID,
 				Role:        "member",
+				Permissions: domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}},
 			}, nil)
 
 		// Template exists but has no email content
@@ -2272,6 +2274,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 				UserID:      "user-123",
 				WorkspaceID: workspaceID,
 				Role:        "member",
+				Permissions: domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}},
 			}, nil)
 
 		// Template exists with email content
@@ -2304,6 +2307,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 				UserID:      "user-123",
 				WorkspaceID: workspaceID,
 				Role:        "member",
+				Permissions: domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}},
 			}, nil)
 
 		// Template exists with email content
@@ -2341,6 +2345,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 				UserID:      "user-123",
 				WorkspaceID: workspaceID,
 				Role:        "member",
+				Permissions: domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}},
 			}, nil)
 
 		// Template exists with email content
@@ -2388,6 +2393,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 				UserID:      "user-123",
 				WorkspaceID: workspaceID,
 				Role:        "member",
+				Permissions: domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}},
 			}, nil)
 
 		// Template exists with email content

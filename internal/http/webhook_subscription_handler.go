@@ -109,7 +109,7 @@ func (h *WebhookSubscriptionHandler) handleList(w http.ResponseWriter, r *http.R
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscriptions": subs,
+		"subscriptions": veridianMasqueSecrets(subs),
 	})
 }
 
@@ -140,7 +140,7 @@ func (h *WebhookSubscriptionHandler) handleGet(w http.ResponseWriter, r *http.Re
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscription": sub,
+		"subscription": veridianMasqueSecret(sub),
 	})
 }
 
@@ -183,7 +183,7 @@ func (h *WebhookSubscriptionHandler) handleUpdate(w http.ResponseWriter, r *http
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscription": sub,
+		"subscription": veridianMasqueSecret(sub),
 	})
 }
 
@@ -259,7 +259,7 @@ func (h *WebhookSubscriptionHandler) handleToggle(w http.ResponseWriter, r *http
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscription": sub,
+		"subscription": veridianMasqueSecret(sub),
 	})
 }
 
@@ -380,6 +380,11 @@ func (h *WebhookSubscriptionHandler) handleTest(w http.ResponseWriter, r *http.R
 	}
 
 	// Get the subscription
+	// L'essai envoie une requête sortante : droit d'écriture sur les abonnements.
+	if err := h.service.VerifieDroitEcriture(r.Context(), req.WorkspaceID); err != nil {
+		WriteAuthAwareError(w, err, "Failed to test webhook subscription", http.StatusInternalServerError)
+		return
+	}
 	sub, err := h.service.GetByID(r.Context(), req.WorkspaceID, req.ID)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to get webhook subscription")
