@@ -62,7 +62,7 @@ func TestCurseurNeSautePas(t *testing.T) {
 	require.NoError(t, err)
 	alpha, err := m.pool.Workspace("alpha")
 	require.NoError(t, err)
-	_, err = Restaurer(ctx, alpha, "alpha", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	_, err = Restaurer(ctx, m.proprio, "alpha", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
 
 	const curseur = 20000
@@ -93,7 +93,7 @@ func TestSequenceNeRecullePas(t *testing.T) {
 	require.NoError(t, err)
 	beta, err := m.pool.Workspace("beta")
 	require.NoError(t, err)
-	_, err = Restaurer(ctx, beta, "beta", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	_, err = Restaurer(ctx, m.proprio, "beta", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
 	var suivant int64
 	require.NoError(t, m.admin.QueryRow(`SELECT nextval($1)`, commune).Scan(&suivant))
@@ -114,7 +114,7 @@ func TestDeuxEspacesMemesSeq(t *testing.T) {
 		require.NoError(t, err)
 		db, err := m.pool.Workspace(ws)
 		require.NoError(t, err)
-		_, err = Restaurer(ctx, db, ws, bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+		_, err = Restaurer(ctx, m.proprio, ws, bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 		require.NoError(t, err)
 		rep, err := Comparer(ctx, src, "", db, ws)
 		require.NoError(t, err)
@@ -147,7 +147,7 @@ func TestInsertionConcurrenteDuSetval(t *testing.T) {
 	}()
 	delta, err := m.pool.Workspace("delta2")
 	require.NoError(t, err)
-	_, err = Restaurer(ctx, delta, "delta2", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	_, err = Restaurer(ctx, m.proprio, "delta2", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
 	for e := range errs {
 		require.NoError(t, e)
@@ -230,7 +230,8 @@ func TestBailPerduRefuseLaBascule(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
-	// file vide : le bail seul est en cause (une file « pending » refuserait le déplacement avant le bail)
+	// une ligne : l'espace n'est pas vide (un espace vide est refusé avant le bail). La file reste vide : le bail seul est en cause.
+	require.NoError(t, insereMessage(src, "", "src-bail"))
 	_, err := Deplacer(ctx, Deplacement{Ws: "psi", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
 		Admin: m.admin, Archive: archiveTest(t), Duree: time.Second,
 		etape: func(n string) bool {
@@ -527,7 +528,7 @@ func TestOctetsDansPieceJointe(t *testing.T) {
 	require.NoError(t, err)
 	pj, err := m.pool.Workspace("pj")
 	require.NoError(t, err)
-	_, err = Restaurer(ctx, pj, "pj", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
+	_, err = Restaurer(ctx, m.proprio, "pj", bytes.NewReader(buf.Bytes()), Options{Version: man.Version, Ecriture: m.deplaceDB})
 	require.NoError(t, err)
 	var recu []byte
 	require.NoError(t, m.admin.QueryRow(`SELECT content FROM message_attachments WHERE workspace_id = 'pj' AND checksum = 'octets-0'`).Scan(&recu))

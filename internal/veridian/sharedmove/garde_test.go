@@ -19,6 +19,7 @@ func TestApresBascule_EcritureSurvit(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
+	require.NoError(t, insereMessage(src, "", "src-apres")) // espace non vide : un vide est refusé avant la bascule
 	pool := m.pool
 	res, err := Deplacer(ctx, Deplacement{Ws: "apres", Dediee: src, DedieeAdm: src, Partagee: pool, Systeme: m.sys,
 		Admin: m.admin, Archive: archiveTest(t),
@@ -47,6 +48,7 @@ func TestCommitErreur_PlacementPose(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
+	require.NoError(t, insereMessage(src, "", "src-pose")) // espace non vide
 	defer func() { seamCommit = nil }()
 	seamCommit = func(phase string) error {
 		if phase == "apres_commit" {
@@ -130,6 +132,7 @@ func TestDeuxOutilsMemeEspace_NettoyageRefuse(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
+	require.NoError(t, insereMessage(src, "", "src-deux")) // espace non vide
 	_, err := Deplacer(ctx, Deplacement{Ws: "deux", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
 		Admin: m.admin, Archive: archiveTest(t), Duree: time.Second,
 		etape: func(nom string) bool {
