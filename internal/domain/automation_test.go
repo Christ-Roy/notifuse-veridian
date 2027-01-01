@@ -1951,3 +1951,10 @@ func TestWebhookNodeConfig_HTTPSOnly(t *testing.T) {
 	assert.Error(t, WebhookNodeConfig{URL: "ftp://example.com/x"}.Validate())
 	assert.Error(t, WebhookNodeConfig{}.Validate())
 }
+
+func TestDeleteAutomationRequest_Validate(t *testing.T) {
+	assert.NoError(t, (&DeleteAutomationRequest{WorkspaceID: "ws", AutomationID: "seq-1"}).Validate())
+	assert.Error(t, (&DeleteAutomationRequest{AutomationID: "seq-1"}).Validate())
+	assert.Error(t, (&DeleteAutomationRequest{WorkspaceID: "ws"}).Validate())
+	assert.ErrorIs(t, (&DeleteAutomationRequest{WorkspaceID: "ws", AutomationID: "seq 1"}).Validate(), ErrVeridianIDFormat)
+}

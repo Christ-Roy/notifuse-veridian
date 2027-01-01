@@ -587,6 +587,9 @@ func (r *AutomationRepository) DropAutomationTriggerTx(ctx context.Context, tx *
 func (r *AutomationRepository) dropAutomationTrigger(ctx context.Context, execer interface {
 	ExecContext(context.Context, string, ...interface{}) (sql.Result, error)
 }, automationID string) error {
+	if err := domain.VeridianCheckIDs(automationID); err != nil { // === Veridian patch : l'identifiant entre dans du DDL ===
+		return err
+	}
 
 	// Remove hyphens from UUID for valid PostgreSQL identifier
 	safeID := strings.ReplaceAll(automationID, "-", "")
