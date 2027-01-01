@@ -31,7 +31,7 @@ func mesureDeclencheur(t *testing.T, m *monde, ws string) (float64, float64) {
 	tx, err := m.admin.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	_, err = tx.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws)
+	err = poserEspace(ctx, tx, ws)
 	require.NoError(t, err)
 
 	mesurer := func(n int, phase string) []float64 {

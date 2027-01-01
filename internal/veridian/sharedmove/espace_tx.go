@@ -4,9 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
+
+	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 )
+
+// idEspace : même règle que le registre des espaces. SET ne prend pas de paramètre ($1) : l'identifiant est validé,
+// puis cité comme littéral. Le rôle de déplacement n'a donc besoin d'aucun droit sur set_config.
+var idEspace = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+
+// poserEspace pose app.workspace_id en local à la transaction, par SET LOCAL (même valeur que set_config, sans le droit).
+func poserEspace(ctx context.Context, tx *sql.Tx, ws string) error {
+	if !idEspace.MatchString(ws) {
+		return errors.New("identifiant d'espace invalide : refus avant la base partagée")
+	}
+	_, err := tx.ExecContext(ctx, `SET LOCAL `+sharedschema.SettingName+` = `+pq.QuoteLiteral(ws))
+	return err
+}
 
 // Les deux SEULES portes de l'outil vers le propriétaire de la base partagée. Le propriétaire de production n'est ni
 // superutilisateur ni BYPASSRLS : la RLS forcée s'applique à lui. Sans app.workspace_id, il lit ZÉRO ligne, sans erreur,
@@ -21,7 +37,7 @@ func avecEspace(ctx context.Context, admin *sql.DB, ws string, opts *sql.TxOptio
 		return errors.New("espace vide : aucune opération sur la base partagée sans espace")
 	}
 	return transaction(ctx, admin, opts, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SELECT set_config($1, $2, true)`, sharedschema.SettingName, ws); err != nil {
+		if err := poserEspace(ctx, tx, ws); err != nil {
 			return err
 		}
 		return f(tx)

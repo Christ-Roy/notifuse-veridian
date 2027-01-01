@@ -20,7 +20,7 @@ func ecritureLente(t *testing.T, m *monde, ws, id string, attente time.Duration)
 			done <- err
 			return
 		}
-		if _, err := tx.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws); err != nil {
+		if err := poserEspace(ctx, tx, ws); err != nil {
 			_ = tx.Rollback()
 			done <- err
 			return
@@ -59,7 +59,7 @@ func TestGelSansVerrouEcritureAvantLeGel(t *testing.T) {
 	apres, err := m.admin.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = apres.Rollback() }()
-	_, err = apres.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws)
+	err = poserEspace(ctx, apres, ws)
 	require.NoError(t, err)
 	_, err = apres.ExecContext(ctx, `INSERT INTO veridian_mail_message (id, direction, kind, thread_id, occurred_at, workspace_id)
 		VALUES ('apres-1', 'out', 'sent', 'fil-apres', now(), $1)`, ws)
@@ -67,26 +67,41 @@ func TestGelSansVerrouEcritureAvantLeGel(t *testing.T) {
 	require.NoError(t, LeverGelShared(ctx, m.admin, ws))
 }
 
-// ROUGE attendu : la même attente, mais sur les backend_xid. L'écriture lente n'a pas encore de xid : le gel finit trop tôt.
-// Cet essai reproduit l'attente sur les xid à la main, pour montrer que l'essai ci-dessus la prend en défaut.
-func TestGelAttenteXidRatueLEcritureLente(t *testing.T) {
+// Contre-épreuve : la méthode REJETÉE (attendre les backend_xid) rend trop tôt devant une écriture lente, qui n'a pas
+// encore de xid. La méthode retenue (attendreTransactions, sur les virtualxid ouverts) attend la même écriture. Si quelqu'un
+// revient à la méthode rejetée, la première assertion rougit.
+func TestGelContreEpreuveAttenteXid(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
-	const ws = "attentexid"
 	const xids = `SELECT COALESCE(array_agg(a.pid::text), '{}') FROM pg_stat_activity a
 		WHERE a.backend_xid IS NOT NULL AND a.datname = current_database() AND a.pid <> pg_backend_pid()`
 	const xidsEncore = `SELECT COUNT(*) FROM pg_stat_activity WHERE pid::text = ANY($1) AND backend_xid IS NOT NULL`
 
-	ecriture := ecritureLente(t, m, ws, "ratee-1", 3*time.Second)
+	// 1. Méthode rejetée : elle ne voit pas l'écriture lente, elle rend avant sa fin.
+	const wsA = "contrexid-a"
+	ecritureA := ecritureLente(t, m, wsA, "lente-a", 3*time.Second)
 	time.Sleep(1 * time.Second)
-	_, err := m.admin.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, 'outil-xid')`, ws)
+	_, err := m.admin.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, 'outil-xid')`, wsA)
 	require.NoError(t, err)
 	debut := time.Now()
 	require.NoError(t, attendreSelon(ctx, m.admin, 30*time.Second, xids, xidsEncore))
-	attendu := time.Since(debut)
-	require.NoError(t, <-ecriture)
-	require.GreaterOrEqual(t, attendu.Seconds(), 1.5, "le gel doit attendre l'écriture lente, pas seulement les xid (attendu %v)", attendu)
-	require.NoError(t, LeverGelShared(ctx, m.admin, ws))
+	rejetee := time.Since(debut)
+	require.Less(t, rejetee.Seconds(), 1.0, "l'attente par xid rend trop tôt : l'écriture lente n'a pas de xid (%v)", rejetee)
+	require.NoError(t, <-ecritureA, "l'écriture lente finit APRÈS le gel : c'est la ligne perdue que la méthode rejetée laisse passer")
+	require.NoError(t, LeverGelShared(ctx, m.admin, wsA))
+
+	// 2. Méthode retenue, même situation : elle attend l'écriture lente jusqu'à sa validation.
+	const wsB = "contrexid-b"
+	ecritureB := ecritureLente(t, m, wsB, "lente-b", 3*time.Second)
+	time.Sleep(1 * time.Second)
+	_, err = m.admin.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, 'outil-virtuel')`, wsB)
+	require.NoError(t, err)
+	debut = time.Now()
+	require.NoError(t, attendreTransactions(ctx, m.admin, 30*time.Second))
+	retenue := time.Since(debut)
+	require.GreaterOrEqual(t, retenue.Seconds(), 1.5, "l'attente par virtualxid attend l'écriture lente (%v)", retenue)
+	require.NoError(t, <-ecritureB, "la lente est validée avant que le gel ne rende la main")
+	require.NoError(t, LeverGelShared(ctx, m.admin, wsB))
 }
 
 // Délai borné : une transaction qui ne finit pas fait rendre ErrGelInstable, et le gel posé est retiré.

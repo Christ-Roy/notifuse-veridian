@@ -17,7 +17,7 @@ func TestEspaceSupprimePendantLeGel(t *testing.T) {
 
 	tx, err := m.admin.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	_, err = tx.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws)
+	err = poserEspace(ctx, tx, ws)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(ctx, `INSERT INTO veridian_mail_message (id, direction, kind, thread_id, occurred_at, workspace_id)
 		VALUES ('sup-1', 'out', 'sent', 'fil-sup', now(), $1)`, ws)
@@ -34,7 +34,7 @@ func TestEspaceSupprimePendantLeGel(t *testing.T) {
 		tx, err := m.admin.BeginTx(ctx, nil)
 		require.NoError(t, err)
 		defer func() { _ = tx.Rollback() }()
-		_, err = tx.ExecContext(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws)
+		err = poserEspace(ctx, tx, ws)
 		require.NoError(t, err)
 		if _, err = sharedschema.Delete(ctx, tx, ws); err != nil {
 			return err
