@@ -99,6 +99,10 @@ composants:
       # Recette : la VUE D'ESSAI (alimentée par l'essai avec adresses_essais_rw), jamais la vue de prod. La prod garde
       # odh.address_verifications_envoi_30j. Garde : internal/veridian/verifgate/veridian_cibles_test.go.
       VERIDIAN_VERIFICATION_CH_TABLE: odh.address_verifications_envoi_30j_essais
+      # Fiche 131 : « ne m'écrivez plus » dans une réponse bloque la personne partout. Tous les espaces de préproduction ; sans ces trois lignes, éteint.
+      VERIDIAN_OPPOSITION: "on"
+      VERIDIAN_OPPOSITION_WORKSPACES: "*"
+      VERIDIAN_OPPOSITION_DEPUIS: "2027-01-01"
       # Fiche 118 : une séquence commerciale se met en pause seule au-delà de 5 % de non-remises après 20 envois.
       VERIDIAN_AUTOPAUSE: "on"
       # Espaces couverts (25/12) : les espaces jetables de l'essai scripts/e2e/autopause.py.
