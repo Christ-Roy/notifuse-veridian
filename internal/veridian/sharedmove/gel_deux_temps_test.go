@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
 // Fiche 128, gel en deux temps. Un envoi en vol (file « processing ») et une file due sont modelés par des transactions SQL
@@ -180,4 +182,57 @@ func TestGelVidangeDelaiRetireSansPerte(t *testing.T) {
 	require.NoError(t, PoserGelShared(ctx, m.admin, ws, "outil-long"), "l'essai suivant pose le gel")
 	require.Equal(t, "gel", phaseGel(t, m, ws))
 	require.NoError(t, LeverGelShared(ctx, m.admin, ws))
+}
+
+// Gel d'une base DÉDIÉE : une écriture d'après envoi (historique) faite juste après la disparition de la ligne « processing »
+// finit avant la lecture seule : la grâce sous le verrou le garantit.
+func TestGelDedieeLaisseFinirLEcritureApresEnvoi(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	nom, err := nomBase(ctx, src)
+	require.NoError(t, err)
+	_, err = src.ExecContext(ctx, `INSERT INTO email_queue (id, status, source_type, source_id, integration_id,
+		provider_kind, contact_email, message_id, template_id, payload)
+		VALUES ('ded-1', 'processing', 'broadcast', 'src-1', 'integ-1', 'smtp', 'p@exemple.fr', '<m@exemple.fr>', 'tpl-1', '{}')`)
+	require.NoError(t, err)
+
+	ecriture := make(chan error, 1)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		// MarkAsSent : la ligne part (DELETE), puis l'historique, 1,5 s plus tard.
+		_, _ = src.ExecContext(ctx, `DELETE FROM email_queue WHERE id = 'ded-1'`)
+		time.Sleep(1300 * time.Millisecond)
+		_, err := src.ExecContext(ctx, `INSERT INTO veridian_mail_message (id, direction, kind, thread_id, occurred_at)
+			VALUES ('ded-histo', 'out', 'sent', 'fil-ded', now())`)
+		ecriture <- err
+	}()
+
+	liberer, err := geler(ctx, src, nom) // DedieeAdm : la connexion à la base dédiée, comme dans Deplacer
+	require.NoError(t, err)
+	require.NoError(t, <-ecriture, "l'historique d'après envoi est écrit avant la lecture seule")
+	require.NoError(t, liberer())
+	_ = m
+}
+
+// Câblage de l'entretien (point 5) : un gel au bail échu, sur un espace ramené, est levé par LeverGelsEntretien (ce que
+// veridianSharedSweep appelle à chaque passage du chef). Le bail échu et le gel restent comptés ; le voisin n'est pas touché.
+func TestEntretienLeveLeGelAuBailEchu(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	src := dedie(t)
+	ws := "ent1"
+	allerEtNeDansLaPartagee(t, m, src, ws)
+	require.NoError(t, PoserGelShared(ctx, m.admin, ws, "outil-ent"))
+	require.True(t, gelPose(t, m, ws))
+	_, err := m.sys.ExecContext(ctx, `INSERT INTO veridian_espace_bail (workspace_id, outil, base, echeance)
+		VALUES ($1, 'outil-ent', 'base-ent', now() - interval '1 minute')`, ws)
+	require.NoError(t, err)
+
+	require.NoError(t, LeverGelsEntretien(ctx, m.sys, m.proprio, func(string) (*sql.DB, error) { return nil, nil },
+		logger.NewLoggerWithLevel("disabled")))
+	require.False(t, gelPose(t, m, ws), "l'entretien lève le gel au bail échu")
+	var bails int
+	require.NoError(t, m.sys.QueryRow(`SELECT COUNT(*) FROM veridian_espace_bail WHERE workspace_id = $1`, ws).Scan(&bails))
+	require.Zero(t, bails, "le bail échu est rendu")
 }

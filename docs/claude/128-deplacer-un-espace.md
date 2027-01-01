@@ -170,6 +170,22 @@ d'avant correctif (`90ecdb293` : `known` faux, l'espace n'entre pas au balayage)
 - **Automations** : la reconstruction des déclencheurs n'est prouvée que sur la fixture de la suite.
 - **Coût du gel** : `TestMesureCoutGelParInsertion` (seuil médiane 50 µs) : 13 à 29 µs selon le lot.
 
+## Envois hors file : ce que le gel leur fait
+
+Inventaire des appels de `SendEmail` hors de la file (code lu le 01/01/2027, point 2 de la consigne). Sous gel (phase
+« gel »), toute écriture de l'espace est refusée (25006) ; en phase « vidange », seule la prise en charge de la file l'est.
+
+| Chemin | Ordre envoi / écriture | Sous gel | À signaler ? |
+|---|---|---|---|
+| `email_service.SendEmail` (transactionnel, liste, relance) | historique AVANT l'envoi | l'écriture est refusée, rien ne part : erreur rendue à l'appelant | non, sûr |
+| `broadcast/message_sender` (diffusion) | envoi via `email_service`, historique séparé après | l'envoi échoue avant le SMTP ; l'erreur alimente le disjoncteur du profil | **oui** : un gel compte comme panne du profil, le disjoncteur peut s'ouvrir après le dégel |
+| `smtprelay/relay` (soumission SMTP) | envoi PUIS historique | le mail part, l'historique est refusé et seulement journalisé | **oui** : mail parti sans trace pendant le gel (pas de double envoi) |
+| `boxsend` (envoi depuis une boîte) | envoi PUIS historique PUIS copie « envoyés » | idem relay : mail parti, historique et copie perdus, journalisés | **oui** : même perte de trace |
+| `veridian_reply_forward` (transfert de réponse) | envoi, sans écriture dans l'espace | pas de refus de base | non |
+
+Aucune de ces corrections n'est faite ici : elles touchent les chemins d'envoi, et la décision revient au responsable
+(« un envoi direct dont l'historique serait refusé par le gel est à signaler, pas à corriger sans en parler »).
+
 ## Droits à accorder (superutilisateur, une fois)
 
 ```

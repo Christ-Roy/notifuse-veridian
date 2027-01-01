@@ -370,6 +370,14 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 		fermer()
 		return nil, errOccupe
 	}
+	// Grâce, verrou tenu : le worker écrit encore après son MarkAsSent (historique, automation). Le verrou n'empêche
+	// pas ces écritures (elles ne touchent pas email_queue) : on les laisse finir avant la lecture seule.
+	select {
+	case <-ctx.Done():
+		fermer()
+		return nil, ctx.Err()
+	case <-time.After(GraceVidange):
+	}
 	var pidVerrou int
 	if err := verrou.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidVerrou); err != nil {
 		fermer()

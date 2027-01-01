@@ -152,19 +152,8 @@ func veridianSharedSweep(ctx context.Context, h platform.Host, effacerLignes fun
 		ouverts = append(ouverts, d)
 		return d, nil
 	}
-	exp, err := sharedmove.LeverGelsExpires(ctx, h.DB(), adm)
-	for _, b := range exp {
-		log.WithField("base", b).Warn("base partagée : gel d'un déplacement au bail échu levé, la base dédiée reprend ses écritures")
-	}
-	if err != nil {
-		log.WithField("error", err.Error()).Error("base partagée : levée des gels de déplacement échus à reprendre")
-	}
-	partages, err := sharedmove.LeverGelsPartagesEchusLeves(ctx, h.DB(), owner)
-	for _, w := range partages {
-		log.WithField("workspace", w).Warn("base partagée : gel partagé d'un espace ramené levé (bail échu, espace de retour dans sa base dédiée)")
-	}
-	if err != nil {
-		log.WithField("error", err.Error()).Error("base partagée : levée des gels partagés échus à reprendre")
+	if err := sharedmove.LeverGelsEntretien(ctx, h.DB(), owner, adm, log); err != nil {
+		log.WithField("error", err.Error()).Error("base partagée : levée des gels à reprendre")
 	}
 	return sharedspace.Sweep(ctx, h.DB(), func(ctx context.Context, ws string) (int64, error) {
 		n, err := sharedmove.EffacerEspaceSupprime(ctx, owner, h.DB(), ws, effacerLignes)
