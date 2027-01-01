@@ -149,8 +149,14 @@ func TestAllerRetourSur55Tables(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, man.Lignes, bilan.Lignes)
 
-	rep, err := sharedmove.Comparer(ctx, dedie, "", gamma, "gamma")
+	// La destination est lue comme le fait l'outil : transaction du propriétaire, contexte de l'espace posé (RLS forcée).
+	ctrl, err := admin.BeginTx(ctx, nil)
 	require.NoError(t, err)
+	_, err = ctrl.ExecContext(ctx, `SET LOCAL `+sharedschema.SettingName+` = 'gamma'`)
+	require.NoError(t, err)
+	rep, err := sharedmove.Comparer(ctx, dedie, "", ctrl, "gamma")
+	require.NoError(t, err)
+	require.NoError(t, ctrl.Rollback())
 	require.Equal(t, sharedmove.Identique, rep.Verdict, fmt.Sprintf("%+v", rep.Ecarts))
 	require.Equal(t, betaAvant, lignesEspace(t, admin, "beta"), "le second espace est intact")
 }
