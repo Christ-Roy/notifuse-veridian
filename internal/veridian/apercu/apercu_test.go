@@ -129,7 +129,7 @@ func TestApercu_LeNombreEstCeluiDeLaListe(t *testing.T) {
 	now := time.Now().UTC()
 	pose := func(id, set string) {
 		_, err := store.InsertInbound(ctx, &mailbox.Message{ID: id, WorkspaceID: "ws1", Direction: mailbox.DirectionIn, Kind: mailbox.KindReplyHuman,
-			MessageID: "<" + id + "@x.test>", ThreadID: id, ContactEmail: id + "@x.test", FromAddr: id + "@x.test", Subject: "Re", OccurredAt: now})
+			MessageID: "<" + id + "@x.test>", ThreadID: id, ContactEmail: id + "@x.test", From: id + "@x.test", Subject: "Re", OccurredAt: now})
 		require.NoError(t, err)
 		if set != "" {
 			_, err = db.Exec(`UPDATE veridian_mail_message SET `+set+` WHERE id = $1`, id)
