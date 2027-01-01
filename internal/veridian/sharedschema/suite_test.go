@@ -98,13 +98,16 @@ type env struct {
 	appDSN                     string
 }
 
+// withUser : role vide = l'identité du banc, mot de passe compris. Les rôles créés ici ont « x » : le PostgreSQL de la CI en exige un.
 func withUser(t *testing.T, base, role, db string) string {
 	t.Helper()
 	u, err := url.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.User = url.User(role)
+	if role != "" {
+		u.User = url.UserPassword(role, "x")
+	}
 	u.Path = "/" + db
 	return u.String()
 }
@@ -120,8 +123,8 @@ func newEnv(t *testing.T) *env {
 	e := &env{root: root, appRole: "ws_app_" + suffix, ownerRole: "ws_own_" + suffix, dbName: "ws_shared_" + suffix}
 	t.Cleanup(e.cleanup)
 	for _, stmt := range []string{
-		`CREATE ROLE ` + pq.QuoteIdentifier(e.ownerRole) + ` LOGIN`,
-		`CREATE ROLE ` + pq.QuoteIdentifier(e.appRole) + ` LOGIN`,
+		`CREATE ROLE ` + pq.QuoteIdentifier(e.ownerRole) + ` LOGIN PASSWORD 'x'`,
+		`CREATE ROLE ` + pq.QuoteIdentifier(e.appRole) + ` LOGIN PASSWORD 'x'`,
 		`CREATE DATABASE ` + pq.QuoteIdentifier(e.dbName) + ` OWNER ` + pq.QuoteIdentifier(e.ownerRole),
 	} {
 		if _, err := root.Exec(stmt); err != nil {
@@ -129,7 +132,7 @@ func newEnv(t *testing.T) *env {
 		}
 	}
 	// Le catalogue se lit dans la base partagée elle-même, en superutilisateur (hors RLS).
-	if e.admin, err = sql.Open("postgres", withUser(t, base, "postgres", e.dbName)); err != nil {
+	if e.admin, err = sql.Open("postgres", withUser(t, base, "", e.dbName)); err != nil {
 		t.Fatal(err)
 	}
 	ownerDSN := withUser(t, base, e.ownerRole, e.dbName)
