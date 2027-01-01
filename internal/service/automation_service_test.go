@@ -519,7 +519,7 @@ func TestAutomationService_Activate(t *testing.T) {
 
 		err := service.Activate(ctx, workspaceID, automationID)
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "already live")
+		assert.ErrorIs(t, err, domain.ErrVeridianAutomationDejaActive)
 	})
 
 	t.Run("email nodes with no list_id - rejected", func(t *testing.T) {
@@ -638,8 +638,18 @@ func TestAutomationService_Pause(t *testing.T) {
 		mockRepo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(existingAutomation, nil)
 
 		err := service.Pause(ctx, workspaceID, automationID)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "not live")
+		assert.ErrorIs(t, err, domain.ErrVeridianAutomationPasActive)
+	})
+
+	t.Run("already paused", func(t *testing.T) {
+		userWorkspace := &domain.UserWorkspace{UserID: "user-123", WorkspaceID: workspaceID, Role: "admin", Permissions: domain.FullPermissions}
+		enPause := createTestAutomationService(automationID, workspaceID)
+		enPause.Status = domain.AutomationStatusPaused
+
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(enPause, nil)
+
+		assert.ErrorIs(t, service.Pause(ctx, workspaceID, automationID), domain.ErrVeridianAutomationDejaEnPause)
 	})
 }
 

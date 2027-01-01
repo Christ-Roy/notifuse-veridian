@@ -2,13 +2,19 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/internal/service"
 )
 
 func TestWebhookSubscriptionHandler_HandleCreate_ValidationErrors(t *testing.T) {
@@ -603,4 +609,32 @@ func TestWebhookSubscriptionHandler_HandleGetEventTypes_MethodNotAllowed(t *test
 	var response map[string]string
 	_ = json.NewDecoder(rr.Body).Decode(&response)
 	assert.Equal(t, "Method not allowed", response["error"])
+}
+
+// Les deux lectures rendent le vrai secret à qui peut modifier l'abonnement : le bouton « copier le secret » s'en sert.
+func TestWebhookSubscriptionHandler_LectureRendLeSecretAQuiPeutModifier(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	repo := mocks.NewMockWebhookSubscriptionRepository(ctrl)
+	abonnement := &domain.WebhookSubscription{ID: "w1", Name: "CRM", Secret: "whsec_c2VjcmV0"}
+	repo.EXPECT().List(gomock.Any(), "ws1").Return([]*domain.WebhookSubscription{abonnement}, nil)
+	repo.EXPECT().GetByID(gomock.Any(), "ws1", "w1").Return(abonnement, nil)
+	h := &WebhookSubscriptionHandler{service: service.NewWebhookSubscriptionService(repo, nil, nil, &mockLogger{}), logger: &mockLogger{}}
+	interne := context.WithValue(context.Background(), domain.SystemCallKey, true)
+
+	liste := httptest.NewRecorder()
+	h.handleList(liste, httptest.NewRequest(http.MethodGet, "/api/webhookSubscriptions.list?workspace_id=ws1", nil).WithContext(interne))
+	require.Equal(t, http.StatusOK, liste.Code)
+	assert.Contains(t, liste.Body.String(), "whsec_c2VjcmV0")
+
+	un := httptest.NewRecorder()
+	h.handleGet(un, httptest.NewRequest(http.MethodGet, "/api/webhookSubscriptions.get?workspace_id=ws1&id=w1", nil).WithContext(interne))
+	require.Equal(t, http.StatusOK, un.Code)
+	assert.Contains(t, un.Body.String(), "whsec_c2VjcmV0")
+
+	// Sans identité vérifiable, rien ne sort du tout.
+	refus := httptest.NewRecorder()
+	h.handleGet(refus, httptest.NewRequest(http.MethodGet, "/api/webhookSubscriptions.get?workspace_id=ws1&id=w1", nil))
+	assert.NotEqual(t, http.StatusOK, refus.Code)
+	assert.NotContains(t, refus.Body.String(), "whsec_")
 }
