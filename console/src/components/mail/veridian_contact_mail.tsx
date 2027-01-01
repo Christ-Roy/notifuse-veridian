@@ -9,6 +9,8 @@ import { MailKindBadge } from './veridian_mail_kind'
 import { exactDate, relativeDate, useMailLabels } from './veridian_mail_labels'
 import { mailKeys } from './veridian_mail_queries'
 import { VeridianMailTimeline } from './veridian_mail_timeline'
+// === Veridian patch === opposition visible sur la fiche contact (fiche 131)
+import { VeridianOppositionNotice } from './veridian_opposition_notice'
 
 const ThreadPanel: React.FC<{ workspaceId: string; threadId: string }> = ({ workspaceId, threadId }) => {
   const { t } = useLingui()
@@ -42,7 +44,7 @@ const ThreadPanel: React.FC<{ workspaceId: string; threadId: string }> = ({ work
 
 // Fiche contact, section « Courriels » : ses fils (envois, relances, réponse, rebond), chacun se
 // déplie en chronologie, avec le lien « ouvrir dans la boîte ».
-export const VeridianContactMail: React.FC<{ workspaceId: string; email: string }> = ({ workspaceId, email }) => {
+const ContactMailBody: React.FC<{ workspaceId: string; email: string }> = ({ workspaceId, email }) => {
   const { t } = useLingui()
   const { token } = theme.useToken()
   const { errorText } = useMailLabels()
@@ -109,3 +111,12 @@ export const VeridianContactMail: React.FC<{ workspaceId: string; email: string 
     </div>
   )
 }
+
+export const VeridianContactMail: React.FC<{ workspaceId: string; email: string }> = ({ workspaceId, email }) => (
+  <>
+    <div style={{ marginBottom: 12 }}>
+      <VeridianOppositionNotice workspaceId={workspaceId} email={email} variant="fil" />
+    </div>
+    <ContactMailBody workspaceId={workspaceId} email={email} />
+  </>
+)
