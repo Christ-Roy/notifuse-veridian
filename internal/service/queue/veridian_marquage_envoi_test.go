@@ -6,18 +6,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"github.com/golang/mock/gomock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-// Montage du chemin réel (processEntry) : un seul intégration, sans plafond atteint.
-func veridianMarquageEntree(t *testing.T) (*veridianThrottleTestEnv, *domain.Workspace, *domain.EmailQueueEntry) {
+// Montage du chemin réel (processEntry) : un seul intégration, sans plafond atteint. Identifiant propre à chaque essai
+// (le souvenir des envois est global au processus).
+func veridianMarquageEntree(t *testing.T, id string) (*veridianThrottleTestEnv, *domain.Workspace, *domain.EmailQueueEntry) {
 	env := newVeridianThrottleTestEnv(t)
 	nord := veridianTestPoolIntegration("nord", "hello@nord-propre.example")
 	workspace := veridianTestPoolWorkspace([]string{"nord"}, []domain.Integration{nord}, map[string]int{"google": 1})
-	entry := veridianTestEntry("e1", "lead@gmail.com", domain.EmailQueuePayload{})
+	entry := veridianTestEntry(id, "lead@gmail.com", domain.EmailQueuePayload{})
 	entry.IntegrationID = "nord"
 	entry.Payload.FromAddress = "hello@nord-propre.example"
 	entry.Payload.FromName = "Veridian"
@@ -26,54 +27,93 @@ func veridianMarquageEntree(t *testing.T) (*veridianThrottleTestEnv, *domain.Wor
 		CountSentSinceForClassAndSenderDomain(gomock.Any(), "ws-1", "google", "nord-propre.example", gomock.Any()).
 		Return(0, nil).AnyTimes()
 	env.worker.messageHistoryRepo = newVeridianPoolQuotaRepo(env)
-	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "e1").Return(nil)
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", id).Return(nil).AnyTimes()
 	env.mockQueueRepo.EXPECT().SetNextRetry(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	return env, workspace, entry
 }
 
-// Un échec passager du marquage après un envoi réussi ne fait pas renvoyer le mail : le marquage est repris.
-func TestMarquageApresEnvoi_ReessaieLeMarquageAvantDeRenoncer(t *testing.T) {
-	prev := veridianMarqueAttente
+func veridianSansAttente(t *testing.T) {
+	prevA, prevD, prevE := veridianMarqueAttente, veridianMarqueDelaiEssai, veridianDelaiEcriture
 	veridianMarqueAttente = 0
-	t.Cleanup(func() { veridianMarqueAttente = prev })
+	t.Cleanup(func() { veridianMarqueAttente, veridianMarqueDelaiEssai, veridianDelaiEcriture = prevA, prevD, prevE })
+}
 
-	env, workspace, entry := veridianMarquageEntree(t)
+// Un échec passager du marquage après un envoi réussi : le marquage est repris, le mail part une fois.
+func TestMarquageApresEnvoi_ReessaieLeMarquageAvantDeRenoncer(t *testing.T) {
+	veridianSansAttente(t)
+	env, workspace, entry := veridianMarquageEntree(t, "e-reessai")
 	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil).Times(1)
-	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e1").Return(errors.New("connexion coupée")).Times(2)
-	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e1").Return(nil).Times(1)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e-reessai").Return(errors.New("connexion coupée")).Times(2)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e-reessai").Return(nil).Times(1)
 	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
-
 	env.worker.processEntry(workspace, entry)
 }
 
-// L'arrêt de l'app pendant l'envoi ne doit pas empêcher le marquage : il part d'un contexte détaché.
-func TestMarquageApresEnvoi_SurvitAUnArretPendantLEnvoi(t *testing.T) {
-	prev := veridianMarqueAttente
-	veridianMarqueAttente = 0
-	t.Cleanup(func() { veridianMarqueAttente = prev })
-
-	env, workspace, entry := veridianMarquageEntree(t)
+// Arrêt demandé PENDANT un SMTP lent (3 s) : un seul mail, la ligne est marquée, l'historique est écrit, l'automation est
+// prévenue, et l'arrêt n'a pas coupé l'envoi en vol.
+func TestMarquageApresEnvoi_ArretPendantSmtpLentUnSeulMail(t *testing.T) {
+	veridianSansAttente(t)
+	env, workspace, entry := veridianMarquageEntree(t, "e-lent")
 	ctx, arret := context.WithCancel(context.Background())
 	env.worker.ctx = ctx
+	var prevenus int
+	env.worker.onEmailSent = func(string, domain.EmailQueueSourceType, string, string, string) { prevenus++ }
 	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).DoAndReturn(
-		func(context.Context, domain.SendEmailProviderRequest, bool) error {
-			arret() // l'arrêt arrive pendant l'envoi : le mail est déjà parti
+		func(c context.Context, _ domain.SendEmailProviderRequest, _ bool) error {
+			arret()
+			time.Sleep(3 * time.Second) // SMTP lent : le faux serveur accepte pendant l'arrêt
+			return c.Err()              // nil tant que la grâce n'est pas écoulée
+		}).Times(1)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e-lent").Return(nil).Times(1)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).DoAndReturn(
+		func(c context.Context, _ string, _ string, _ *domain.MessageHistory) error {
+			if c.Err() != nil {
+				return c.Err()
+			}
 			return nil
-		})
-	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e1").DoAndReturn(
-		func(c context.Context, _ string, _ string) error { return c.Err() }) // nil seulement si le contexte n'est pas annulé
-	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
+		}).Times(1)
 
+	env.worker.processEntry(workspace, entry)
+	require.Equal(t, 1, prevenus, "l'automation est prévenue une fois")
+}
+
+// Base coupée au-delà du budget du marquage, puis revenue : le mail n'est PAS renvoyé à la reprise.
+func TestMarquageApresEnvoi_BaseCoupeePuisRevenueUnSeulMail(t *testing.T) {
+	veridianSansAttente(t)
+	env, workspace, entry := veridianMarquageEntree(t, "e-coupee")
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil).Times(1)
+	// Premier passage : toutes les tentatives du marquage échouent (base coupée au-delà du budget).
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e-coupee").Return(errors.New("base coupée")).Times(veridianMarqueEssais)
+	// Reprise : la base est revenue, le marquage passe ; aucun second envoi.
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e-coupee").Return(nil).Times(1)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil).Times(1)
+
+	env.worker.processEntry(workspace, entry)
 	env.worker.processEntry(workspace, entry)
 }
 
-// Budget : au pire, les essais et les attentes tiennent sous les deux minutes de la reprise des lignes « processing ».
-func TestMarquageApresEnvoi_BudgetSousLaReprise(t *testing.T) {
-	pire := time.Duration(veridianMarqueEssais) * veridianMarqueDelaiEssai
+// Arrêt AVANT l'envoi : aucun mail, et la ligne n'est pas marquée (elle sera reprise).
+func TestMarquageApresEnvoi_ArretAvantEnvoiAucunMail(t *testing.T) {
+	veridianSansAttente(t)
+	env, workspace, entry := veridianMarquageEntree(t, "e-avant")
+	ctx, arret := context.WithCancel(context.Background())
+	arret()
+	env.worker.ctx = ctx
+	// Aucun SendEmail ni MarkAsSent attendu : tout appel serait refusé par gomock.
+	env.worker.processEntry(workspace, entry)
+}
+
+// Budget : l'arrêt demandé, l'envoi en vol (grâce), le marquage et deux écritures tiennent sous les 60 s du conteneur, avec
+// de la marge pour le serveur HTTP et la fermeture de la base (45 s au plus).
+func TestMarquageApresEnvoi_BudgetSousLArretDuConteneur(t *testing.T) {
+	pire := veridianGraceEnvoi
+	pire += time.Duration(veridianMarqueEssais) * veridianMarqueDelaiEssai
 	attente := veridianMarqueAttente
 	for essai := 1; essai < veridianMarqueEssais; essai++ {
 		pire += attente
 		attente *= 2
 	}
-	require.Less(t, pire, 2*time.Minute, "le marquage doit finir avant la reprise (%v)", pire)
+	pire += 2 * veridianDelaiEcriture
+	require.Less(t, pire, 45*time.Second, "après arrêt, le worker doit finir bien avant les 60 s du conteneur (%v)", pire)
+	require.Less(t, veridianGraceEnvoi+time.Duration(veridianMarqueEssais)*veridianMarqueDelaiEssai, 2*time.Minute, "le marquage tient sous la reprise")
 }
