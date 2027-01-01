@@ -218,3 +218,22 @@ func TestToolResult_TronqueLesGrosseReponses(t *testing.T) {
 	assert.Contains(t, text, "tronque")
 	assert.Less(t, len(text), maxResultChars+200)
 }
+
+// Une personne peut avoir deux organisations : sans organisation au jeton, l'aperçu se refuse au lieu de montrer l'espace le plus ancien (fiche 130).
+func TestHandler_ApercuEspace_ExigeLOrganisation(t *testing.T) {
+	r := newRig(t, member("owner", nil))
+	r.disp.resp = `{"indicateurs":[],"elements":[],"a_faire":[]}`
+	appel := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"apercu_espace","arguments":{}}}`
+
+	w := r.post(t, r.key.sign(t, func(c *Claims) { c.TenantID = "" }), appel)
+	assert.Contains(t, w.Body.String(), "organisation requise")
+	assert.Contains(t, w.Body.String(), `"isError":true`)
+	assert.Zero(t, r.disp.calls, "rien n'est lu")
+
+	w = r.post(t, r.key.sign(t, func(c *Claims) { c.TenantID = "org-b" }), appel)
+	assert.Equal(t, "org-b", r.store.gotTen, "l'espace est celui de l'organisation nommée")
+	assert.Equal(t, 1, r.disp.calls)
+	assert.Equal(t, "/api/veridian/espace.apercu", r.disp.path)
+	assert.Equal(t, []string{r.store.m.Workspace.WorkspaceID}, r.disp.query["workspace_id"])
+	assert.NotContains(t, w.Body.String(), `"isError":true`)
+}

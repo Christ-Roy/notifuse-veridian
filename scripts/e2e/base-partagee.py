@@ -165,59 +165,111 @@ def mesurer(petits, secondes):
     return d
 
 
+def machine():
+    """Attente (PSI) du pod de la base et de sa machine, cumulée en µs, et mémoire du pod en octets. rise est partagée : sans ces chiffres, un
+    ralentissement dû aux voisins passerait pour un défaut de la base (demande de l'infra, 01/01/2027)."""
+    cmd = ("for f in cpu io; do for d in /sys/fs/cgroup/$f.pressure /proc/pressure/$f; do grep some $d | sed 's/.*total=//'; done; done; "
+           "grep full /proc/pressure/io | sed 's/.*avg10=//; s/ .*//'; cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max")
+    p = subprocess.run(base_espace.KUBECTL[:base_espace.KUBECTL.index("--") + 1] + ["sh", "-c", cmd], capture_output=True, text=True, timeout=30)
+    v = p.stdout.split()
+    if p.returncode or len(v) != 7 or v[6] == "max":
+        raise NonAbouti(f"attente de la machine illisible : {p.stdout[-120:]} {p.stderr[-120:]}")
+    return {"t": time.monotonic(), "cpu_pod": int(v[0]), "cpu_machine": int(v[1]), "disque_pod": int(v[2]), "disque_machine": int(v[3]),
+            "disque_10s": float(v[4]), "memoire": int(v[5]), "limite": int(v[6])}
+
+
+def attente(x, y):
+    """Part du temps passée à attendre entre deux relevés, en %."""
+    d = (y["t"] - x["t"]) * 1e6
+    return ", ".join(f"{n} {100 * (y[k] - x[k]) / d:.0f} %" for n, k in
+                     (("processeur pod", "cpu_pod"), ("machine", "cpu_machine"), ("disque pod", "disque_pod"), ("machine", "disque_machine")))
+
+
+DISQUE_MAX = 25.0  # % du temps où TOUT attend le disque de la machine, sur 10 s : on s'arrête, la production d'Analytics est à côté
+
+
 def voisin(gros, petits):
-    log(f"{a.contacts} contacts dans {gros}")
+    m = machine()
+    libre = (m["limite"] - m["memoire"]) / 2**20
+    if libre < 700:
+        raise NonAbouti(f"{libre:.0f} Mo libres sous la limite du pod : il serait tué, et l'échec ne dirait rien de la base")
+    log(f"{a.contacts} contacts dans {gros}, {libre:.0f} Mo libres sous la limite du pod")
     t = time.monotonic()
     for debut in range(0, a.contacts, 10000):
         espace_sql(gros, f"""INSERT INTO contacts (email, first_name, last_name, created_at, updated_at)
             SELECT 'c' || g || '@example.com', 'Prénom' || g % 500, 'Nom' || g % 5000, now(), now() FROM generate_series({debut + 1}, {min(debut + 10000, a.contacts)}) g""")
+        if machine()["disque_10s"] > DISQUE_MAX:
+            raise NonAbouti("disque de la machine saturé pendant le remplissage : arrêté")
     n = int(espace_sql(gros, "SELECT count(*) FROM contacts WHERE email LIKE 'c%@example.com'"))
     if n != a.contacts:
         raise NonAbouti(f"{n} contacts écrits sur {a.contacts}")
     log(f"rempli en {time.monotonic() - t:.0f} s")
-    avant = mesurer(petits, 60)
 
-    stop, charge, pics, pannes = threading.Event(), [], [], []
+    charge, pics, pannes, seuls, avec = [], [], [], [], []
 
-    def par_api():
-        # 4 fils, un appel toutes les 1,5 s chacun : 160 par minute, plus 60 pour la mesure, sous les 300 permis.
-        while not stop.is_set():
-            try:
-                charge.append(api(gros, "GET", "/api/contacts.list", workspace_id=gros, limit=100, last_name="Nom42", with_contact_lists="true")[0])
-            except NonAbouti as e:
-                pannes.append(str(e))
-                return
-            stop.wait(1.5)
+    def charger(stop):
+        def par_api():
+            # 4 fils, un appel toutes les 1,5 s chacun : 160 par minute, plus 60 pour la mesure, sous les 300 permis.
+            while not stop.is_set():
+                try:
+                    charge.append(api(gros, "GET", "/api/contacts.list", workspace_id=gros, limit=100, last_name="Nom42", with_contact_lists="true")[0])
+                except NonAbouti as e:
+                    pannes.append(str(e))
+                    return
+                stop.wait(1.5)
 
-    def par_sql():
-        while not stop.is_set():
-            try:
-                espace_sql(gros, "SELECT count(*), count(DISTINCT last_name), max(length(first_name)) FROM contacts WHERE last_name LIKE '%9%' OR first_name LIKE '%7%'")
-            except NonAbouti as e:
-                pannes.append(str(e))
-                return
+        def par_sql():
+            while not stop.is_set():
+                try:
+                    espace_sql(gros, "SELECT count(*), count(DISTINCT last_name), max(length(first_name)) FROM contacts WHERE last_name LIKE '%9%' OR first_name LIKE '%7%'")
+                except NonAbouti as e:
+                    pannes.append(str(e))
+                    return
 
-    def compter():
-        while not stop.is_set():
-            pics.append(int(admin("postgres", "SELECT count(*) FROM pg_stat_activity WHERE usename = 'notifuse_app' AND application_name <> 'psql'")))
-            stop.wait(5)
+        def compter():
+            while not stop.is_set():
+                try:
+                    pics.append(int(admin("postgres", "SELECT count(*) FROM pg_stat_activity WHERE usename = 'notifuse_app' AND application_name <> 'psql'")))
+                    if machine()["disque_10s"] > DISQUE_MAX:
+                        pannes.append("disque de la machine saturé : charge arrêtée")
+                        stop.set()
+                except NonAbouti as e:
+                    pannes.append(str(e))
+                stop.wait(5)
 
-    fils = [threading.Thread(target=f, daemon=True) for f in [par_api] * 4 + [par_sql] * 3 + [compter]]
-    for f in fils:
-        f.start()
-    try:
-        pendant = mesurer(petits, 120)
-    finally:
-        stop.set()
+        fils = [threading.Thread(target=f, daemon=True) for f in [par_api] * 4 + [par_sql] * 3 + [compter]]
         for f in fils:
-            f.join(90)
-    if pannes or len(charge) < 40:
-        raise NonAbouti(f"charge insuffisante ou en panne : {len(charge)} appels, {pannes[:2]}")
-    p = {k: (centile(v, .5), centile(v, .95)) for k, v in (("avant", avant), ("pendant", pendant), ("gros", charge))}
-    # Tolérance : le triple, ou 300 ms de plus (le trajet réseau depuis ici pèse déjà plusieurs dizaines de ms).
-    case("voisin", p["pendant"][1] <= max(3 * p["avant"][1], p["avant"][1] + 300),
-         f"petits espaces p50 {p['avant'][0]:.0f} → {p['pendant'][0]:.0f} ms, p95 {p['avant'][1]:.0f} → {p['pendant'][1]:.0f} ms ; "
-         f"le gros : {len(charge)} appels, p95 {p['gros'][1]:.0f} ms")
+            f.start()
+        return fils
+
+    # Trois passages de chaque, alternés : une dérive de la machine touche alors les deux côtés.
+    for passage in range(1, 4):
+        x = machine()
+        d = mesurer(petits, 60)
+        y = machine()
+        seuls.append(centile(d, .95))
+        print(f"    passage {passage}, petits seuls   : p50 {centile(d, .5):.0f} ms, p95 {seuls[-1]:.0f} ms ; attente {attente(x, y)}", flush=True)
+        stop = threading.Event()
+        fils = charger(stop)
+        try:
+            x = machine()
+            d = mesurer(petits, 60)
+            y = machine()
+        finally:
+            stop.set()
+            for f in fils:
+                f.join(90)
+        if pannes:
+            raise NonAbouti(f"charge en panne au passage {passage} : {pannes[:2]}")
+        avec.append(centile(d, .95))
+        print(f"    passage {passage}, avec le gros    : p50 {centile(d, .5):.0f} ms, p95 {avec[-1]:.0f} ms ; attente {attente(x, y)} ; "
+              f"mémoire du pod {y['memoire'] / 2**20:.0f} Mo", flush=True)
+    if len(charge) < 60:
+        raise NonAbouti(f"charge insuffisante : {len(charge)} appels")
+    ref, sous = centile(seuls, .5), centile(avec, .5)
+    # Tolérance sur la médiane des trois p95 : le triple, ou 300 ms de plus (le trajet réseau depuis ici pèse déjà plusieurs dizaines de ms).
+    case("voisin", sous <= max(3 * ref, ref + 300), f"p95 des petits, seuls {[round(v) for v in seuls]} ms, avec le gros {[round(v) for v in avec]} ms ; "
+         f"le gros : {len(charge)} appels, p95 {centile(charge, .95):.0f} ms")
     case("connexions", 0 < max(pics) <= 2 * EXEMPLAIRES_MAX, f"pic du rôle applicatif {max(pics)}, plafond {EXEMPLAIRES_MAX} par exemplaire")
 
 

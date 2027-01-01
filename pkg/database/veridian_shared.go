@@ -261,3 +261,29 @@ func (cm *connectionManager) VeridianSharedReady(ctx context.Context, workspaceI
 	}
 	return nil
 }
+
+// ErrSharedNotConfigured : des espaces vivent dans la base partagée, et cette application n'y est pas branchée.
+var ErrSharedNotConfigured = errors.New("base partagée non configurée alors que des espaces y vivent (VERIDIAN_SHARED_DB)")
+
+// VeridianRequireDedicated refuse d'ouvrir, donc de créer, une base à un espace qui vit dans la base partagée quand celle-ci n'est pas
+// branchée (réglage retiré, retour arrière) : il naîtrait une base VIDE, et le client croirait ses données perdues. workspaceID vide : un
+// espace quelconque (contrôle du démarrage). Base branchée : le placement est déjà lu à chaque connexion.
+func VeridianRequireDedicated(ctx context.Context, system *sql.DB, workspaceID string) error {
+	if system == nil || VeridianSharedEnabled() {
+		return nil
+	}
+	var known, placed bool
+	if err := system.QueryRowContext(ctx, `SELECT to_regclass('veridian_espace_partage') IS NOT NULL`).Scan(&known); err != nil {
+		return fmt.Errorf("placement des espaces : %w", err)
+	}
+	if !known {
+		return nil
+	}
+	if err := system.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM veridian_espace_partage WHERE $1 = '' OR workspace_id = $1)`, workspaceID).Scan(&placed); err != nil {
+		return fmt.Errorf("placement des espaces : %w", err)
+	}
+	if placed {
+		return ErrSharedNotConfigured
+	}
+	return nil
+}

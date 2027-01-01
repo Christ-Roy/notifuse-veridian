@@ -85,7 +85,7 @@ func (r *EmailQueueRepository) EnqueueTx(ctx context.Context, tx *sql.Tx, worksp
 
 	// Serialize queue inserts with integration deletion. The deletion guard takes
 	// SHARE; this ROW EXCLUSIVE lock makes the winner observable to the loser.
-	if _, err := tx.ExecContext(ctx, `LOCK TABLE email_queue IN ROW EXCLUSIVE MODE`); err != nil {
+	if err := r.veridianLockQueue(ctx, tx, workspaceID, false); err != nil { // === Veridian patch (fiche 119) ===
 		return fmt.Errorf("failed to lock email queue for enqueue: %w", err)
 	}
 
@@ -185,7 +185,7 @@ func (r *EmailQueueRepository) WithIntegrationQueueIdle(ctx context.Context, wor
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.ExecContext(ctx, `LOCK TABLE email_queue IN SHARE MODE`); err != nil {
+	if err := r.veridianLockQueue(ctx, tx, workspaceID, true); err != nil { // === Veridian patch (fiche 119) ===
 		return fmt.Errorf("failed to lock email queue for integration deletion: %w", err)
 	}
 	var active bool

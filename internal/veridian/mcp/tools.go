@@ -32,6 +32,9 @@ type tool struct {
 	Guard func(args map[string]any) error
 	// Check lit l'état réel avec les droits de l'appelant et refuse s'il ne convient pas.
 	Check func(get getter, args map[string]any) error
+	// TenantRequis : le jeton doit nommer l'organisation. Sans elle, l'espace serait le plus ancien de la personne : une personne qui en a deux
+	// lirait les chiffres de l'autre (fiche 130).
+	TenantRequis bool
 }
 
 type also struct {

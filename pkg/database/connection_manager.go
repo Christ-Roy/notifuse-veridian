@@ -304,6 +304,9 @@ func (cm *connectionManager) createWorkspacePool(ctx context.Context, workspaceI
 	if err := cm.requireWorkspaceRecord(ctx, workspaceID); err != nil {
 		return nil, err
 	}
+	if err := VeridianRequireDedicated(ctx, cm.systemDB, workspaceID); err != nil { // === Veridian patch (fiche 119) ===
+		return nil, err
+	}
 
 	// Ensure database exists
 	if err := database.EnsureWorkspaceDatabaseExists(&cm.config.Database, workspaceID); err != nil {
