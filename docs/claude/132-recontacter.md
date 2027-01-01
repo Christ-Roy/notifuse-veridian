@@ -8,7 +8,7 @@ n'a pas d'opposition active. Fonction unique : `VeridianContactReplyRepository.B
 - Levée : `internal/veridian/recontact/levee.go`, table `veridian_contact_levee` (V112, une ligne par contact).
   Elle enregistre `reponse_vue_le` = la réponse la plus récente au moment de la levée. Une réponse plus récente bloque de nouveau.
 - Refus : opposition active → `opposition_active` (409). Aucune réponse rangée dans le signal → `pas_de_reponse` (409).
-- Route : `POST /api/veridian/contacts.lever` (administrateur d'espace, `confirme: true`, jamais une clé d'API).
+- Route : `POST /api/veridian/contacts.lever` (droit `automations:write` : personne, IA ou clé d'API).
 - Aucune levée n'envoie quoi que ce soit : elle retire seulement le blocage pour la réponse vue.
 - `replystop` : une réponse levée a déjà sa ligne dans le signal (la levée l'exige), donc `replystop` ne la reprend pas.
   La date qui compte est celle de la réponse (`received_at`), jamais celle du passage du relèveur.
@@ -28,7 +28,7 @@ rend nil car `handleError` traite l'échec et persiste la tentative (`retry_coun
 conservé) ; lecture revenue → la bonne branche ; échecs répétés → au 3e (MaxRetries), `status = failed`, état d'échec ordinaire.
 
 ## Date posée, liste, comptage (V113)
-- Table `veridian_contact_recontact` (une ligne par contact, date, `pose_par`). Posée et retirée seulement par une personne.
+- Table `veridian_contact_recontact` (une ligne par contact, date, `pose_par`). Posée et retirée par qui a `message_history:write`, jamais toute seule.
 - Filtre unique (`Candidats`, `candidatsSQL`) : personnes qui ont répondu humainement, sans opposition active, et dont la levée
   ne couvre pas la dernière réponse. « Dues » : date posée arrivée (≤ jour). « Sans date » : réponse au motif `plus_tard`.
 - `Comptage` = même filtre. Le texte et la suggestion ne sortent que pour qui peut lire les messages.
@@ -91,8 +91,7 @@ avec ce filtre : à trancher séparément, pas ici.
 ## Couche HTTP (essais)
 `internal/veridian/sharedspace/boot/recontact_http_test.go` : les vrais handlers (`Enregistrer`) sur la vraie base. Seule
 l'identité est fournie par un faux (membre, administrateur, clé d'API, sans droit, non membre). Chaque code annoncé est joué ;
-les méthodes fausses reçoivent 405 ; le corps brut d'une clé d'API ne contient ni `"reponse":`, ni `"suggestion":`, ni
-`"reponse_message_id":`.
+les méthodes fausses reçoivent 405 ; une clé d'API qui a le droit lit et agit comme une personne.
 
 ## Trou connu (à dire à la console)
 « Lui écrire » ouvre la boîte existante, sans blocage : l'avertissement « a demandé à ne plus être contacté le JJ/MM » est à la charge
@@ -104,8 +103,4 @@ de la console.
   personne) et le comptage. Preuve : `EXPLAIN` sur 100 000 messages, base dédiée et base partagée (rôle applicatif, RLS active),
   sans parcours séquentiel (`recontact_requetes_test.go`).
 - Liste et comptage : UNE requête chacun, quel que soit le nombre de personnes (essai de compteur de requêtes).
-- Le texte est déchiffré seulement pour les lignes rendues (au plus 200).
-
-## Index (CLAUDE.md du dépôt, à ajouter par la parente)
-`132` **Recontacter** : prédicat « bloqué » (`Bloque`), levée par un administrateur pour la réponse vue, opposition
-prioritaire, recensement des lecteurs de `HasReplied` dans la fiche.
+- Le texte est déchiffré seulement pour les lignes rendues (au plus 200). Un texte illisible : la personne reste, sans `reponse`.
