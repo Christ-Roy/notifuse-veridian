@@ -104,6 +104,8 @@ composants:
       VERIDIAN_VERIFICATION_WORKSPACES: robertbrunon
       VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
       VERIDIAN_VERIFICATION_CH_USER: adresses_ro
+      # Ancienne boucle d'envoi, le temps de regarder une version à la fois (parente, 01/01/2027). Retirer la ligne allume la file équitable (fiche 119).
+      VERIDIAN_QUEUE_ROUNDS: lot
     envSecret:
       # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
       SECRET_KEY: { secret: notifuse-app, cle: NOTIFUSE_SECRET_KEY }
