@@ -207,7 +207,9 @@ func tenirBail(ctx context.Context, sys *sql.DB, ws, outil string, duree time.Du
 // gelDuRetour : le gel partagé de l'espace porte-t-il le jeton donné (même gel que la copie).
 func gelDuRetour(ctx context.Context, admin *sql.DB, ws, jeton string) (bool, error) {
 	var n int
-	err := admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+sharedschema.GelTable+` WHERE workspace_id = $1 AND outil = $2`, ws, jeton).Scan(&n)
+	err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+sharedschema.GelTable+` WHERE workspace_id = $1 AND outil = $2`, ws, jeton).Scan(&n)
+	})
 	return n > 0, err
 }
 
@@ -303,7 +305,9 @@ func Ramener(ctx context.Context, r Retour) (res ResultatRetour, err error) {
 	if !ok {
 		// Un gel orphelin (outil mort avant sa ligne d'état) se retire : le bail est à nous.
 		var gele bool
-		if err = r.Admin.QueryRowContext(work, `SELECT EXISTS (SELECT 1 FROM `+sharedschema.GelTable+` WHERE workspace_id = $1)`, r.Ws).Scan(&gele); err != nil {
+		if err = avecProprietaire(work, r.Admin, nil, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(work, `SELECT EXISTS (SELECT 1 FROM `+sharedschema.GelTable+` WHERE workspace_id = $1)`, r.Ws).Scan(&gele)
+		}); err != nil {
 			return res, err
 		}
 		if gele {
@@ -420,7 +424,10 @@ func copier(ctx context.Context, r Retour, temp string) error {
 	if err := verifierCopie(ctx, r, dst); err != nil {
 		return err
 	}
-	if _, err := poserDeclencheurs(ctx, dst, r.Admin, r.Ws); err != nil {
+	if err := avecEspace(ctx, r.Admin, r.Ws, nil, func(tx *sql.Tx) error {
+		_, e := poserDeclencheurs(ctx, dst, tx, r.Ws)
+		return e
+	}); err != nil {
 		return fmt.Errorf("déclencheurs : %w", err)
 	}
 	return nil
@@ -429,17 +436,19 @@ func copier(ctx context.Context, r Retour, temp string) error {
 // verifierCopie : export de la partagée, restauration dans dst, clés étrangères, comparaison par clé. Une seule connexion
 // partagée à la fois, détenue le temps de l'export et de la comparaison.
 func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
-	// Le propriétaire exporte et compare la partagée : la porte n'accepte pas les réglages de session de l'export.
-	db := r.Admin
+	// Le propriétaire exporte et compare la partagée, chaque lecture d'espace dans la transaction de l'espace.
+	prop := r.Admin
 	var version int64
-	if err := r.Admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version); err != nil {
+	if err := avecProprietaire(ctx, prop, nil, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version)
+	}); err != nil {
 		return fmt.Errorf("version : %w", err)
 	}
 	f, err := OuvrirArchive(r.Archive)
 	if err != nil {
 		return err
 	}
-	_, err = ExporterVersion(ctx, db, r.Ws, SourcePartagee, f, version)
+	man, err := ExporterVersion(ctx, prop, r.Ws, SourcePartagee, f, version)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -459,9 +468,20 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
 	if _, total, err := Orphelins(ctx, dst, r.Ws); err != nil || total > 0 {
 		return fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v", total, err)
 	}
-	rep, err := Comparer(ctx, db, r.Ws, dst, r.Ws)
-	if err != nil || rep.Verdict != Identique {
-		return fmt.Errorf("comparaison %s : %v", rep.Verdict, err)
+	// La visibilité d'abord : le propriétaire et la porte voient le même nombre de lignes, et l'export n'est pas vide.
+	if err := verifierVisibilite(ctx, prop, r.Partagee, r.Ws, man.Lignes); err != nil {
+		return err
+	}
+	var rep Rapport
+	if err := avecEspace(ctx, prop, r.Ws, nil, func(tx *sql.Tx) error {
+		var e error
+		rep, e = Comparer(ctx, tx, r.Ws, dst, r.Ws)
+		return e
+	}); err != nil {
+		return fmt.Errorf("comparaison : %w", err)
+	}
+	if rep.Verdict != Identique {
+		return fmt.Errorf("comparaison %s", rep.Verdict)
 	}
 	return nil
 }
@@ -595,26 +615,31 @@ func LeverGelsPartagesEchus(ctx context.Context, sys, admin *sql.DB) error {
 		return nil
 	}
 	var present bool
-	if err := admin.QueryRowContext(ctx, `SELECT to_regclass('`+sharedschema.GelTable+`') IS NOT NULL`).Scan(&present); err != nil {
+	var present bool
+	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT to_regclass('`+sharedschema.GelTable+`') IS NOT NULL`).Scan(&present)
+	}); err != nil {
 		return err
 	}
 	if !present {
 		return nil
 	}
-	rows, err := admin.QueryContext(ctx, `SELECT workspace_id FROM `+sharedschema.GelTable)
-	if err != nil {
-		return err
-	}
 	var ws []string
-	for rows.Next() {
-		var w string
-		if err := rows.Scan(&w); err != nil {
-			_ = rows.Close()
+	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM `+sharedschema.GelTable)
+		if err != nil {
 			return err
 		}
-		ws = append(ws, w)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var w string
+			if err := rows.Scan(&w); err != nil {
+				return err
+			}
+			ws = append(ws, w)
+		}
+		return rows.Err()
+	}); err != nil {
 		return err
 	}
 	for _, w := range ws {
@@ -668,21 +693,15 @@ func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string) error {
 	if err := LeverGelShared(ctx, admin, ws); err != nil {
 		return err
 	}
-	tx, err := admin.BeginTx(ctx, nil)
-	if err != nil {
+	if err := avecEspace(ctx, admin, ws, nil, func(tx *sql.Tx) error {
+		if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {
+			return fmt.Errorf("suppression des lignes partagées : %w", err)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, $2, true)`, sharedschema.SettingName, ws); err != nil {
-		return err
-	}
-	if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {
-		return fmt.Errorf("suppression des lignes partagées : %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	_, err = sys.ExecContext(ctx, `DELETE FROM veridian_espace_residu WHERE workspace_id = $1`, ws)
+	_, err := sys.ExecContext(ctx, `DELETE FROM veridian_espace_residu WHERE workspace_id = $1`, ws)
 	return err
 }
 

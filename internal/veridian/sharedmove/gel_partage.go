@@ -63,7 +63,10 @@ func PoserGelShared(ctx context.Context, admin *sql.DB, ws, outil string) error 
 
 // tenterGelShared : un essai. Rend ErrGelInstable si le gel a été retiré faute de place.
 func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string, delai time.Duration) error {
-	if _, err := admin.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, $2)`, ws, outil); err != nil {
+	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, $2)`, ws, outil)
+		return err
+	}); err != nil {
 		return fmt.Errorf("gel : %w", err)
 	}
 	if err := attendreTransactions(ctx, admin, delai); err != nil {
@@ -71,7 +74,10 @@ func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string, delai
 		return err
 	}
 	var encours int64
-	if err := admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE workspace_id = $1 AND status = 'processing'`, ws).Scan(&encours); err != nil {
+	// Lu AVEC le contexte de l'espace : sans lui, le propriétaire sous RLS forcée compte zéro envoi et le gel passerait.
+	if err := avecEspace(ctx, admin, ws, nil, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE workspace_id = $1 AND status = 'processing'`, ws).Scan(&encours)
+	}); err != nil {
 		_ = LeverGelShared(context.Background(), admin, ws)
 		return err
 	}
@@ -84,8 +90,10 @@ func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string, delai
 
 // LeverGelShared retire la ligne de gel : l'espace accepte à nouveau les écritures. Propriétaire seulement.
 func LeverGelShared(ctx context.Context, admin *sql.DB, ws string) error {
-	_, err := admin.ExecContext(ctx, `DELETE FROM `+GelTableShared+` WHERE workspace_id = $1`, ws)
-	return err
+	return avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM `+GelTableShared+` WHERE workspace_id = $1`, ws)
+		return err
+	})
 }
 
 // EstGele dit si une écriture est refusée par le gel (SQLSTATE 25006).

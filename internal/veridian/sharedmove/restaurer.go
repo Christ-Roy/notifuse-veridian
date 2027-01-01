@@ -85,23 +85,10 @@ func Restaurer(ctx context.Context, pool *sql.DB, ws string, in io.Reader, opts 
 		byName[t.Name] = t
 	}
 	if !opts.Reprendre {
-		for _, t := range target {
-			var n int64
-			if !t.HasWS && !opts.Dediee {
-				return bilan, fmt.Errorf("%s n'a pas %s : pas une base partagée", t.Name, WorkspaceColumn)
-			}
-			q := `SELECT COUNT(*) FROM ` + quoteTable(t.Name)
-			var args []any
-			if t.HasWS {
-				q += ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1`
-				args = append(args, ws)
-			}
-			if err := pool.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
-				return bilan, fmt.Errorf("%s : %w", t.Name, err)
-			}
-			if n > 0 {
-				return bilan, fmt.Errorf("l'espace %s n'est pas vide (%s : %d ligne(s)) : restauration refusée", ws, t.Name, n)
-			}
+		if err := avecEspace(ctx, pool, ws, nil, func(tx *sql.Tx) error {
+			return verifierEspaceVide(ctx, tx, ws, target, opts)
+		}); err != nil {
+			return bilan, err
 		}
 	}
 	vues := map[string]bool{}
@@ -189,7 +176,18 @@ func verifierManifeste(m Manifest, bilan Bilan, target []Table) error {
 }
 
 // restaurerTable copie une table dans sa propre transaction et vérifie son empreinte avant de la valider.
+// restaurerTable : une table, dans UNE transaction du propriétaire avec le contexte de l'espace (validée à la fin).
 func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Reader, decl tableDecl, byName map[string]Table, opts Options) (Reprise, error) {
+	var out Reprise
+	err := avecEspace(ctx, pool, ws, nil, func(tx *sql.Tx) error {
+		var e error
+		out, e = restaurerTableDans(ctx, tx, ws, br, decl, byName, opts)
+		return e
+	})
+	return out, err
+}
+
+func restaurerTableDans(ctx context.Context, tx *sql.Tx, ws string, br *bufio.Reader, decl tableDecl, byName map[string]Table, opts Options) (Reprise, error) {
 	rep := Reprise{Table: decl.Nom, Lignes: decl.Lignes}
 	t, ok := byName[decl.Nom]
 	if !ok {
@@ -206,7 +204,7 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 		compte += ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1`
 		cargs = append(cargs, ws)
 	}
-	if err := pool.QueryRowContext(ctx, compte, cargs...).Scan(&existant); err != nil {
+	if err := tx.QueryRowContext(ctx, compte, cargs...).Scan(&existant); err != nil {
 		return rep, err
 	}
 	switch {
@@ -248,11 +246,6 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 		lot = 1
 	}
 
-	tx, err := pool.BeginTx(ctx, nil)
-	if err != nil {
-		return rep, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	for _, s := range reglages {
 		if _, err := tx.ExecContext(ctx, s); err != nil {
 			return rep, fmt.Errorf("réglage : %w", err)
@@ -346,12 +339,9 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 			if err := flush(); err != nil {
 				return rep, err
 			}
-			if err := tx.Commit(); err != nil {
-				return rep, fmt.Errorf("validation : %w", err)
-			}
 			rep.Lignes, rep.Empreinte, rep.Maxima = count, sum, maxima
 			for col, max := range maxima {
-				if err := avancerSequence(ctx, pool, decl.Nom, col, max); err != nil {
+				if err := avancerSequence(ctx, tx, decl.Nom, col, max); err != nil {
 					return rep, fmt.Errorf("séquence %s.%s : %w", decl.Nom, col, err)
 				}
 			}
@@ -434,7 +424,7 @@ func GrantRestore(ctx context.Context, admin *sql.DB, role string) error {
 // (droit USAGE, déjà accordé au rôle de déplacement) : chaque appel est atomique et strictement croissant, donc une
 // insertion concurrente d'un autre espace ne peut ni reculer la séquence ni recevoir une valeur déjà donnée. Les
 // valeurs consommées sans ligne sont des trous : les curseurs les ignorent sans erreur.
-func avancerSequence(ctx context.Context, pool *sql.DB, table, col string, max int64) error {
+func avancerSequence(ctx context.Context, pool Querier, table, col string, max int64) error {
 	var seq sql.NullString
 	if err := pool.QueryRowContext(ctx, `SELECT pg_get_serial_sequence($1, $2)`, quoteTable(table), col).Scan(&seq); err != nil {
 		return err
@@ -455,4 +445,27 @@ func avancerSequence(ctx context.Context, pool *sql.DB, table, col string, max i
 		}
 	}
 	return errors.New("la séquence n'a pas atteint la valeur importée")
+}
+
+// verifierEspaceVide : dans la transaction de l'espace (le propriétaire sous RLS ne voit rien sans le contexte).
+func verifierEspaceVide(ctx context.Context, tx *sql.Tx, ws string, target []Table, opts Options) error {
+	for _, t := range target {
+		var n int64
+		if !t.HasWS && !opts.Dediee {
+			return fmt.Errorf("%s n'a pas %s : pas une base partagée", t.Name, WorkspaceColumn)
+		}
+		q := `SELECT COUNT(*) FROM ` + quoteTable(t.Name)
+		var args []any
+		if t.HasWS {
+			q += ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1`
+			args = append(args, ws)
+		}
+		if err := tx.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+			return fmt.Errorf("%s : %w", t.Name, err)
+		}
+		if n > 0 {
+			return fmt.Errorf("l'espace %s n'est pas vide (%s : %d ligne(s)) : restauration refusée", ws, t.Name, n)
+		}
+	}
+	return nil
 }

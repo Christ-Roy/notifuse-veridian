@@ -39,15 +39,21 @@ func ExporterVersion(ctx context.Context, db *sql.DB, ws string, src Source, w i
 }
 
 func exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Writer, version *int64) (Manifest, error) {
-	var m Manifest
 	if ws == "" {
-		return m, errors.New("export : identifiant d'espace vide")
+		return Manifest{}, errors.New("export : identifiant d'espace vide")
 	}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		return m, fmt.Errorf("export : transaction : %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	var out Manifest
+	err := avecEspace(ctx, db, ws, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, func(tx *sql.Tx) error {
+		var e error
+		out, e = exporterDans(ctx, tx, ws, src, w, version)
+		return e
+	})
+	return out, err
+}
+
+// exporterDans : le corps de l'export, dans la transaction de l'espace (lecture cohérente, REPEATABLE READ).
+func exporterDans(ctx context.Context, tx *sql.Tx, ws string, src Source, w io.Writer, version *int64) (Manifest, error) {
+	var m Manifest
 	// Délai propre à la lecture : le voisin pose ses propres délais sur les connexions partagées.
 	if _, err := tx.ExecContext(ctx, `SET LOCAL statement_timeout = '30min'`); err != nil {
 		return m, fmt.Errorf("export : délai : %w", err)
@@ -120,7 +126,7 @@ func exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Write
 	if err := bw.Flush(); err != nil {
 		return m, err
 	}
-	return m, tx.Commit()
+	return m, nil
 }
 
 // schemaVersion lit le numéro de la dernière migration Veridian. -1 : registre absent ou illisible pour ce rôle.

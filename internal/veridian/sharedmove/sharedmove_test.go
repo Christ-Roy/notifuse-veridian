@@ -354,6 +354,8 @@ func monter(t *testing.T) *monde {
 	// Le rôle de déplacement reçoit les droits de table comme le rôle applicatif, et le seul droit SET.
 	require.NoError(t, sharedschema.GrantAppRole(ctx, ownerDB, deplace))
 	require.NoError(t, GrantRestore(ctx, admin, deplace))
+	// Le propriétaire de production restaure aussi : il reçoit le même droit SET, accordé par l'infra (fiche 128).
+	require.NoError(t, GrantRestore(ctx, admin, owner))
 	_, err = admin.ExecContext(ctx, `REVOKE SET ON PARAMETER session_replication_role FROM `+pq.QuoteIdentifier(app))
 	require.NoError(t, err)
 

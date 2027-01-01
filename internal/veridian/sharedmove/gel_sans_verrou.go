@@ -36,13 +36,17 @@ func attendreTransactions(ctx context.Context, admin *sql.DB, delai time.Duratio
 // qui compte ceux qui restent, avec text[] en paramètre).
 func attendreSelon(ctx context.Context, admin *sql.DB, delai time.Duration, liste, reste string) error {
 	var vues pq.StringArray
-	if err := admin.QueryRowContext(ctx, liste).Scan(&vues); err != nil {
+	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, liste).Scan(&vues)
+	}); err != nil {
 		return err
 	}
 	fin := time.Now().Add(delai)
 	for {
 		var n int
-		if err := admin.QueryRowContext(ctx, reste, vues).Scan(&n); err != nil {
+		if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, reste, vues).Scan(&n)
+		}); err != nil {
 			return err
 		}
 		if n == 0 {

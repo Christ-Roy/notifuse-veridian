@@ -166,7 +166,9 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, err
 	}
 	var version int64
-	if err = d.Admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version); err != nil {
+	if err = avecProprietaire(ctx, d.Admin, nil, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version)
+	}); err != nil {
 		return res, fmt.Errorf("version de la base partagée : %w", err)
 	}
 	if err = exporterVers(ctx, d); err != nil {
@@ -188,20 +190,43 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 		return res, err
 	}
 	res.Lignes = bilan.Lignes
+	// Après restauration : le propriétaire et la porte voient la même chose, et autant de lignes que l'archive.
+	if d.Partagee == nil {
+		return res, errors.New("porte de la base partagée requise pour vérifier la visibilité")
+	}
+	if err = verifierVisibilite(ctx, db, d.Partagee, d.Ws, bilan.Lignes); err != nil {
+		return res, err
+	}
 
-	orph, total, oerr := Orphelins(ctx, db, d.Ws)
+	var orph map[string]int64
+	var total int64
+	oerr := avecEspace(ctx, db, d.Ws, nil, func(tx *sql.Tx) error {
+		var e error
+		orph, total, e = Orphelins(ctx, tx, d.Ws)
+		return e
+	})
 	if oerr != nil || total > 0 {
 		err = fmt.Errorf("clés étrangères après restauration : %d orphelin(s) %v %v", total, orph, oerr)
 		return res, err
 	}
-	rep, cerr := Comparer(ctx, d.Dediee, "", db, d.Ws)
+	var rep Rapport
+	cerr := avecEspace(ctx, db, d.Ws, nil, func(tx *sql.Tx) error {
+		var e error
+		rep, e = Comparer(ctx, d.Dediee, "", tx, d.Ws)
+		return e
+	})
 	if cerr != nil || rep.Verdict != Identique {
 		res.Verdict = rep.Verdict
 		err = fmt.Errorf("comparaison %s : %v", rep.Verdict, cerr)
 		return res, err
 	}
 	res.Verdict = Identique
-	n, derr := poserDeclencheurs(ctx, d.Dediee, db, d.Ws)
+	var n int
+	derr := avecEspace(ctx, db, d.Ws, nil, func(tx *sql.Tx) error {
+		var e error
+		n, e = poserDeclencheurs(ctx, d.Dediee, tx, d.Ws)
+		return e
+	})
 	res.Declencheurs = n
 	if derr != nil {
 		err = fmt.Errorf("déclencheurs : %w", derr)
@@ -534,7 +559,9 @@ func verifierPasDEnvoi(ctx context.Context, dediee *sql.DB) error {
 
 // poserDeclencheurs rebâtit, dans la base partagée, un déclencheur par automation ACTIVE de la base dédiée (même
 // générateur). Contrôle : mêmes noms de déclencheurs dédiés, même nombre de lignes partagées.
-func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db *sql.DB, ws string) (int, error) {
+// poserDeclencheurs : lit les automations dans la base dédiée, pose les déclencheurs dédiés et partagés. db = la transaction
+// de l'espace sur la partagée (avecEspace) ; jamais le propriétaire nu.
+func poserDeclencheurs(ctx context.Context, dediee *sql.DB, db Querier, ws string) (int, error) {
 	rows, err := dediee.QueryContext(ctx, `SELECT id, trigger_config::text, COALESCE(root_node_id, '') FROM automations
 		WHERE status = 'live' AND deleted_at IS NULL ORDER BY id`)
 	if err != nil {
@@ -618,16 +645,10 @@ func effacerCopiePartielle(ctx context.Context, sys *sql.DB, db *sql.DB, ws stri
 	if placee > 0 {
 		return ErrNettoyageRefuse
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, $2, true)`, sharedschema.SettingName, ws); err != nil {
-		return err
-	}
-	if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {
-		return fmt.Errorf("effacement de la copie partielle : %w", err)
-	}
-	return tx.Commit()
+	return avecEspace(ctx, db, ws, nil, func(tx *sql.Tx) error {
+		if _, err := sharedschema.Delete(ctx, tx, ws); err != nil {
+			return fmt.Errorf("effacement de la copie partielle : %w", err)
+		}
+		return nil
+	})
 }

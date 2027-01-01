@@ -200,7 +200,10 @@ func annulerGarde(ctx context.Context, db *sql.DB, sys *sql.DB, ws, outil string
 	if placee > 0 {
 		return ErrNettoyageRefuse
 	}
-	if _, err := sharedschema.Delete(ctx, db, ws); err != nil {
+	if err := avecEspace(ctx, db, ws, nil, func(tx *sql.Tx) error {
+		_, e := sharedschema.Delete(ctx, tx, ws)
+		return e
+	}); err != nil {
 		return fmt.Errorf("effacement des lignes copiées : %w", err)
 	}
 	if degel != nil {
