@@ -61,10 +61,26 @@ func PoserGelShared(ctx context.Context, admin *sql.DB, ws, outil string) error 
 	return ErrGelInstable
 }
 
-// tenterGelShared : un essai. Rend ErrGelInstable si le gel a été retiré faute de place.
+// Gel en deux temps (fiche 128). Phase « vidange » : la ligne de gel existe, la PRISE EN CHARGE d'un envoi est refusée
+// (déclencheur veridian_gel_prise), le reste s'écrit : le marquage après envoi, l'historique et l'automation d'un envoi déjà
+// parti finissent. Puis phase « gel » : toute écriture de l'espace est refusée (veridian_gel_controle).
+//
+// Ordre (un retour arrière, à chaque étape, ne perd aucune écriture) :
+//  1. vidange posée ; attente des transactions ouvertes ;
+//  2. file sans « processing » (un SMTP en vol finit) : au délai DelaiVidange, la ligne est retirée et l'essai recommence ;
+//  3. délai de grâce GraceVidange, pour que les écritures d'après envoi déjà commencées finissent ;
+//  4. phase « gel » ; attente des transactions ouvertes ; file revérifiée sans « processing », sinon retour arrière.
+// DelaiVidange : temps laissé à un envoi en vol (un SMTP peut durer). Au dépassement, rien n'est perdu : l'essai recommence.
+// Variable seulement pour que l'essai du délai puisse la raccourcir.
+var DelaiVidange = 20 * time.Second
+
+// GraceVidange : délai après la file vide, pour les écritures d'après envoi (historique, automation) déjà commencées.
+const GraceVidange = 5 * time.Second
+
+// tenterGelShared : un essai complet. Rend ErrGelInstable si le gel a été retiré faute de place (à réessayer).
 func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string, delai time.Duration) error {
 	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil) VALUES ($1, $2)`, ws, outil)
+		_, err := tx.ExecContext(ctx, `INSERT INTO `+GelTableShared+` (workspace_id, outil, phase) VALUES ($1, $2, 'vidange')`, ws, outil)
 		return err
 	}); err != nil {
 		return fmt.Errorf("gel : %w", err)
@@ -73,19 +89,57 @@ func tenterGelShared(ctx context.Context, admin *sql.DB, ws, outil string, delai
 		_ = LeverGelShared(context.Background(), admin, ws)
 		return err
 	}
-	var encours int64
-	// Lu AVEC le contexte de l'espace : sans lui, le propriétaire sous RLS forcée compte zéro envoi et le gel passerait.
-	if err := avecEspace(ctx, admin, ws, nil, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE workspace_id = $1 AND status = 'processing'`, ws).Scan(&encours)
-	}); err != nil {
+	if err := attendreFileLibre(ctx, admin, ws, DelaiVidange); err != nil {
 		_ = LeverGelShared(context.Background(), admin, ws)
 		return err
 	}
-	if encours > 0 {
+	select {
+	case <-ctx.Done():
 		_ = LeverGelShared(context.Background(), admin, ws)
-		return ErrGelInstable
+		return ctx.Err()
+	case <-time.After(GraceVidange):
+	}
+	if err := avecProprietaire(ctx, admin, nil, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE `+GelTableShared+` SET phase = 'gel' WHERE workspace_id = $1`, ws)
+		return err
+	}); err != nil {
+		_ = LeverGelShared(context.Background(), admin, ws)
+		return fmt.Errorf("gel : passage en phase gel : %w", err)
+	}
+	if err := attendreTransactions(ctx, admin, delai); err != nil {
+		_ = LeverGelShared(context.Background(), admin, ws)
+		return err
+	}
+	if err := attendreFileLibre(ctx, admin, ws, delai); err != nil {
+		_ = LeverGelShared(context.Background(), admin, ws)
+		return err
 	}
 	return nil
+}
+
+// attendreFileLibre attend qu'aucune ligne de l'espace ne soit « processing ». Délai borné : ErrGelInstable au dépassement.
+// Lu AVEC le contexte de l'espace (sans lui, le propriétaire sous RLS forcée compterait zéro envoi et le gel passerait).
+func attendreFileLibre(ctx context.Context, admin *sql.DB, ws string, delai time.Duration) error {
+	fin := time.Now().Add(delai)
+	for {
+		var encours int64
+		if err := avecEspace(ctx, admin, ws, nil, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE workspace_id = $1 AND status = 'processing'`, ws).Scan(&encours)
+		}); err != nil {
+			return err
+		}
+		if encours == 0 {
+			return nil
+		}
+		if time.Now().After(fin) {
+			return ErrGelInstable
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // LeverGelShared retire la ligne de gel : l'espace accepte à nouveau les écritures. Propriétaire seulement.
