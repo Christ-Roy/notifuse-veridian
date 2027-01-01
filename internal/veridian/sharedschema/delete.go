@@ -2,7 +2,6 @@ package sharedschema
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sort"
 )
@@ -18,7 +17,7 @@ const maxPasses = 10
 // de deleteBatch lignes (ctid). db est la porte de l'espace (tenantdb.Pool.Workspace) : Delete refuse
 // un contexte de session différent de ws, pour ne jamais effacer sans filtre de fait. Rejouable après
 // une interruption : chaque lot est un autocommit, et un second appel ne trouve que le reste.
-func Delete(ctx context.Context, db *sql.DB, ws string) (int64, error) {
+func Delete(ctx context.Context, db querier, ws string) (int64, error) {
 	var cur string
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(current_setting('`+SettingName+`', true), '')`).Scan(&cur); err != nil {
 		return 0, err
@@ -54,7 +53,7 @@ func Delete(ctx context.Context, db *sql.DB, ws string) (int64, error) {
 	return total, fmt.Errorf("effacement non convergé après %d passes", maxPasses)
 }
 
-func deleteLeaf(ctx context.Context, db *sql.DB, leaf, ws string) (int64, error) {
+func deleteLeaf(ctx context.Context, db querier, leaf, ws string) (int64, error) {
 	var total int64
 	for {
 		res, err := db.ExecContext(ctx, `DELETE FROM `+qualified(leaf)+` WHERE ctid IN (SELECT ctid FROM `+
@@ -76,7 +75,7 @@ func deleteLeaf(ctx context.Context, db *sql.DB, leaf, ws string) (int64, error)
 // deletePlan : ordre des relations (enfants avant parents, d'après les clés étrangères de premier
 // niveau) et, pour chaque relation, les partitions feuilles à vider. Un cycle est rendu dans l'ordre
 // des noms : son effacement échoue alors sur la clé, explicitement.
-func deletePlan(ctx context.Context, db *sql.DB, rels []relation) ([]string, map[string][]string, error) {
+func deletePlan(ctx context.Context, db querier, rels []relation) ([]string, map[string][]string, error) {
 	leaves := map[string][]string{}
 	var names []string
 	for _, r := range rels {
