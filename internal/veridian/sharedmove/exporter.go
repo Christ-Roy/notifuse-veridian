@@ -29,6 +29,16 @@ const (
 // écrit pendant l'export. Le déplacement gèle l'espace avant (voir deplacer.go) ; sans gel, l'export reste cohérent
 // mais ne contient que l'état à l'instant de l'instantané.
 func Exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Writer) (Manifest, error) {
+	return exporter(ctx, db, ws, src, w, nil)
+}
+
+// ExporterVersion : comme Exporter, mais la version du schéma est celle donnée. Sert quand la source ne lit pas le registre
+// (le rôle de déplacement n'y a pas accès) : la version vient du propriétaire, et c'est la même base.
+func ExporterVersion(ctx context.Context, db *sql.DB, ws string, src Source, w io.Writer, version int64) (Manifest, error) {
+	return exporter(ctx, db, ws, src, w, &version)
+}
+
+func exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Writer, version *int64) (Manifest, error) {
 	var m Manifest
 	if ws == "" {
 		return m, errors.New("export : identifiant d'espace vide")
@@ -47,9 +57,14 @@ func Exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Write
 			return m, fmt.Errorf("export : réglage : %w", err)
 		}
 	}
-	version, err := schemaVersion(ctx, tx)
-	if err != nil {
-		return m, err
+	var v int64
+	if version != nil {
+		v = *version
+	} else {
+		var err error
+		if v, err = schemaVersion(ctx, tx); err != nil {
+			return m, err
+		}
 	}
 	tables, err := Catalogue(ctx, tx)
 	if err != nil {
@@ -64,8 +79,8 @@ func Exporter(ctx context.Context, db *sql.DB, ws string, src Source, w io.Write
 		_, err = bw.Write(append(b, '\n'))
 		return err
 	}
-	m = Manifest{T: "manifeste", Format: Format, Espace: ws, Source: string(src), Version: version}
-	if err := enc(entete{T: "entete", Format: Format, Espace: ws, Source: string(src), Version: version, Date: now()}); err != nil {
+	m = Manifest{T: "manifeste", Format: Format, Espace: ws, Source: string(src), Version: v}
+	if err := enc(entete{T: "entete", Format: Format, Espace: ws, Source: string(src), Version: v, Date: now()}); err != nil {
 		return m, err
 	}
 	for _, t := range tables {

@@ -433,21 +433,21 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	var version int64
+	if err := r.Admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("version : %w", err)
+	}
 	f, err := OuvrirArchive(r.Archive)
 	if err != nil {
 		return err
 	}
-	_, err = Exporter(ctx, db, r.Ws, SourcePartagee, f)
+	_, err = ExporterVersion(ctx, db, r.Ws, SourcePartagee, f, version)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		_ = os.Remove(r.Archive)
 		return fmt.Errorf("export : %w", err)
-	}
-	var version int64
-	if err := r.Admin.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0)::bigint FROM veridian_migrations`).Scan(&version); err != nil {
-		return fmt.Errorf("version : %w", err)
 	}
 	in, err := os.Open(r.Archive)
 	if err != nil {
