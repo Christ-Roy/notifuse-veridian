@@ -5,7 +5,7 @@
 > en `FORCE ROW LEVEL SECURITY` : sans `app.workspace_id` dans la session, il lit ZÉRO ligne, SANS erreur. Un export vide,
 > une comparaison 0 contre 0 et un basculement sur une base vide paraîtraient alors des succès. Le gel, lui, ne verrait
 > aucun envoi `processing`.
-> Règles : toute donnée d'un espace passe par `avecEspace` (transaction + `set_config` local) ; les objets hors RLS (registre,
+> Règles : toute donnée d'un espace passe par `avecEspace` (transaction + `SET LOCAL` de l'identifiant validé et cité, `poserEspace` ; pas de `set_config`, que le rôle de déplacement ne reçoit pas) ; les objets hors RLS (registre,
 > gel, catalogue) par `avecProprietaire`. Aucune requête directe sur le propriétaire ailleurs : le test
 > `TestSharedmoveNePasteAdminNu` le vérifie. Avant toute bascule, la visibilité est contrôlée (`verifierVisibilite`) : le
 > propriétaire et la porte doivent compter pareil, table par table, et un espace vide n'est jamais un succès.
@@ -150,13 +150,25 @@ de lancer `espace nettoyer` d'abord.
 
 ## Ce qui n'est pas prouvé
 
-- **Retour sur lots** : les essais de `ramener` (outil tué à chaque étape, COMMIT ambigu, aller-retour-aller,
-  voisin qui écrit pendant le retour, bail perdu) sont écrits ; leur verdict par lot est dans les rapports de lot.
-  L'aller-retour sur 55 tables est dans la suite `sharedschema`, pas dans `ramener`.
-- **Worker et envoi** : non prouvé qu'un worker échoue AVANT le SMTP sous gel.
-- **Réception MX** : non prouvé qu'un mail reçu pendant le gel répond 4xx (et non 5xx).
+Verdict des essais : 86 essais verts sur les trois paquets (`sharedmove`, `sharedschema`, `sharedspace/boot`) au dernier lot
+complet ; les essais d'effacement après ramener (3) passent, et l'essai « ramené puis supprimé » est ROUGE sur le commit
+d'avant correctif (`90ecdb293` : `known` faux, l'espace n'entre pas au balayage).
+
+- **Retour** : `ramener` prouvé par essais d'outil tué à chaque étape, COMMIT ambigu, aller-retour-aller, voisin qui écrit
+  pendant le retour, bail perdu. Un bail trop court sous machine lente refuse la bascule (voulu), il ne la fait jamais passer.
+- **Effacement d'un espace ramené puis supprimé** : prouvé. `sharedspace.Erase` pose la marque si un résidu existe ; le gel
+  d'effacement est levé, les lignes partent, le contrôle propriétaire compte zéro, puis le résidu est retiré. Le voisin reste intact.
+  Le câblage dans `internal/app/veridian_shared.go` compile et passe `go vet`, mais n'a pas d'essai de bout en bout.
+- **Worker et envoi : NON PROUVÉ, et un défaut réel identifié.** Sous gel, `MarkAsProcessing` est refusé avant le SMTP (voulu).
+  Mais si `MarkAsSent` est refusé après le SMTP (gel posé pendant l'envoi), le worker journalise et s'arrête ; la ligne reste
+  `processing` et la reprise après deux minutes la renvoie. Un mail peut donc partir deux fois. Correctif à concevoir : laisser
+  les transitions `processing` → `sent|failed` passer sous gel, et faire attendre le gel que ces lignes soient écrites.
+- **Réception MX : NON PROUVÉE.** Un mail reçu pendant le gel doit répondre 4xx. Le serveur transmet l'erreur de la base : à
+  vérifier par essai sur la vraie réception (`pkg/smtp`, `pkg/smtp_bridge`), il faut une réponse temporaire (451), jamais 5xx.
+- **Relève IMAP** : le curseur s'arrête avant le message dont l'ingestion échoue (`internal/veridian/mailbox/syncer.go`). Reste à
+  prouver que le gel fait échouer l'ingestion au lieu de la réussir en silence.
 - **Automations** : la reconstruction des déclencheurs n'est prouvée que sur la fixture de la suite.
-- **Coût du gel** : mesuré par `TestMesureCoutGelParInsertion` (10 000 insertions, seuil 5 % et 50 µs).
+- **Coût du gel** : `TestMesureCoutGelParInsertion` (seuil médiane 50 µs) : 13 à 29 µs selon le lot.
 
 ## Droits à accorder (superutilisateur, une fois)
 
