@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -66,11 +67,20 @@ func traduit(ctx context.Context, err error) error {
 type Pool struct {
 	db   *sql.DB
 	idle atomic.Int64
+
+	// Équité (fiche 119) : la PREMIÈRE connexion d'un espace est toujours accordée ; la SECONDE ne l'est que s'il reste plus de
+	// deuxiemeReserve(max) places libres. Un client seul garde toute sa vitesse ; douze gros espaces ne prennent pas tout.
+	mu      sync.Mutex
+	tient   map[string]int // connexions tenues par espace
+	maxOpen int
 }
+
+// deuxiemeReserve : places gardées libres avant qu'un espace prenne sa seconde connexion. Variable pour la contre-épreuve.
+var deuxiemeReserve = func(max int) int { return max / 4 }
 
 // NewPool ouvre le pool de la base partagée sur un connecteur physique.
 func NewPool(inner driver.Connector, maxOpen, maxIdle int, lifetime, idleTime time.Duration) *Pool {
-	p := &Pool{db: sql.OpenDB(&sessions{inner: inner})}
+	p := &Pool{db: sql.OpenDB(&sessions{inner: inner}), tient: map[string]int{}, maxOpen: maxOpen}
 	p.idle.Store(int64(maxIdle))
 	p.db.SetMaxOpenConns(maxOpen)
 	p.db.SetMaxIdleConns(maxIdle)
@@ -205,8 +215,15 @@ func (c *conn) take(ctx context.Context) error {
 	}
 	wait, cancel := context.WithTimeout(ctx, borrowTimeout)
 	defer cancel()
+	if err := c.pool.place(wait, c.ws); err != nil {
+		if ctx.Err() == nil && wait.Err() != nil {
+			return ErrPoolExhausted
+		}
+		return err
+	}
 	h, err := c.pool.db.Conn(wait)
 	if err != nil {
+		c.pool.libere(c.ws)
 		if ctx.Err() == nil && wait.Err() != nil {
 			return ErrPoolExhausted
 		}
@@ -237,6 +254,7 @@ func (c *conn) give() {
 		_ = c.held.Raw(func(any) error { return driver.ErrBadConn })
 	}
 	_ = c.held.Close()
+	c.pool.libere(c.ws)
 	c.held, c.phys, c.inTx = nil, nil, false
 }
 
@@ -416,4 +434,34 @@ func (r *rows) ColumnTypePrecisionScale(i int) (int64, int64, bool) {
 		return t.ColumnTypePrecisionScale(i)
 	}
 	return 0, 0, false
+}
+
+// place accorde une connexion à l'espace. La première est immédiate ; une suivante attend que la réserve soit libre (ou le délai).
+func (p *Pool) place(ctx context.Context, ws string) error {
+	for {
+		p.mu.Lock()
+		n := p.tient[ws]
+		if n == 0 || p.maxOpen-p.db.Stats().InUse > deuxiemeReserve(p.maxOpen) {
+			p.tient[ws] = n + 1
+			p.mu.Unlock()
+			return nil
+		}
+		p.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+}
+
+// libere rend la place d'un espace.
+func (p *Pool) libere(ws string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.tient[ws] <= 1 {
+		delete(p.tient, ws)
+		return
+	}
+	p.tient[ws]--
 }

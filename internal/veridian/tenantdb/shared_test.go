@@ -531,3 +531,44 @@ func TestVoisins_LectureImbriqueePendantUneTransaction(t *testing.T) {
 	// Même travail, tout passé par la transaction : aucune seconde connexion, rien n'attend.
 	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
 }
+
+// Équité (fiche 119, F) : douze gros espaces ont deux requêtes chacun, soit 24 demandes pour 20 connexions. Le petit espace, qui
+// n'en a qu'une, doit passer vite : la seconde connexion d'un gros espace ne lui prend pas la réserve. Contre-épreuve : sans
+// réserve, le petit attend qu'une requête des gros se termine.
+func voisinsGros(t *testing.T, reserve func(int) int) time.Duration {
+	t.Helper()
+	old := deuxiemeReserve
+	deuxiemeReserve = reserve
+	t.Cleanup(func() { deuxiemeReserve = old })
+
+	_, _, espace := partagee(t, 20)
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		gros := espace("gros" + strconv.Itoa(i))
+		for j := 0; j < 2; j++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, _ = gros.Exec(`SELECT pg_sleep(4)`)
+			}()
+		}
+	}
+	time.Sleep(500 * time.Millisecond)
+	petit := espace("petit")
+	debut := time.Now()
+	var n int
+	require.NoError(t, petit.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
+	attente := time.Since(debut)
+	wg.Wait()
+	return attente
+}
+
+func TestVoisins_ReserveLesPlacesDuPetit(t *testing.T) {
+	attente := voisinsGros(t, func(max int) int { return max / 4 })
+	require.Less(t, attente, 2*time.Second, "le petit attend %s derrière les gros", attente)
+}
+
+func TestVoisins_ContreEpreuveSansReserve(t *testing.T) {
+	attente := voisinsGros(t, func(int) int { return 0 })
+	require.Greater(t, attente, 2*time.Second, "sans réserve le petit aurait dû attendre : %s", attente)
+}
