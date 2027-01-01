@@ -170,6 +170,25 @@ d'avant correctif (`90ecdb293` : `known` faux, l'espace n'entre pas au balayage)
 - **Automations** : la reconstruction des déclencheurs n'est prouvée que sur la fixture de la suite.
 - **Coût du gel** : `TestMesureCoutGelParInsertion` (seuil médiane 50 µs) : 13 à 29 µs selon le lot.
 
+## Preuves en place (02/01/2027, fiche 128)
+
+- **Gel partagé en deux temps** : vidange (prise en charge refusée, le reste s'écrit), grâce de 5 s, puis phase gel ; retour
+  arrière sans perte. Vert : 5 essais ciblés et la régression complète. Rouge : phase ignorée, déclencheur de prise absent,
+  attente de la file retirée (gel posé pendant l'envoi, échec à 62 s).
+- **Worker réel, gel pendant un SMTP de 8 s** (`sharedspace/boot`, `TestGelEnvoiEnVol_BoutEnBout`) : vert. Rouge : attente
+  de la file retirée (le marquage est refusé pendant le gel).
+- **Gel dédié** (`geler`) : grâce de 5 s sous le verrou. Vert. Rouge : grâce retirée (l'historique d'après envoi est refusé).
+- **Réception** : `mxgate` répond 451 à toute erreur de rangement. Vert : `TestStockageEnLectureSeuleRepond451`. Rouge : 451
+  remplacé par 550 dans la seule branche de rangement.
+- **IMAP sous gel** : gel SIMULÉ par un déclencheur 25006 (même code que le gel réel, sans sa table). Vert. Rouge : curseur avancé
+  sur le message non rangé.
+- **Câblage de l'entretien** : `LeverGelsEntretien` lève le gel au bail échu ; `internal/app` appelle cette seule fonction.
+  Vert. Rouge : levée des gels partagés retirée. Build et vet de `internal/app` OK.
+
+**Limites restantes** : le gel IMAP n'est pas le vrai gel partagé (pas de table de gel dans ce banc) ; la réception est prouvée
+par une erreur 25006 injectée, pas par le déclencheur réel ; les chemins d'envoi hors file du tableau ci-dessous ne sont
+pas corrigés (décision à prendre).
+
 ## Envois hors file : ce que le gel leur fait
 
 Inventaire des appels de `SendEmail` hors de la file (code lu le 01/01/2027, point 2 de la consigne). Sous gel (phase
