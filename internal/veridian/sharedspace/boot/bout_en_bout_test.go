@@ -248,3 +248,43 @@ func TestDeuxCentsEspaces_ConnexionsStables(t *testing.T) {
 	}
 	require.Equal(t, total, un(t, m.admin, `SELECT COUNT(DISTINCT workspace_id) FROM contacts`))
 }
+
+// Un espace GELÉ (retour en cours ou gel resté) puis marqué supprimé : la porte d'effacement le REFUSE tant que le gel tient,
+// en le disant (ErrEspaceGele), sans rien effacer ; une fois le gel levé par le propriétaire, il s'efface entièrement.
+// Par la vraie porte : sharedspace.Sweep avec VeridianSharedEraseRows (rôle applicatif).
+func TestEffacementGeleParLaPorte(t *testing.T) {
+	m := monter(t)
+	ctx := context.Background()
+	m.naitre(t, "gamma")
+	require.NoError(t, repository.NewListRepository(m.espace).CreateList(ctx, "gamma", &domain.List{ID: "liste", Name: "Liste gamma"}))
+	require.NotEmpty(t, lignes(t, m.admin, "gamma"))
+
+	// Le propriétaire pose le gel, comme le fait le retour.
+	_, err := m.admin.ExecContext(ctx, `INSERT INTO veridian_espace_gel (workspace_id, outil) VALUES ('gamma', 'retour-essai')`)
+	require.NoError(t, err)
+	require.NoError(t, m.espace.Delete(ctx, "gamma"))
+	effacer := m.cm.(interface {
+		VeridianSharedEraseRows(context.Context, string) (int64, error)
+	}).VeridianSharedEraseRows
+	vieillir := func() {
+		_, verr := m.sys.Exec(`UPDATE veridian_espace_partage SET efface_le = efface_le - interval '5 minutes', vide_le = vide_le - interval '5 minutes'`)
+		require.NoError(t, verr)
+	}
+
+	vieillir()
+	_, err = sharedspace.Sweep(ctx, m.sys, effacer)
+	require.Error(t, err, "un espace gelé ne s'efface pas tant que le gel tient")
+	require.ErrorContains(t, err, "gelé", "le refus dit que l'espace est gelé, pas un droit manquant")
+	require.NotEmpty(t, lignes(t, m.admin, "gamma"), "rien n'est effacé sous gel")
+
+	// Le propriétaire lève le gel (la fonction de l'entretien, avant l'effacement) : l'espace part entièrement.
+	_, err = m.admin.ExecContext(ctx, `DELETE FROM veridian_espace_gel WHERE workspace_id = 'gamma'`)
+	require.NoError(t, err)
+	for i := 0; i < 2; i++ {
+		vieillir()
+		_, err = sharedspace.Sweep(ctx, m.sys, effacer)
+		require.NoError(t, err)
+	}
+	require.Empty(t, lignes(t, m.admin, "gamma"), "l'espace gelé puis supprimé ne laisse aucune ligne")
+	require.Zero(t, un(t, m.admin, `SELECT COUNT(*) FROM veridian_espace_gel WHERE workspace_id = 'gamma'`), "la ligne de gel part avec lui")
+}
