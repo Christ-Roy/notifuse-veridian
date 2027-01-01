@@ -451,16 +451,17 @@ func (p *Pool) place(ctx context.Context, ws string) error {
 		p.mu.Lock()
 		n := p.tient[ws]
 		if detecteur.on() {
-			if n == 0 {
-				detecteur.tenu(ws)
-				p.tient[ws] = 1
+			if n > 0 && !doubleAttendu(ctx) {
+				// Un double emprunt : refus immédiat, pile du premier emprunt et du second dans l'erreur.
+				err := detecteur.double(ws)
 				p.mu.Unlock()
-				return nil
+				return err
 			}
-			// Un double emprunt : refus immédiat, pile du premier emprunt et du second dans l'erreur.
-			err := detecteur.double(ws)
+			// Premier emprunt, ou double que l'essai a marqué comme voulu : la pile est tenue, la place comptée.
+			detecteur.tenu(ws)
+			p.tient[ws] = n + 1
 			p.mu.Unlock()
-			return err
+			return nil
 		}
 		if n == 0 || !reserveActive.Load() || p.maxOpen-p.db.Stats().InUse > deuxiemeReserve(p.maxOpen) {
 			p.tient[ws] = n + 1
@@ -575,4 +576,19 @@ func BorrowTimeoutPourEssai(d time.Duration) time.Duration {
 	old := borrowTimeout
 	borrowTimeout = d
 	return old
+}
+
+// --- Double attendu (essai seulement). Un essai qui veut VOIR une écriture attendre le verrou de la base pendant qu'il tient une
+// transaction de l'espace marque cet appel. Le marquage est porté par le contexte, pour ce seul appel ; il n'existe pas en production.
+
+type cleDoubleAttendu struct{}
+
+// AutoriseDoubleEmpruntPourEssai : contexte dont le prochain emprunt du même espace est un double VOULU (voir le détecteur).
+func AutoriseDoubleEmpruntPourEssai(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cleDoubleAttendu{}, true)
+}
+
+func doubleAttendu(ctx context.Context) bool {
+	v, _ := ctx.Value(cleDoubleAttendu{}).(bool)
+	return v
 }

@@ -604,3 +604,19 @@ func TestDetecteur_DoubleEmpruntNommeLeCoupable(t *testing.T) {
 
 	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
 }
+
+// Page fermée (fiche 119, point 4) : une requête coupée PAR L'APPELANT (contexte annulé) n'est pas un délai. Elle garde son erreur
+// d'origine (annulation), n'est pas nommée trop longue, et la base l'arrête vraiment (pg_sleep ne tient pas la connexion).
+func TestVoisins_PageFermeeNEstPasUnDelai(t *testing.T) {
+	_, _, espace := partagee(t, 2)
+	a := espace("a")
+	ctx, annule := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer annule()
+	debut := time.Now()
+	_, err := a.ExecContext(ctx, `SELECT pg_sleep(8)`)
+	require.Error(t, err)
+	require.False(t, errors.Is(err, ErrRequeteTropLongue), "une annulation de l'appelant ne doit pas porter le code délai : %v", err)
+	require.Less(t, time.Since(debut), 4*time.Second, "la requête doit être arrêtée à l'annulation")
+	var n int
+	require.NoError(t, a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n), "la connexion doit être rendue saine")
+}
