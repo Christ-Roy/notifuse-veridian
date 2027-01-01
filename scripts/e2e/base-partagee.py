@@ -30,6 +30,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--n", type=int, default=200)
 ap.add_argument("--contacts", type=int, default=100000)
 ap.add_argument("--keep", action="store_true")
+ap.add_argument("--passages", type=int, default=6)
 a = ap.parse_args()
 BASE = "https://notifuse.staging.veridian.site"
 STAMP = str(int(time.time()))[-7:]
@@ -205,7 +206,7 @@ def voisin(gros, petits):
         raise NonAbouti(f"{n} contacts écrits sur {a.contacts}")
     log(f"rempli en {time.monotonic() - t:.0f} s")
 
-    charge, pics, pannes, seuls, avec = [], [], [], [], []
+    charge, pics, pannes = [], [], []
 
     def charger(stop):
         def par_api():
@@ -242,35 +243,94 @@ def voisin(gros, petits):
             f.start()
         return fils
 
-    # Trois passages de chaque, alternés : une dérive de la machine touche alors les deux côtés.
-    for passage in range(1, 4):
-        x = machine()
-        d = mesurer(petits, 60)
-        y = machine()
-        seuls.append(centile(d, .95))
-        print(f"    passage {passage}, petits seuls   : p50 {centile(d, .5):.0f} ms, p95 {seuls[-1]:.0f} ms ; attente {attente(x, y)}", flush=True)
-        stop = threading.Event()
-        fils = charger(stop)
-        try:
-            x = machine()
-            d = mesurer(petits, 60)
-            y = machine()
-        finally:
-            stop.set()
-            for f in fils:
+    # Six passages de chaque, alternés (demande de l'infra, 01/01/2027) : on juge les ÉCARTS entre deux passages voisins, pas des valeurs prises à
+    # dix minutes d'intervalle. Le premier essai variait de 322 à 955 ms sans le gros : plus que l'écart cherché, il ne prouvait rien.
+    releves = {"seuls": [], "avec": []}
+    for passage in range(1, a.passages + 1):
+        for cote in ("seuls", "avec"):
+            stop, fils, avant, debut = threading.Event(), [], len(charge), horloge()
+            if cote == "avec":
+                fils = charger(stop)
+            try:
+                x = machine()
+                base = [None]
+                f = threading.Thread(target=lambda: base.__setitem__(0, temps_base(petits[0])), daemon=True)
+                f.start()
+                d = mesurer(petits, 60)
                 f.join(90)
-        if pannes:
-            raise NonAbouti(f"charge en panne au passage {passage} : {pannes[:2]}")
-        avec.append(centile(d, .95))
-        print(f"    passage {passage}, avec le gros    : p50 {centile(d, .5):.0f} ms, p95 {avec[-1]:.0f} ms ; attente {attente(x, y)} ; "
-              f"mémoire du pod {y['memoire'] / 2**20:.0f} Mo", flush=True)
-    if len(charge) < 60:
+                y = machine()
+            finally:
+                stop.set()
+                for f in fils:
+                    f.join(90)
+            if pannes or base[0] is None:
+                raise NonAbouti(f"passage {passage}, {cote} : {pannes[:2] or 'temps de la base illisible'}")
+            n, moy = attentes(debut)
+            r = {"p50": centile(d, .5), "p95": centile(d, .95), "base": centile(base[0], .5), "base95": centile(base[0], .95), "attentes": n}
+            releves[cote].append(r)
+            print(f"    passage {passage} {cote:5} : API p50 {r['p50']:.0f} ms, p95 {r['p95']:.0f} ms ; requête seule p50 {r['base']:.1f} ms, p95 {r['base95']:.1f} ms ; "
+                  f"emprunts qui ont attendu {n} (moyenne {moy:.0f} ms) ; le gros {len(charge) - avant} appels ; attente {attente(x, y)} ; "
+                  f"mémoire du pod {y['memoire'] / 2**20:.0f} Mo", flush=True)
+    if len(charge) < 20 * a.passages:
         raise NonAbouti(f"charge insuffisante : {len(charge)} appels")
-    ref, sous = centile(seuls, .5), centile(avec, .5)
-    # Tolérance sur la médiane des trois p95 : le triple, ou 300 ms de plus (le trajet réseau depuis ici pèse déjà plusieurs dizaines de ms).
-    case("voisin", sous <= max(3 * ref, ref + 300), f"p95 des petits, seuls {[round(v) for v in seuls]} ms, avec le gros {[round(v) for v in avec]} ms ; "
-         f"le gros : {len(charge)} appels, p95 {centile(charge, .95):.0f} ms")
     case("connexions", 0 < max(pics) <= 2 * EXEMPLAIRES_MAX, f"pic du rôle applicatif {max(pics)}, plafond {EXEMPLAIRES_MAX} par exemplaire")
+    print(f"    le gros : {len(charge)} appels, p50 {centile(charge, .5):.0f} ms, p95 {centile(charge, .95):.0f} ms", flush=True)
+    juger(releves)
+
+
+def horloge():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def temps_base(ws):
+    """Durée de la requête dans la base, sans réseau ni attente d'une connexion : ce qui sépare une base lente d'un pool trop petit."""
+    q = "SELECT extract(epoch FROM clock_timestamp() - statement_timestamp()) * 1000 FROM (SELECT count(*) FROM (SELECT * FROM contacts ORDER BY created_at DESC LIMIT 20) x) y;"
+    v = []
+    for _ in range(5):
+        v += [float(x) for x in espace_sql(ws, q * 20).splitlines()]
+        time.sleep(10)
+    return v
+
+
+def attentes(debut):
+    """(emprunts qui ont attendu, attente moyenne en ms) depuis debut, lus au journal de chaque exemplaire (sharedspace.Waits, chaque minute)."""
+    time.sleep(62)  # la ligne de la dernière minute
+    k = base_espace.KUBECTL[:base_espace.KUBECTL.index("exec")]
+    p = subprocess.run(k + ["logs", "-l", "app.kubernetes.io/component=notifuse", "--all-containers", "--prefix=false", "--tail=-1", "--since-time", debut],
+                       capture_output=True, text=True, timeout=120)
+    if p.returncode or not p.stdout.strip():
+        raise NonAbouti(f"journal de l'application illisible : {p.stderr.strip()[-160:]}")
+    if "attente des connexions mesurée" not in subprocess.run(k + ["logs", "-l", "app.kubernetes.io/component=notifuse", "--all-containers", "--tail=-1"],
+                                                              capture_output=True, text=True, timeout=120).stdout:
+        raise NonAbouti("la version servie ne mesure pas l'attente des connexions : un zéro ne voudrait rien dire")
+    n = total = 0
+    for ligne in p.stdout.splitlines():
+        if '"attentes"' in ligne:
+            x = json.loads(ligne)
+            n += x["attentes"]
+            total += x["attentes"] * x["attente_moyenne_ms"]
+    return n, total / n if n else 0
+
+
+# Fixés AVANT l'essai : ce qu'un petit client peut perdre à côté d'un gros, sur la médiane des écarts entre passages voisins.
+ECART_P50, ECART_P95 = 50, 150
+
+
+def juger(releves):
+    e = {q: sorted(y[q] - x[q] for x, y in zip(releves["seuls"], releves["avec"])) for q in ("p50", "p95")}
+    bruit = {q: max(r[q] for r in releves["seuls"]) - min(r[q] for r in releves["seuls"]) for q in ("p50", "p95")}
+    m50, m95 = centile(e["p50"], .5), centile(e["p95"], .5)
+    detail = (f"écarts p50 {[round(v) for v in e['p50']]} ms, p95 {[round(v) for v in e['p95']]} ms ; médianes {m50:.0f} et {m95:.0f} ms, "
+              f"acceptés {ECART_P50} et {ECART_P95} ; les petits seuls varient de {bruit['p50']:.0f} et {bruit['p95']:.0f} ms")
+    if bruit["p50"] > 2 * ECART_P50 or bruit["p95"] > 2 * ECART_P95:
+        global BRUIT
+        BRUIT = detail  # jugé à la fin : l'effacement reste à prouver
+        print(f"??  voisin : mesure trop bruitée pour conclure, {detail}", flush=True)
+        return
+    case("voisin", m50 <= ECART_P50 and m95 <= ECART_P95, detail)
+
+
+BRUIT = None
 
 
 def disparition(partants, temoins):
@@ -308,6 +368,8 @@ def main():
             for i in range(0, len(ids), 25):
                 cli("wipe", "--ids", ",".join(ids[i:i + 25]), check=False)
             log("espaces effacés")
+    if all(RESULT) and BRUIT:
+        raise NonAbouti("effet du gros voisin non mesurable, les machines étaient trop occupées : à rejouer")
     return 0 if all(RESULT) else 1
 
 

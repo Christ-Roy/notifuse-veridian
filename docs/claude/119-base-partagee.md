@@ -150,3 +150,7 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
 - **Toute ouverture de connexion est recensée** dans ce même fichier (`ouvreurs`), avec sa raison.
 - **Attente d'une connexion** : les connexions sont communes, un plafond trop bas ralentit tout le monde sans erreur. Chaque exemplaire écrit chaque
   minute le nombre d'emprunts qui ont attendu (`attentes`, `attente_moyenne_ms`), en avertissement au-delà de 250 ms, rien si personne n'a attendu.
+- **File d'envoi, chacun à son pas** (`internal/service/queue/veridian_rounds.go`) : la boucle de l'amont servait cinq espaces à la fois et attendait
+  le plus lent avant de recommencer. Un lot dure jusqu'à 45 s : un petit client attendait les gros, base partagée ou non. Un espace qui dure plus de
+  250 ms rend maintenant sa place et continue ; un espace en cours n'est jamais repris en double. Débits, plafonds et ordre inchangés.
+  Retour à l'ancienne boucle : `VERIDIAN_QUEUE_ROUNDS=lot`.
