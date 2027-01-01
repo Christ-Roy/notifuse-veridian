@@ -11,10 +11,22 @@ set -u
 compte="${1:-}"; shift || true
 case "$compte" in ''|*[!a-z0-9_]*) echo "usage : compte-ordinaire.sh <compte> <commande psql...>"; exit 2;; esac
 [ $# -gt 0 ] || { echo "NON ABOUTI : commande psql manquante"; exit 2; }
-Q=("$@" -X -At -v ON_ERROR_STOP=1)
-etat=$("${Q[@]}" -d postgres -c "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = '$compte'" </dev/null) || { echo "NON ABOUTI : serveur illisible"; exit 2; }
+# Trois essais par appel : une connexion au cluster tombe parfois au milieu de centaines d'appels (01/01/2027, deux fois). Chaque écriture est une
+# transaction qui ne fait que corriger un écart : la rejouer est sans effet. L'entrée se donne en texte, pour être relue à chaque essai.
+CMD=("$@" -X -At -q -v ON_ERROR_STOP=1)
+jouer() { # jouer <base> <sql>
+  local i out c=1
+  for i in 1 2 3; do
+    out=$("${CMD[@]}" -d "$1" <<<"$2" 2>"$ERR"); c=$?
+    [ "$c" = 0 ] && { [ -z "$out" ] || printf '%s\n' "$out"; return 0; }
+    sleep 2
+  done
+  tail -2 "$ERR" >&2; return "$c"
+}
+ERR=$(mktemp); trap 'rm -f "$ERR"' EXIT
+etat=$(jouer postgres "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = '$compte'") || { echo "NON ABOUTI : serveur illisible"; exit 2; }
 case "$etat" in f) ;; t) [ "$compte" = postgres ] || { echo "NON ABOUTI : $compte n'est pas un compte ordinaire"; exit 2; } ;; *) echo "NON ABOUTI : compte $compte absent"; exit 2;; esac
-bases=$("${Q[@]}" -d postgres -c "SELECT datname FROM pg_database WHERE datname LIKE 'notifuse\_%' AND NOT datistemplate ORDER BY 1" </dev/null) || { echo "NON ABOUTI : bases illisibles"; exit 2; }
+bases=$(jouer postgres "SELECT datname FROM pg_database WHERE datname LIKE 'notifuse\_%' AND NOT datistemplate ORDER BY 1") || { echo "NON ABOUTI : bases illisibles"; exit 2; }
 [ -n "$bases" ] || { echo "NON ABOUTI : aucune base notifuse_*"; exit 2; }
 
 # Les ordres à jouer, un par objet mal possédé. Un objet d'extension garde son propriétaire ; une séquence liée à une colonne suit sa table.
@@ -42,17 +54,16 @@ UNION ALL SELECT 2, format('GRANT EXECUTE ON ROUTINE %s TO %I', p.oid::regproced
 
 reste=0; changes=0; rendus=0
 while read -r b; do
-  n=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($ordres) x" </dev/null) || { echo "NON ABOUTI : $b illisible"; exit 2; }
+  n=$(jouer "$b" "SELECT count(*) FROM ($ordres) x") || { echo "NON ABOUTI : $b illisible"; exit 2; }
   if [ "$n" -gt 0 ]; then
-    { echo "BEGIN; SET LOCAL lock_timeout = '10s';"; "${Q[@]}" -d "$b" -c "SELECT o || ';' FROM ($ordres) x(k, o) ORDER BY k" </dev/null; echo "COMMIT;"; } \
-      | "${Q[@]}" -q -d "$b" || { echo "ÉCHEC : $b, rien n'y a changé"; reste=$((reste + n)); continue; }
+    o=$(jouer "$b" "SELECT o || ';' FROM ($ordres) x(k, o) ORDER BY k") && jouer "$b" "BEGIN; SET LOCAL lock_timeout = '10s'; $o COMMIT;" || { echo "ÉCHEC : $b, rien n'y a changé"; reste=$((reste + n)); continue; }
   fi
-  "${Q[@]}" -q -d postgres -c "ALTER DATABASE \"$b\" OWNER TO \"$compte\"" </dev/null || { echo "ÉCHEC : propriétaire de $b"; reste=$((reste + 1)); }
-  n2=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($ordres) x" </dev/null) || exit 2
-  d=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($droits) x" </dev/null) || { echo "NON ABOUTI : droits de $b illisibles"; exit 2; }
+  jouer postgres "ALTER DATABASE \"$b\" OWNER TO \"$compte\"" || { echo "ÉCHEC : propriétaire de $b"; reste=$((reste + 1)); }
+  n2=$(jouer "$b" "SELECT count(*) FROM ($ordres) x") || exit 2
+  d=$(jouer "$b" "SELECT count(*) FROM ($droits) x") || { echo "NON ABOUTI : droits de $b illisibles"; exit 2; }
   if [ "$d" -gt 0 ]; then
-    { echo "BEGIN; SET LOCAL lock_timeout = '10s';"; "${Q[@]}" -d "$b" -c "SELECT o || ';' FROM ($droits) x(k, o) ORDER BY k" </dev/null; echo "COMMIT;"; } | "${Q[@]}" -q -d "$b" || echo "ÉCHEC : droits de $b"
-    d2=$("${Q[@]}" -d "$b" -c "SELECT count(*) FROM ($droits) x" </dev/null) || exit 2
+    o=$(jouer "$b" "SELECT o || ';' FROM ($droits) x(k, o) ORDER BY k") && jouer "$b" "BEGIN; SET LOCAL lock_timeout = '10s'; $o COMMIT;" || echo "ÉCHEC : droits de $b"
+    d2=$(jouer "$b" "SELECT count(*) FROM ($droits) x") || exit 2
     rendus=$((rendus + d - d2)); reste=$((reste + d2)); echo "$b : $d droit(s) perdus par le propriétaire, $d2 restant(s)"
   fi
   changes=$((changes + n - n2)); reste=$((reste + n2))
