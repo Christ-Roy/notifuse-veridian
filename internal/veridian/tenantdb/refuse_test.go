@@ -2,6 +2,7 @@ package tenantdb
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -68,7 +69,7 @@ func TestBasePartagee_ReglageDeSessionRefuse(t *testing.T) {
 // Épreuve au hasard (infra, 01/01/2027) : 50 espaces, 20 connexions, erreurs, ROLLBACK, annulations et coupures. Chaque ligne
 // lue est vérifiée : une seule ligne d'un autre espace, et la base partagée ne va pas en production.
 func TestBasePartagee_AuHasard(t *testing.T) {
-	const espaces, connexions, gestes = 50, 20, 80
+	const espaces, connexions, gestes = 50, 20, 120
 	pool, nu, espace := partagee(t, connexions)
 	graine := time.Now().UnixNano()
 	t.Logf("graine %d", graine)
@@ -99,6 +100,18 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 				ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
 				var err error
 				adresse := fmt.Sprintf("%s-%d", ws, g)
+				// chaque geste dit où il a atterri : un seul réglage oublié sur mille doit se voir
+				atterri := func(r *sql.Row) error {
+					var w string
+					e := r.Scan(&w)
+					if e == nil {
+						lues.Add(1)
+						if w != ws {
+							fuites.Add(1)
+						}
+					}
+					return e
+				}
 				switch h.Intn(7) {
 				case 0: // lecture, chaque ligne vérifiée
 					r, e := db.QueryContext(ctx, `SELECT workspace_id, email FROM c`)
@@ -116,16 +129,17 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 						_ = r.Close()
 					}
 				case 1, 2:
-					_, err = db.ExecContext(ctx, `INSERT INTO c (email) VALUES ($1)`, adresse)
+					err = atterri(db.QueryRowContext(ctx, `INSERT INTO c (email) VALUES ($1) RETURNING workspace_id`, adresse))
 				case 3: // transaction annulée
 					if x, e := db.BeginTx(ctx, nil); e == nil {
-						_, err = x.Exec(`INSERT INTO c (email) VALUES ($1)`, adresse+"-annulee")
+						err = atterri(x.QueryRow(`INSERT INTO c (email) VALUES ($1) RETURNING workspace_id`, adresse+"-annulee"))
 						_ = x.Rollback()
 					} else {
 						err = e
 					}
 				case 4: // transaction en erreur, puis close
 					if x, e := db.BeginTx(ctx, nil); e == nil {
+						err = atterri(x.QueryRow(`SELECT current_setting('app.workspace_id', true)`))
 						_, _ = x.Exec(`SELECT 1/0`)
 						_ = x.Commit()
 					} else {
