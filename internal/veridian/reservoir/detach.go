@@ -23,6 +23,7 @@ const MaxDetach = 1000
 const (
 	KeptUnknown  = "origine_inconnue"
 	KeptAbsent   = "deja_absent"
+	KeptReadded  = "remis_par_un_autre"
 	KeptSequence = "sequence_en_cours"
 	KeptQueued   = "mail_en_file"
 )
@@ -117,7 +118,7 @@ func (s *Store) Detach(ctx context.Context, req DetachRequest, refs []string, by
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('veridian_liste_origine:' || $1))`, req.ListID); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('veridian_liste_origine:' || $1 || ':' || $2))`, req.WorkspaceID, req.ListID); err != nil {
 		return nil, err
 	}
 
@@ -134,7 +135,8 @@ func (s *Store) Detach(ctx context.Context, req DetachRequest, refs []string, by
 		}
 	}, 3, `
 		SELECT o.reference, o.email, CASE
-			WHEN o.retire_le IS NOT NULL OR cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '`+KeptAbsent+`'
+			WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '`+KeptAbsent+`'
+			WHEN o.retire_le IS NOT NULL THEN '`+KeptReadded+`'
 			WHEN `+inSequenceSQL+` THEN '`+KeptSequence+`'
 			WHEN `+inQueueSQL+` THEN '`+KeptQueued+`'
 			ELSE '' END

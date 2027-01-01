@@ -72,6 +72,32 @@ func TestDetach_NeTouchePasCeQueLAppNaPasMis(t *testing.T) {
 	assert.Equal(t, 3, b.count(inListe, "autre"))
 }
 
+// Un humain reprend la main : sorti de la liste dans Mail puis remis par lui, le contact n'est plus à l'app.
+func TestDetach_RemisALaMain_Reste(t *testing.T) {
+	b := newBench(t)
+	b.verser("reserve", "prospection", 3)
+	b.exec(`UPDATE contact_lists SET deleted_at = NOW() WHERE email = 'contact@societe1.fr' AND list_id = 'reserve'`)
+	assert.Equal(t, 1, b.count(`SELECT count(*) FROM veridian_liste_origine WHERE retire_le IS NOT NULL AND retire_par IS NULL`))
+	b.exec(`UPDATE contact_lists SET deleted_at = NULL WHERE email = 'contact@societe1.fr' AND list_id = 'reserve'`)
+	st, r := b.retirer(map[string]any{"references": []string{"100000001", "100000002"}})
+	require.Equal(t, 200, st)
+	assert.Equal(t, []string{"100000002"}, r.Removed)
+	assert.Equal(t, map[string]int{KeptReadded: 1}, r.Kept)
+	assert.Equal(t, 2, b.count(inListe, "reserve"))
+}
+
+// Une adresse dont on a demandé l'effacement ne reste pas dans la table d'origine, même sortie de la liste avant.
+func TestDetach_ContactSupprime_AucuneOrigineNeReste(t *testing.T) {
+	b := newBench(t)
+	b.verser("reserve", "prospection", 3)
+	b.verser("autre", "prospection", 3)
+	_, r := b.retirer(map[string]any{"references": []string{"100000001"}})
+	require.Len(t, r.Removed, 1)
+	b.exec(`DELETE FROM contact_lists WHERE email = 'contact@societe1.fr'`)
+	assert.Equal(t, 0, b.count(`SELECT count(*) FROM veridian_liste_origine WHERE email = 'contact@societe1.fr'`))
+	assert.Equal(t, 4, b.count(`SELECT count(*) FROM veridian_liste_origine`), "les autres restent")
+}
+
 func TestDetach_GardeSequenceFileEtOppositions(t *testing.T) {
 	b := newBench(t)
 	b.verser("reserve", "prospection", 9)

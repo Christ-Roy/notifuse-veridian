@@ -60,7 +60,7 @@ var Reserved = map[int]string{
 	104: "Mortes",
 	105: "Lecture",
 	106: "Lecture",
-	107: "Actions", // fiche 126, numéro à confirmer par la session Notifuse à la relecture
+	107: "Actions", // fiche 126
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une
