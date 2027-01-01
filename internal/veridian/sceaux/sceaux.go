@@ -206,7 +206,8 @@ func refuser(w http.ResponseWriter, status int, code, msg string) {
 
 // Espace entoure le mux, en amont de Liens : un lien de suivi dont l'espace n'existe pas (ou dont l'identifiant est
 // mal formé) est refusé avant tout accès à une base. Un jeton illisible passe : l'amont répond 400 sans rien ouvrir.
-func Espace(existe func(context.Context, string) bool, journal Journal) func(http.Handler) http.Handler {
+// Lecture en panne = réponse inconnue, pas « espace inconnu » : le lien d'un vrai destinataire passe, la garde Liens juge.
+func Espace(existe func(context.Context, string) (bool, error), journal Journal) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/visit" && !strings.HasPrefix(r.URL.Path, "/r/") {
@@ -224,7 +225,17 @@ func Espace(existe func(context.Context, string) bool, journal Journal) func(htt
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 			defer cancel()
-			if existe == nil || !existe(ctx, clic.WorkspaceID) {
+			if existe == nil {
+				refuserLien(w, journal, clic, "espace inconnu")
+				return
+			}
+			connu, err := existe(ctx, clic.WorkspaceID)
+			if err != nil && journal != nil {
+				journal("lien de suivi : espace illisible, lien laissé à la garde suivante", map[string]interface{}{
+					"workspace_id": clic.WorkspaceID, "error": err.Error(),
+				})
+			}
+			if err == nil && !connu {
 				refuserLien(w, journal, clic, "espace inconnu")
 				return
 			}

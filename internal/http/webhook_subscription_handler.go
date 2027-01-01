@@ -109,7 +109,7 @@ func (h *WebhookSubscriptionHandler) handleList(w http.ResponseWriter, r *http.R
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscriptions": veridianMasqueSecrets(subs),
+		"subscriptions": h.veridianSecretsSelonDroit(r.Context(), workspaceID, subs),
 	})
 }
 
@@ -135,12 +135,12 @@ func (h *WebhookSubscriptionHandler) handleGet(w http.ResponseWriter, r *http.Re
 	sub, err := h.service.GetByID(r.Context(), workspaceID, id)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to get webhook subscription")
-		WriteJSONError(w, "Webhook subscription not found", http.StatusNotFound)
+		WriteAuthAwareError(w, err, "Webhook subscription not found", http.StatusNotFound)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscription": veridianMasqueSecret(sub),
+		"subscription": h.veridianSecretsSelonDroit(r.Context(), workspaceID, []*domain.WebhookSubscription{sub})[0],
 	})
 }
 
@@ -183,7 +183,7 @@ func (h *WebhookSubscriptionHandler) handleUpdate(w http.ResponseWriter, r *http
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscription": veridianMasqueSecret(sub),
+		"subscription": sub,
 	})
 }
 
@@ -259,7 +259,7 @@ func (h *WebhookSubscriptionHandler) handleToggle(w http.ResponseWriter, r *http
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"subscription": veridianMasqueSecret(sub),
+		"subscription": sub,
 	})
 }
 

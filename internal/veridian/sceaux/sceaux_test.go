@@ -201,13 +201,15 @@ func TestEspaceInconnuRefuse(t *testing.T) {
 		nom     string
 		cible   string
 		existe  bool
+		panne   error
 		attendu int
 	}{
-		{"/r/ scellé, espace inconnu", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), false, 403},
-		{"/visit scellé, espace inconnu", visitSigne, false, 403},
-		{"/r/ scellé, espace connu", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), true, 0},
-		{"jeton illisible : pas de connexion", "/r/abc", false, 0},
-		{"autre route", "/api/health", false, 0},
+		{"/r/ scellé, espace inconnu", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), false, nil, 403},
+		{"/visit scellé, espace inconnu", visitSigne, false, nil, 403},
+		{"/r/ scellé, espace connu", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), true, nil, 0},
+		{"/r/ scellé, base illisible : le vrai lien passe", "/r/" + vrai + "?s=" + sceau.SignerLien(vrai), false, errors.New("base en panne"), 0},
+		{"jeton illisible : pas de connexion", "/r/abc", false, nil, 0},
+		{"autre route", "/api/health", false, nil, 0},
 	}
 	for _, c := range cas {
 		t.Run(c.nom, func(t *testing.T) {
@@ -215,7 +217,7 @@ func TestEspaceInconnuRefuse(t *testing.T) {
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, c.cible, nil)
 			req.Host = "mail.exemple"
-			existe := func(context.Context, string) bool { return c.existe }
+			existe := func(context.Context, string) (bool, error) { return c.existe, c.panne }
 			Espace(existe, nil)(a).ServeHTTP(w, req)
 			if c.attendu == 0 {
 				if a.appels != 1 {
