@@ -1900,3 +1900,36 @@ func TestGetScheduledContactAutomationsGlobal_BoundedConnectionFootprint(t *test
 
 	assert.Equal(t, 6, repo.globalScheduleCursor, "after two ticks of window 3, the cursor should have advanced to offset 6")
 }
+
+// Base partagée (fiche 119) : activer ou désactiver une automation écrit une LIGNE. Aucun CREATE TRIGGER ni DROP : il toucherait la table
+// commune à tous les espaces. Dans la transaction de l'appelant comme hors d'elle.
+func TestAutomationRepository_TriggersInSharedBaseAreRows(t *testing.T) {
+	ctx := context.Background()
+	db, mock, repo := setupAutomationMock(t)
+	defer func() { _ = db.Close() }()
+	repo.workspaceRepo = placement{shared: true}
+	a := createTestAutomation("auto-123", "workspace-123")
+	poser := func() {
+		mock.ExpectExec(`SELECT \(.*NULL::contact_timeline`).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(`INSERT INTO veridian_automation_declencheur`).WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+	retirer := func() {
+		mock.ExpectExec(`DELETE FROM veridian_automation_declencheur WHERE automation_id`).WithArgs("auto-123").WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+
+	poser()
+	require.NoError(t, repo.CreateAutomationTrigger(ctx, "workspace-123", a))
+	retirer()
+	require.NoError(t, repo.DropAutomationTrigger(ctx, "workspace-123", "auto-123"))
+
+	mock.ExpectBegin()
+	poser()
+	retirer()
+	mock.ExpectCommit()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, repo.CreateAutomationTriggerTx(ctx, tx, "workspace-123", a))
+	require.NoError(t, repo.DropAutomationTriggerTx(ctx, tx, "workspace-123", "auto-123"))
+	require.NoError(t, tx.Commit())
+	require.NoError(t, mock.ExpectationsWereMet())
+}

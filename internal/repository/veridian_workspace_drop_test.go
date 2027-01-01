@@ -372,3 +372,13 @@ func TestWorkspaceRepository_VeridianAcquireWorkspaceLock_KeyFormatMatchesCreate
 	release()
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
+
+// Un espace de la base partagée n'a pas de base : il est marqué, ses connexions ferment, et AUCUN DROP DATABASE ne part.
+func TestWorkspaceRepository_VeridianForceDropDatabase_SharedSpaceIsMarked(t *testing.T) {
+	basePartagee(t, "")
+	r, mock, g := depotPartage(t)
+	mock.ExpectExec(`UPDATE veridian_espace_partage SET etat = 'efface'`).WithArgs("xyz").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, r.VeridianForceDropDatabase(context.Background(), "xyz", nil))
+	require.NoError(t, mock.ExpectationsWereMet())
+	assert.Equal(t, []string{"xyz"}, g.fermes)
+}
