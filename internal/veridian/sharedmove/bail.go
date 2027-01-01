@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
 )
 
 // BailStatements : la ligne de bail d'un déplacement, dans la base système. Un gel ne tient que le temps de son bail :

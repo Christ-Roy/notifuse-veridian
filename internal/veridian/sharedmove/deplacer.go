@@ -141,8 +141,13 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	}
 
 	gele = true
-	if err = geler(ctx, d.DedieeAdm, nom); err != nil {
-		return res, fmt.Errorf("gel : %w", err)
+	liberer, gerr := geler(ctx, d.DedieeAdm, nom)
+	if gerr != nil {
+		err = fmt.Errorf("gel : %w", gerr)
+		return res, err
+	}
+	if err = liberer(); err != nil {
+		return res, fmt.Errorf("gel, libération du verrou : %w", err)
 	}
 	if arret("apres_gel") {
 		return res, errors.New("outil arrêté après le gel (essai)")
@@ -226,40 +231,121 @@ func nomBase(ctx context.Context, db *sql.DB) (string, error) {
 // NomBase : le nom de la base à laquelle la connexion est ouverte.
 func NomBase(ctx context.Context, db *sql.DB) (string, error) { return nomBase(ctx, db) }
 
-// geler : base dédiée en lecture seule pour les nouvelles transactions, sessions existantes coupées (elles reviennent
-// en lecture seule), attente qu'aucune transaction d'écriture ne reste ouverte, puis contrôle du réglage.
-func geler(ctx context.Context, admin *sql.DB, nom string) error {
-	if _, err := admin.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` SET default_transaction_read_only = on`); err != nil {
-		return err
+// ErrEnvoiEnCours : des prises en charge restent ouvertes après le délai : le gel n'est pas posé, rien n'est copié.
+var ErrEnvoiEnCours = errors.New("envoi en cours : des prises en charge restent ouvertes, gel non posé")
+
+var errOccupe = errors.New("prises en charge ouvertes")
+
+// geler pose le gel d'une base dédiée SANS envoi en vol. Ordre (le vrai) :
+//  1. transaction qui tient LOCK TABLE email_queue IN SHARE ROW EXCLUSIVE MODE (bloque toute prise en charge et toute
+//     mise en file) ;
+//  2. sous ce verrou, compte les lignes « processing », même vieilles : s'il y en a, ROLLBACK, attente, nouvel essai ;
+//  3. zéro « processing » : ALTER DATABASE … default_transaction_read_only = on par une autre connexion, puis coupure des
+//     sessions (sauf celle du verrou et celle de l'ALTER). Une prise en charge qui attendait le verrou meurt AVANT le SMTP ;
+//  4. attente qu'aucune transaction d'écriture ne reste ouverte, contrôle du réglage ;
+//  5. seulement alors, libération du verrou (la fonction rendue).
+//
+// Le gel ne peut donc pas tomber entre un SMTP parti et sa ligne marquée « envoyé » : une ligne « processing » empêche le
+// gel. Borné : après 2 minutes, ErrEnvoiEnCours.
+func geler(ctx context.Context, admin *sql.DB, nom string) (func() error, error) {
+	for tour := 0; ; tour++ {
+		liberer, err := tenterGel(ctx, admin, nom)
+		if err == nil {
+			return liberer, nil
+		}
+		if !errors.Is(err, errOccupe) {
+			return nil, err
+		}
+		if tour >= 120 {
+			return nil, ErrEnvoiEnCours
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
-	if _, err := admin.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
-		return fmt.Errorf("fin des sessions : %w", err)
+}
+
+func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, error) {
+	verrou, err := admin.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	fermer := func() { _ = verrou.Rollback() }
+	if _, err := verrou.ExecContext(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
+		fermer()
+		return nil, err
+	}
+	if _, err := verrou.ExecContext(ctx, `LOCK TABLE email_queue IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		fermer()
+		return nil, errOccupe // délai de verrou dépassé : une écriture de la file est en cours
+	}
+	var encours int64
+	if err := verrou.QueryRowContext(ctx, `SELECT COUNT(*) FROM email_queue WHERE status = 'processing'`).Scan(&encours); err != nil {
+		fermer()
+		return nil, err
+	}
+	if encours > 0 {
+		fermer()
+		return nil, errOccupe
+	}
+	var pidVerrou int
+	if err := verrou.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidVerrou); err != nil {
+		fermer()
+		return nil, err
+	}
+	conn, err := admin.Conn(ctx)
+	if err != nil {
+		fermer()
+		return nil, err
+	}
+	defer conn.Close()
+	var pidAlter int
+	if err := conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidAlter); err != nil {
+		fermer()
+		return nil, err
+	}
+	if _, err := conn.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(nom)+` SET default_transaction_read_only = on`); err != nil {
+		fermer()
+		return nil, err
+	}
+	if _, err := conn.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = current_database() AND pid NOT IN ($1, $2)`, pidVerrou, pidAlter); err != nil {
+		fermer()
+		return nil, fmt.Errorf("fin des sessions : %w", err)
 	}
 	for i := 0; ; i++ {
 		var ouvertes int
-		if err := admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_xid IS NOT NULL`).Scan(&ouvertes); err != nil {
-			return err
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND pid NOT IN ($1, $2) AND backend_xid IS NOT NULL`, pidVerrou, pidAlter).Scan(&ouvertes); err != nil {
+			fermer()
+			return nil, err
 		}
 		if ouvertes == 0 {
 			break
 		}
-		if i >= 240 {
-			return fmt.Errorf("%d transaction(s) d'écriture encore ouverte(s) après 2 minutes", ouvertes)
+		if i >= 120 {
+			fermer()
+			return nil, fmt.Errorf("%d transaction(s) d'écriture encore ouverte(s) après 2 minutes", ouvertes)
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			fermer()
+			return nil, ctx.Err()
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
 	var ro string
-	if err := admin.QueryRowContext(ctx, `SELECT current_setting('default_transaction_read_only')`).Scan(&ro); err != nil {
-		return err
+	if err := conn.QueryRowContext(ctx, `SELECT current_setting('default_transaction_read_only')`).Scan(&ro); err != nil {
+		fermer()
+		return nil, err
 	}
 	if ro != "on" {
-		return fmt.Errorf("lecture seule non posée (réglage lu : %q)", ro)
+		fermer()
+		return nil, fmt.Errorf("lecture seule non posée (réglage lu : %q)", ro)
 	}
-	return nil
+	return func() error { return verrou.Commit() }, nil
 }
 
 // degeler lève le gel. Retour arrière, ou échéance d'un bail sans bascule.

@@ -320,4 +320,3 @@ func contient(liste []string, s string) bool {
 	}
 	return false
 }
-

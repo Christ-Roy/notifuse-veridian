@@ -299,19 +299,35 @@ func copieLigne(db Querier, ws, table string) error {
 			sel = append(sel, pq.QuoteIdentifier(c.Name))
 		}
 	}
-	cols = append(cols, pq.QuoteIdentifier(WorkspaceColumn))
-	sel = append(sel, "$1")
-	q := `INSERT INTO ` + quoteTable(table) + ` (` + strings.Join(cols, ", ") + `) SELECT ` + strings.Join(sel, ", ") +
-		` FROM ` + quoteTable(table) + ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1 LIMIT 1`
-	_, err = db.ExecContext(ctx, q, ws)
+	q := `INSERT INTO ` + quoteTable(table) + ` (` + strings.Join(append(cols, wsCol(tb)...), ", ") + `) SELECT ` +
+		strings.Join(append(sel, wsVal(tb)...), ", ") + ` FROM ` + quoteTable(table)
+	var args []any
+	if tb.HasWS {
+		q += ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1`
+		args = append(args, ws)
+	}
+	_, err = db.ExecContext(ctx, q+` LIMIT 1`, args...)
 	return err
 }
 
+func wsCol(tb Table) []string {
+	if tb.HasWS {
+		return []string{pq.QuoteIdentifier(WorkspaceColumn)}
+	}
+	return nil
+}
+
+func wsVal(tb Table) []string {
+	if tb.HasWS {
+		return []string{"$1"}
+	}
+	return nil
+}
 
 // monde : une base partagée montée par le code de production (boot.Prepare, droits du rôle applicatif, droit SET sur
 // session_replication_role), un rôle propriétaire et un rôle applicatif, et une base système de placement.
 type monde struct {
-	admin   *sql.DB // base partagée, superutilisateur : il voit tout, c'est lui qui juge
+	admin   *sql.DB        // base partagée, superutilisateur : il voit tout, c'est lui qui juge
 	pool    *tenantdb.Pool // rôle de déplacement (notifuse_deplace) : seul rôle qui peut suspendre les déclencheurs
 	appPool *tenantdb.Pool // rôle qui sert les clients (notifuse_app) : ne doit jamais pouvoir suspendre
 	sys     *sql.DB
@@ -395,7 +411,7 @@ func version(t *testing.T, db *sql.DB) int64 {
 	return v
 }
 
-func somme(m map[string]int) int64 {
+func somme[V int | int64](m map[string]V) int64 {
 	var n int64
 	for _, v := range m {
 		n += int64(v)
@@ -528,8 +544,6 @@ func TestTriggersNeTirentPas(t *testing.T) {
 	_, err = tx.ExecContext(ctx, Suppression)
 	require.Error(t, err, "notifuse_app ne peut pas suspendre les déclencheurs")
 	_ = tx.Rollback()
-
-
 
 	// Avec le droit : aucun événement, webhook ni inscription en trop.
 	_, err = Restaurer(ctx, delta, "delta", bytes.NewReader(buf.Bytes()), Options{Version: man.Version})
@@ -709,7 +723,9 @@ func TestGelReel(t *testing.T) {
 	remplir(t, src, "", 2)
 	nom, err := nomBase(ctx, src)
 	require.NoError(t, err)
-	require.NoError(t, geler(ctx, src, nom))
+	liberer, err := geler(ctx, src, nom)
+	require.NoError(t, err)
+	require.NoError(t, liberer())
 	_, err = src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
 	require.Error(t, err, "gelée : une écriture doit échouer")
 	require.NoError(t, degeler(ctx, src, nom))
@@ -776,4 +792,3 @@ func TestOrphelinsRougissent(t *testing.T) {
 	require.NoError(t, err)
 	require.Greater(t, total, int64(0), "le contrôle d'orphelins voit la clé cassée")
 }
-
