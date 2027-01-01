@@ -36,7 +36,7 @@ func GrantAppRole(ctx context.Context, db *sql.DB, role string) error {
 		return fmt.Errorf("rôle %s : propriétaire d'objets du schéma public, refusé", role)
 	}
 	who := pq.QuoteIdentifier(role)
-	tables, err := textColumn(ctx, db, `SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	tables, err := textList(ctx, db, `SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')`)
 	if err != nil {
 		return err
@@ -65,8 +65,8 @@ func GrantAppRole(ctx context.Context, db *sql.DB, role string) error {
 	return tx.Commit()
 }
 
-func textColumn(ctx context.Context, db *sql.DB, query string) ([]string, error) {
-	rows, err := db.QueryContext(ctx, query)
+func textList(ctx context.Context, db *sql.DB, query string, args ...any) ([]string, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

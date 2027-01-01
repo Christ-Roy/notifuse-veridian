@@ -92,4 +92,3 @@ func applyShared(ctx context.Context, db *sql.DB, s Spec, ids []string) (bool, e
 	}
 	return true, tx.Commit()
 }
-

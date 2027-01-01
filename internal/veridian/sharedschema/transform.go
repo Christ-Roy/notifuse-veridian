@@ -70,7 +70,7 @@ func listRelations(ctx context.Context, q querier) ([]relation, error) {
 
 // Transform rend la base partagée à partir d'un schéma d'espace normal, dans une seule transaction.
 // Refuse : une table non vide (il n'y a pas de rattachement par défaut), une fonction qui contient
-// ON CONFLICT (colonnes) sans workspace_id, une colonne workspace_id d'un type incompatible.
+// ON CONFLICT visant des colonnes sans workspace_id, une colonne workspace_id d'un type incompatible.
 // Les noms de contraintes et d'index sont conservés (ON CONFLICT ON CONSTRAINT en dépend).
 func Transform(ctx context.Context, db *sql.DB) (*Report, error) {
 	// Lecture seule d'abord : un schéma conforme ne prend ni verrou d'écriture ni DDL.
@@ -216,7 +216,7 @@ func ensureColumn(ctx context.Context, q querier, r relation, rep *Report) error
 	return nil
 }
 
-// refuseOnConflict : une fonction qui cible ON CONFLICT (colonnes) sans workspace_id ne passe pas.
+// refuseOnConflict : une fonction qui cible ON CONFLICT visant des colonnes sans workspace_id ne passe pas.
 // Les fonctions sont corrigées à la source par l'infra (ON CONFLICT ON CONSTRAINT) ; aucune n'est
 // réécrite ici.
 var onConflictRe = regexp.MustCompile(`(?is)on\s+conflict\s*\(([^)]*)\)`)
