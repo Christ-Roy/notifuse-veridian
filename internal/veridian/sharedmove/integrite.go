@@ -20,11 +20,10 @@ func Orphelins(ctx context.Context, q Querier, ws string) (map[string]int64, int
 	out := map[string]int64{}
 	var total int64
 	for _, tb := range tables {
-		if !tb.HasWS {
-			continue
-		}
+		// Table d'espace : les lignes de l'espace seulement. Table sans workspace_id (base dédiée) : toute la table,
+		// qui ne porte qu'un espace.
 		for _, f := range tb.FKs {
-			n, err := orphelinsDe(ctx, q, ws, tb.Name, f)
+			n, err := orphelinsDe(ctx, q, ws, tb.Name, f, tb.HasWS)
 			if err != nil {
 				return nil, 0, fmt.Errorf("%s → %s : %w", tb.Name, f.Parent, err)
 			}
@@ -39,15 +38,21 @@ func Orphelins(ctx context.Context, q Querier, ws string) (map[string]int64, int
 
 // orphelinsDe : lignes enfant dont toutes les colonnes de clé sont remplies (MATCH SIMPLE) sans parent correspondant.
 // workspace_id figure dans les colonnes de clé de la base partagée : le parent est donc forcément du même espace.
-func orphelinsDe(ctx context.Context, q Querier, ws, child string, f FK) (int64, error) {
+func orphelinsDe(ctx context.Context, q Querier, ws, child string, f FK, avecWS bool) (int64, error) {
 	var conds, joins []string
 	for i, c := range f.Cols {
 		conds = append(conds, fmt.Sprintf("c.%s IS NOT NULL", pq.QuoteIdentifier(c)))
 		joins = append(joins, fmt.Sprintf("p.%s = c.%s", pq.QuoteIdentifier(f.ParentCol[i]), pq.QuoteIdentifier(c)))
 	}
+	var n int64
+	if !avecWS {
+		query := `SELECT COUNT(*) FROM ` + quoteTable(child) + ` c WHERE ` + strings.Join(conds, " AND ") +
+			` AND NOT EXISTS (SELECT 1 FROM ` + quoteTable(f.Parent) + ` p WHERE ` + strings.Join(joins, " AND ") + `)`
+		err := q.QueryRowContext(ctx, query).Scan(&n)
+		return n, err
+	}
 	query := `SELECT COUNT(*) FROM ` + quoteTable(child) + ` c WHERE c.` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1 AND ` +
 		strings.Join(conds, " AND ") + ` AND NOT EXISTS (SELECT 1 FROM ` + quoteTable(f.Parent) + ` p WHERE ` + strings.Join(joins, " AND ") + `)`
-	var n int64
 	err := q.QueryRowContext(ctx, query, ws).Scan(&n)
 	return n, err
 }

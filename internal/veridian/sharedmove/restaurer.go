@@ -22,6 +22,9 @@ type Options struct {
 	Reprendre bool
 	// Version : version du schéma de la base d'arrivée. Doit être égale à celle de l'archive (-1 : inconnue, refus).
 	Version int64
+	// Dediee : la base d'arrivée est une base dédiée. Ses tables sans workspace_id reçoivent les lignes sans cette colonne
+	// (la partagée l'ajoute à toutes les tables) ; une table dédiée doit être vide, sans compte par espace.
+	Dediee bool
 }
 
 // Reprise : le bilan d'une table restaurée. Maxima : la plus grande valeur importée de chaque colonne à séquence.
@@ -84,10 +87,16 @@ func Restaurer(ctx context.Context, pool *sql.DB, ws string, in io.Reader, opts 
 	if !opts.Reprendre {
 		for _, t := range target {
 			var n int64
-			if !t.HasWS {
+			if !t.HasWS && !opts.Dediee {
 				return bilan, fmt.Errorf("%s n'a pas %s : pas une base partagée", t.Name, WorkspaceColumn)
 			}
-			if err := pool.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+quoteTable(t.Name)+` WHERE `+pq.QuoteIdentifier(WorkspaceColumn)+` = $1`, ws).Scan(&n); err != nil {
+			q := `SELECT COUNT(*) FROM ` + quoteTable(t.Name)
+			var args []any
+			if t.HasWS {
+				q += ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1`
+				args = append(args, ws)
+			}
+			if err := pool.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
 				return bilan, fmt.Errorf("%s : %w", t.Name, err)
 			}
 			if n > 0 {
@@ -186,11 +195,18 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 	if !ok {
 		return rep, errors.New("table absente de la base d'arrivée")
 	}
-	if err := memeColonnes(decl, t); err != nil {
+	projection := opts.Dediee && !t.HasWS
+	if err := memeColonnes(decl, t, projection); err != nil {
 		return rep, err
 	}
 	var existant int64
-	if err := pool.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+quoteTable(t.Name)+` WHERE `+pq.QuoteIdentifier(WorkspaceColumn)+` = $1`, ws).Scan(&existant); err != nil {
+	compte := `SELECT COUNT(*) FROM ` + quoteTable(t.Name)
+	var cargs []any
+	if !projection {
+		compte += ` WHERE ` + pq.QuoteIdentifier(WorkspaceColumn) + ` = $1`
+		cargs = append(cargs, ws)
+	}
+	if err := pool.QueryRowContext(ctx, compte, cargs...).Scan(&existant); err != nil {
 		return rep, err
 	}
 	switch {
@@ -204,14 +220,26 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 	var copie []int
 	names := []string{}
 	tips := []string{} // type de chaque colonne : la valeur part en TEXTE, PostgreSQL la lit à ce type
+	wsDansArchive := -1
 	for i, c := range decl.Colonnes {
+		if c.Nom == WorkspaceColumn {
+			wsDansArchive = i
+		}
+	}
+	for i, c := range decl.Colonnes {
+		if projection && i == wsDansArchive {
+			continue // table dédiée : pas de colonne d'espace
+		}
 		copie = append(copie, i)
 		names = append(names, pq.QuoteIdentifier(c.Nom))
 		tips = append(tips, c.Type)
 	}
 	maxima := map[string]int64{}
-	names = append(names, pq.QuoteIdentifier(WorkspaceColumn))
-	tips = append(tips, "text")
+	ajouteWS := !projection && wsDansArchive < 0
+	if ajouteWS {
+		names = append(names, pq.QuoteIdentifier(WorkspaceColumn))
+		tips = append(tips, "text")
+	}
 	lot := maxParams / len(names)
 	if lot > 500 {
 		lot = 500
@@ -297,7 +325,9 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 					row = append(row, *vals[i])
 				}
 			}
-			row = append(row, ws)
+			if ajouteWS {
+				row = append(row, ws)
+			}
 			lignes = append(lignes, row)
 			if len(lignes) >= lot {
 				if err := flush(); err != nil {
@@ -333,15 +363,24 @@ func restaurerTable(ctx context.Context, pool *sql.DB, ws string, br *bufio.Read
 }
 
 // memeColonnes : l'archive et la base d'arrivée ont les mêmes colonnes copiables, avec le même type.
-func memeColonnes(decl tableDecl, t Table) error {
-	if len(decl.Colonnes) != len(t.Columns) {
-		return fmt.Errorf("%d colonnes dans l'archive, %d à l'arrivée", len(decl.Colonnes), len(t.Columns))
+func memeColonnes(decl tableDecl, t Table, sansWS bool) error {
+	cols := decl.Colonnes
+	if sansWS {
+		cols = nil
+		for _, c := range decl.Colonnes {
+			if c.Nom != WorkspaceColumn {
+				cols = append(cols, c)
+			}
+		}
+	}
+	if len(cols) != len(t.Columns) {
+		return fmt.Errorf("%d colonnes dans l'archive, %d à l'arrivée", len(cols), len(t.Columns))
 	}
 	types := map[string]string{}
 	for _, c := range t.Columns {
 		types[c.Name] = c.Type
 	}
-	for _, c := range decl.Colonnes {
+	for _, c := range cols {
 		typ, ok := types[c.Nom]
 		if !ok || typ != c.Type {
 			return fmt.Errorf("colonne %s : archive %q, arrivée %q", c.Nom, c.Type, typ)

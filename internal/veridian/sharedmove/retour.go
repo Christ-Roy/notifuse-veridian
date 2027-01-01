@@ -453,7 +453,7 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	_, rerr := Restaurer(ctx, dst, r.Ws, in, Options{Version: version})
+	_, rerr := Restaurer(ctx, dst, r.Ws, in, Options{Version: version, Dediee: true})
 	_ = in.Close()
 	if rerr != nil {
 		return fmt.Errorf("restauration : %w", rerr)

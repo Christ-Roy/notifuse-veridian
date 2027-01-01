@@ -82,13 +82,22 @@ func Comparer(ctx context.Context, src Querier, srcWS string, dst Querier, ws st
 		if !ok {
 			return rep, fmt.Errorf("comparaison : %s absente de la destination : non abouti", s.Name)
 		}
-		if err := memesColonnesCol(s.Columns, d.Columns); err != nil {
+		colsSrc := s.Columns
+		if !d.HasWS {
+			colsSrc = sansWorkspace(s).Columns
+		}
+		if err := memesColonnesCol(colsSrc, d.Columns); err != nil {
 			return rep, fmt.Errorf("comparaison : %s : %w : non abouti", s.Name, err)
 		}
-		if !d.HasWS || (srcWS != "" && !s.HasWS) {
-			return rep, fmt.Errorf("comparaison : %s sans %s : non abouti", s.Name, WorkspaceColumn)
+		if srcWS != "" && !s.HasWS {
+			return rep, fmt.Errorf("comparaison : %s sans %s à la source : non abouti", s.Name, WorkspaceColumn)
 		}
-		ec, lignes, err := comparerTable(ctx, src, srcWS, s, dst, ws)
+		cmp, dstWS := s, ws
+		if !d.HasWS {
+			// Destination dédiée : la table n'a pas workspace_id. On compare sans cette colonne, sans filtre d'espace à l'arrivée.
+			cmp, dstWS = sansWorkspace(s), ""
+		}
+		ec, lignes, err := comparerTable(ctx, src, srcWS, cmp, dst, dstWS)
 		if err != nil {
 			return rep, fmt.Errorf("comparaison : %s : %w : non abouti", s.Name, err)
 		}
@@ -144,7 +153,7 @@ func comparerTable(ctx context.Context, src Querier, srcWS string, s Table, dst 
 	if err != nil {
 		return ec, 0, fmt.Errorf("lecture source : %w", err)
 	}
-	dd, err := lireEmpreinte(ctx, dst, s.Name, true, ws, cle, valeurs, keyed)
+	dd, err := lireEmpreinte(ctx, dst, s.Name, ws != "", ws, cle, valeurs, keyed)
 	if err != nil {
 		return ec, 0, fmt.Errorf("lecture destination : %w", err)
 	}
@@ -258,7 +267,7 @@ func colonnesDifferentes(ctx context.Context, src Querier, srcWS string, dst Que
 	if err != nil {
 		return "", err
 	}
-	b, err := uneLigne(ctx, dst, true, ws, t.Name, cols, cle, cleVals)
+	b, err := uneLigne(ctx, dst, ws != "", ws, t.Name, cols, cle, cleVals)
 	if err != nil {
 		return "", err
 	}
@@ -331,4 +340,17 @@ func montrer(v *string) string {
 		return string(r[:60]) + "…"
 	}
 	return string(r)
+}
+
+// sansWorkspace : la table vue sans sa colonne d'espace (destination dédiée, ou comparaison de colonnes).
+func sansWorkspace(t Table) Table {
+	out := t
+	out.HasWS = false
+	out.Columns = nil
+	for _, c := range t.Columns {
+		if c.Name != WorkspaceColumn {
+			out.Columns = append(out.Columns, c)
+		}
+	}
+	return out
 }
