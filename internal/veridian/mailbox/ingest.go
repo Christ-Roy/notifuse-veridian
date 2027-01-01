@@ -8,6 +8,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/dedupsql"
+	"github.com/Notifuse/notifuse/internal/veridian/mxauth"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -220,6 +221,8 @@ func (g *Ingestor) IngestRaw(ctx context.Context, ws string, box BoxInfo, ref Ma
 		Attachments:  p.Attachments,
 		DSN:          verdict.DSN,
 		Link:         link,
+		// Port 25 : le verdict posé par le récepteur, la même garde que le repli faible de la détection de réponses (fiche 129).
+		ExpediteurVerifie: expediteurVerifie(ref.IntegrationID, raw),
 	}
 	if !p.Date.IsZero() {
 		d := p.Date.UTC()
@@ -425,4 +428,11 @@ func ReplyTokenSentRefs(ws string, recipients []string) []string {
 		out = append(out, ws+"_"+token)
 	}
 	return out
+}
+
+// expediteurVerifie dit si l'expéditeur d'un mail reçu est vérifié : pour le port 25, la garde du repli faible (mxauth.FallbackAllowed) ;
+// une boîte relevée par IMAP n'a pas à l'être. Source unique de ce verdict, lue à l'ingestion et persistée (V110).
+func expediteurVerifie(integrationID string, raw []byte) *bool {
+	v := !mxauth.IsReceived(integrationID) || mxauth.FallbackAllowed(raw)
+	return &v
 }

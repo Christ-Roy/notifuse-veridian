@@ -140,16 +140,16 @@ func (s *Store) args(m *Message) ([]any, error) {
 		strings.ToLower(m.ContactEmail), m.From, m.FromName, pq.Array(nonNilStr(m.To)), pq.Array(nonNilStr(m.Cc)),
 		m.Subject, m.SentAt, m.ReceivedAt, m.OccurredAt, string(hdr), bt, bh, raw, m.BodySource, m.SizeBytes,
 		m.Truncated, string(att), dsn, link, nullStr(m.SentRef), m.HandledAt, nullStr(m.HandledBy),
-		pq.Array(nonNilStr(m.Labels)), m.Prospect,
+		pq.Array(nonNilStr(m.Labels)), m.Prospect, m.ExpediteurVerifie,
 	}, nil
 }
 
 const insertCols = `id, workspace_id, direction, kind, profile_id, mailbox_integration_id, mailbox_folder,
 	mailbox_uid_validity, mailbox_uid, message_id, in_reply_to, references_ids, thread_id, contact_email, from_addr,
 	from_name, to_addrs, cc_addrs, subject, sent_at, received_at, occurred_at, headers, body_text, body_html_sanitized,
-	raw_eml, body_source, size_bytes, truncated, attachments, dsn, link, sent_ref, handled_at, handled_by, labels, prospect`
+	raw_eml, body_source, size_bytes, truncated, attachments, dsn, link, sent_ref, handled_at, handled_by, labels, prospect, expediteur_verifie`
 
-const insertPlaceholders = `$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24,$25,$26,$27,$28,$29,$30::jsonb,$31::jsonb,$32::jsonb,$33,$34,$35,$36,$37`
+const insertPlaceholders = `$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb,$24,$25,$26,$27,$28,$29,$30::jsonb,$31::jsonb,$32::jsonb,$33,$34,$35,$36,$37,$38`
 
 // InsertInbound enregistre un mail reçu. Idempotent : la même boîte, le même UID (ou le même
 // Message-ID dans la même boîte, si l'UIDVALIDITY a changé) ne crée pas de doublon.

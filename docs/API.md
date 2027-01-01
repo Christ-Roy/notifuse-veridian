@@ -515,6 +515,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/admin/cold-simulate` | `internal/http/veridian_handler.go` | `notifuse-admin admin:cold-simulate` | — |
 | POST | `/api/veridian/admin/email-integration.export` | `internal/http/veridian_handler.go` | `notifuse-admin integrations:export` | — |
 | POST | `/api/veridian/admin/email-integration.verify` | `internal/http/veridian_handler.go` | `notifuse integrations:verify` | — |
+| POST | `/api/veridian/admin/evenements/rejeu` | `internal/veridian/organisation/capability.go` | exemption : Rejeu administratif d'un message reçu vers l'abonnement du Hub (fiche 129). Commande notifuse-admin à écrire dans la skill notifuse-cli (notifuse_root.py, hors dépôt, non distribuée). Appel : POST {hub_tenant_id, message_id}, jeton du Hub (AdminOrHMAC). | — |
 | GET POST | `/api/veridian/admin/gc-orphan-workspace-dbs` | `internal/http/veridian_handler.go` | `notifuse-admin admin:gc-orphans` | — |
 | POST | `/api/veridian/admin/grant-unlimited` | `internal/http/veridian_handler.go` | `notifuse-admin admin:grant-unlimited` | — |
 | GET | `/api/veridian/admin/pricing-cache` | `internal/http/veridian_handler.go` | `notifuse-admin admin:pricing-cache` | — |

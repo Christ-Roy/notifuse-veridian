@@ -147,6 +147,9 @@ type Message struct {
 	Mailbox *MailboxRef `json:"mailbox_ref,omitempty"`
 	// Prospect : entrant de prospect (fiche 105) ; nil pour un envoi et pour une ligne pas encore calculée.
 	Prospect *bool `json:"-"`
+	// ExpediteurVerifie (V110) : entrée du port 25, l'expéditeur a-t-il été vérifié à l'arrivée (mxauth.FallbackAllowed) ?
+	// nil : non renseigné (envoi sortant, historique). Seul l'événement message.received « dernier_envoi » le lit.
+	ExpediteurVerifie *bool `json:"-"`
 	// Origine : à qui on avait écrit (entrant de prospect seulement), rendu par messages.get (fiche 105).
 	Origine *Origine `json:"origine,omitempty"`
 

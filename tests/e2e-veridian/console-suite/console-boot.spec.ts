@@ -58,13 +58,15 @@ test.describe('Console boot smoke — staging réel', () => {
     await page.goto(`${NOTIFUSE_URL}/console/`)
     await waitForAppMount(page)
 
-    // Sans auth, /console/ doit rediriger vers /signin OU /setup (si l'app
-    // n'est pas encore installée). Les deux sont acceptables — on vérifie
-    // juste que ce N'EST PAS un blank/crash.
-    await page.waitForURL(/\/console\/(signin|setup|$)/, { timeout: 15_000 })
+    // Sans session, la console part au Hub en silence (prompt=none, fiche 109) puis revient sur /signin : on attend la FIN du trajet.
+    // Lire la page avant, c'est la lire pendant qu'elle change. /setup : app pas encore installée.
+    const arrivee = /\/console\/(signin|setup)/
+    await page.waitForURL(arrivee, { timeout: 30_000 })
+    await waitForAppMount(page)
     await expect(page.locator('body')).not.toBeEmpty()
 
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
+    expect(page.url(), 'un seul aller-retour, pas de boucle').toMatch(arrivee)
 
     const hashes = await findVisibleLinguiHashes(page)
     expect(hashes, `Hash Lingui détectés : ${hashes.join(', ')}`).toEqual([])

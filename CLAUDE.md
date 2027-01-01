@@ -83,6 +83,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `47` pricing — source de vérité
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25)
+- `129` **événements Hub** : `origine`, `message.classified`, rejeu
 
 **CI, tests, déploiement**
 - `48` constitution CI — règles non négociables (tiers de promotion prod)
