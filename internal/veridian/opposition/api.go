@@ -9,6 +9,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
+	"github.com/Notifuse/notifuse/internal/veridian/mailbox/mailapi"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
@@ -18,18 +19,34 @@ type api struct {
 	repo   domain.WorkspaceRepository
 	box    *mailbox.Store
 	auth   *service.AuthService
+	authz  mailapi.Authorizer
 	logger logger.Logger
 }
 
+// oppositionJSON : ce qu'un membre voit. Phrase et identifiant du message ne sortent que pour qui peut lire ce message.
 type oppositionJSON struct {
-	Email        string     `json:"email"`
-	Active       bool       `json:"active"`
-	OpposedAt    time.Time  `json:"opposed_at"`
-	MessageID    string     `json:"message_id"`
-	Motif        string     `json:"motif"`
-	Phrase       string     `json:"phrase"`
-	AnnuleeAt    *time.Time `json:"annulee_at,omitempty"`
-	AnnuleePar   string     `json:"annulee_par,omitempty"`
+	Email      string     `json:"email"`
+	Active     bool       `json:"active"`
+	OpposedAt  time.Time  `json:"opposed_at"`
+	Motif      string     `json:"motif"`
+	MessageID  string     `json:"message_id,omitempty"`
+	Phrase     string     `json:"phrase,omitempty"`
+	AnnuleeAt  *time.Time `json:"annulee_at,omitempty"`
+	AnnuleePar string     `json:"annulee_par,omitempty"`
+}
+
+// projeter rend la vue d'une opposition. peutLire : la personne peut lire le message source (message_history:read) et
+// ce n'est pas une clé d'API. Sans cela : statut, date et motif seulement.
+func projeter(r *Row, phrase string, peutLire bool) oppositionJSON {
+	v := oppositionJSON{
+		Email: r.Email, Active: r.AnnuleeAt == nil, OpposedAt: r.OpposedAt, Motif: r.Motif,
+		AnnuleeAt: r.AnnuleeAt, AnnuleePar: r.AnnuleePar,
+	}
+	if peutLire {
+		v.MessageID = r.SourceMessageID
+		v.Phrase = phrase
+	}
+	return v
 }
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
@@ -46,11 +63,14 @@ func (a *api) lire(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "workspace_id et email requis")
 		return
 	}
-	ctx, _, _, err := a.auth.AuthenticateUserForWorkspace(r.Context(), ws)
+	ctx, user, _, err := a.auth.AuthenticateUserForWorkspace(r.Context(), ws)
 	if err != nil {
 		writeErr(w, http.StatusForbidden, "Forbidden: not a member of this workspace")
 		return
 	}
+	// Lecture du message source : le même contrôle que messages.get. Un refus ne retire que la phrase et l'identifiant.
+	_, actor, errLecture := a.authz.Authorize(ctx, ws, domain.PermissionResourceMessageHistory, domain.PermissionTypeRead)
+	peutLire := errLecture == nil && actor.Kind == "humain" && (user == nil || user.Type != domain.UserTypeAPIKey)
 	db, err := a.repo.GetConnection(ctx, ws)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "espace indisponible")
@@ -66,15 +86,14 @@ func (a *api) lire(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"opposition": nil})
 		return
 	}
-	phrase, err := a.box.OpenText(ws, row.PhraseChiffree)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "phrase illisible")
-		return
+	phrase := ""
+	if peutLire {
+		if phrase, err = a.box.OpenText(ws, row.PhraseChiffree); err != nil {
+			writeErr(w, http.StatusInternalServerError, "phrase illisible")
+			return
+		}
 	}
-	writeJSON(w, map[string]any{"opposition": oppositionJSON{
-		Email: row.Email, Active: row.AnnuleeAt == nil, OpposedAt: row.OpposedAt, MessageID: row.SourceMessageID,
-		Motif: row.Motif, Phrase: phrase, AnnuleeAt: row.AnnuleeAt, AnnuleePar: row.AnnuleePar,
-	}})
+	writeJSON(w, map[string]any{"opposition": projeter(row, phrase, peutLire)})
 }
 
 type annulerRequest struct {

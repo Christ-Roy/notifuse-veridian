@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 303 routes `/api/*`, 316 commandes (202 client, 114 admin), 15 exemptions motivées, 155 outils MCP.
+Chiffres : 305 routes `/api/*`, 316 commandes (202 client, 114 admin), 17 exemptions motivées, 155 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -525,7 +525,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/veridian/adresses-mortes` | `internal/veridian/adressesmortes/capability.go` | exemption : Route interne au cluster (Service k3s), jeton propre à ODH ; 404 par l adresse publique, donc hors de portée d une CLI. Le geste de l opérateur est admin:adresse-morte. Fiche 124. | — |
 | GET | `/api/veridian/automations.dailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:daily-cap` | `automations_daily_cap` |
 | POST | `/api/veridian/automations.setDailyCap` | `internal/veridian/seqcap/handler.go` | `notifuse automation:set-daily-cap` | `automations_set_daily_cap` |
+| POST | `/api/veridian/contacts.annulerOpposition` | `internal/veridian/opposition/capability.go` | exemption : Levée d'une opposition (fiche 131), réservée aux administrateurs de l'espace avec confirmation : console seule. Commande à ajouter dans la CLI distribuée hors dépôt. | — |
 | POST | `/api/veridian/contacts.intake` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:intake` | `contacts_import` |
+| GET | `/api/veridian/contacts.opposition` | `internal/veridian/opposition/capability.go` | exemption : Lecture d'une opposition « ne m'écrivez plus » (fiche 131) : console seule pour l'instant. La CLI distribuée (skill notifuse-cli) vit hors dépôt ; la commande sera ajoutée là-bas avec la vue de la fiche contact. | — |
 | GET POST | `/api/veridian/contacts.providerBreakdown` | `internal/http/veridian_contact_breakdown_handler.go` | `notifuse breakdown` | `contacts_by_provider` |
 | POST | `/api/veridian/contacts.state` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:state` | `contacts_state` |
 | POST | `/api/veridian/csp-report` | `internal/http/veridian_csp_report.go` | exemption : Rapports de violation CSP envoyés par les navigateurs (report-uri, report-to), sans authentification. Rien à commander : se lit dans le journal csp_violation (obs search). VER-265. | — |

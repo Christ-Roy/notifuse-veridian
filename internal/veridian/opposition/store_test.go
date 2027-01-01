@@ -125,3 +125,34 @@ func TestConfig_exigeLePerimetreEtLaDate(t *testing.T) {
 		t.Fatalf("sans date de départ : doit rester éteint (%+v)", c)
 	}
 }
+
+// Effacement : la phrase d'une opposition dont le contact a disparu est vidée, la ligne reste active (un import ne doit pas
+// recontacter la personne). Un contact présent garde sa phrase.
+func TestEffacerPhrases_contactDisparuVidePhrase(t *testing.T) {
+	db := baseOpposition(t)
+	ctx := context.Background()
+	at := time.Now()
+	if _, err := db.ExecContext(ctx, `INSERT INTO contacts (email, created_at, updated_at) VALUES ('present@x.test', now(), now())`); err != nil {
+		t.Fatalf("contact de test : %v", err)
+	}
+	for _, e := range []string{"disparu@x.test", "present@x.test"} {
+		if _, err := Record(ctx, db, e, "m-"+e, MotifNePlusEcrire, "phrase-"+e, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := EffacerPhrasesOrphelines(ctx, db)
+	if err != nil || n != 1 {
+		t.Fatalf("vidées = %d, attendu 1 (err %v)", n, err)
+	}
+	gone, _ := Get(ctx, db, "disparu@x.test")
+	if gone.PhraseChiffree != "" {
+		t.Fatal("phrase du contact disparu encore présente")
+	}
+	if ok, _ := Active(ctx, db, "disparu@x.test"); !ok {
+		t.Fatal("l'opposition doit rester active après effacement de la phrase")
+	}
+	kept, _ := Get(ctx, db, "present@x.test")
+	if kept.PhraseChiffree != "phrase-present@x.test" {
+		t.Fatal("la phrase d'un contact présent ne doit pas être touchée")
+	}
+}

@@ -38,3 +38,20 @@ func TestAPI_lireExigeLEspaceEtLeContact(t *testing.T) {
 		t.Fatalf("sans espace : code %d", rec.Code)
 	}
 }
+
+// Visibilité de la phrase : sans droit de lecture du message source (ou pour une clé d'API), seuls le statut, la date et
+// le motif sortent. Si la projection laissait fuiter la phrase, ce test rougit.
+func TestProjeter_phraseSeulementPourQuiLitLeMessage(t *testing.T) {
+	r := &Row{Email: "a@x.test", SourceMessageID: "msg-7", Motif: MotifNePlusEcrire, PhraseChiffree: "chiffre"}
+	sans := projeter(r, "Ne me contactez plus", false)
+	if sans.Phrase != "" || sans.MessageID != "" {
+		t.Fatalf("sans droit de lecture : phrase ou message fuient : %+v", sans)
+	}
+	if !sans.Active || sans.Motif != MotifNePlusEcrire {
+		t.Fatalf("statut et motif doivent rester visibles : %+v", sans)
+	}
+	avec := projeter(r, "Ne me contactez plus", true)
+	if avec.Phrase != "Ne me contactez plus" || avec.MessageID != "msg-7" {
+		t.Fatalf("avec droit de lecture : %+v", avec)
+	}
+}

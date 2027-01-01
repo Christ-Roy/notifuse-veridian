@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
+	"github.com/Notifuse/notifuse/internal/veridian/mailbox/mailapi"
 	mailboxmodule "github.com/Notifuse/notifuse/internal/veridian/mailbox/module"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
+	"github.com/Notifuse/notifuse/internal/veridian/standing"
 )
 
 // Capacité opposition (fiche 131) : routes de lecture et d'annulation (toujours branchées, sans effet tant qu'aucune
@@ -50,21 +52,22 @@ func wire(h platform.Host) error {
 		return nil // assemblage de test
 	}
 	box := mailboxmodule.NewStore(repo)
-	api := &api{repo: repo, box: box, auth: h.AuthService(), logger: h.Logger()}
+	api := &api{repo: repo, box: box, auth: h.AuthService(), logger: h.Logger(),
+		authz: mailapi.DomainAuthorizer{Auth: h.AuthService(), Standing: &standing.Store{DB: h.DB()}}}
 	requireAuth := h.RequireAuth()
 	h.Mux().Handle("GET /api/veridian/contacts.opposition", requireAuth(http.HandlerFunc(api.lire)))
 	h.Mux().Handle("POST /api/veridian/contacts.annulerOpposition", requireAuth(http.HandlerFunc(api.annuler)))
 
+	// Le worker tourne toujours : il efface les phrases des contacts disparus (Pass), même détection éteinte.
+	// La détection elle-même ne touche que le périmètre allumé (Config.Covers).
 	cfg, err := ConfigFromEnv(os.Getenv)
 	if err != nil {
 		h.Logger().WithField("error", err.Error()).Warn("Opposition : détection éteinte")
-		return nil
-	}
-	if !cfg.Enabled {
-		return nil
 	}
 	worker = &Worker{WS: repo, List: repo.List, Reader: boxReader{m: box}, Config: cfg, Log: h.Logger()}
-	h.Logger().WithField("since", cfg.Since.Format(time.RFC3339)).Info("Opposition : détection câblée (leader seulement)")
+	if cfg.Enabled {
+		h.Logger().WithField("since", cfg.Since.Format(time.RFC3339)).Info("Opposition : détection câblée (leader seulement)")
+	}
 	return nil
 }
 

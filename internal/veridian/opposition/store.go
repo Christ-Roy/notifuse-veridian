@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -24,7 +25,7 @@ type Row struct {
 // Active dit si le contact a une opposition non annulée dans l'espace.
 func Active(ctx context.Context, db *sql.DB, email string) (bool, error) {
 	var one int
-	err := db.QueryRowContext(ctx, `SELECT 1 FROM veridian_contact_opposition WHERE contact_email = $1 AND annulee_at IS NULL LIMIT 1`, email).Scan(&one)
+	err := db.QueryRowContext(ctx, `SELECT 1 FROM veridian_contact_opposition WHERE contact_email = $1 AND annulee_at IS NULL LIMIT 1`, strings.ToLower(strings.TrimSpace(email))).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -80,4 +81,19 @@ func Annuler(ctx context.Context, db *sql.DB, email, par string, at time.Time) (
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// EffacerPhrasesOrphelines vide la phrase gardée des oppositions dont le contact n'existe plus dans l'espace (effacement
+// demandé, contact supprimé). La LIGNE reste : sans elle, un import recontacterait la personne. Pas de déclencheur sur
+// contacts (verrou DDL sur la table partagée) : le worker balaie à chaque tour, par lots. Rend le nombre de lignes vidées.
+func EffacerPhrasesOrphelines(ctx context.Context, db *sql.DB) (int64, error) {
+	res, err := db.ExecContext(ctx, `UPDATE veridian_contact_opposition o SET phrase_chiffree = ''
+		WHERE o.contact_email IN (
+			SELECT o2.contact_email FROM veridian_contact_opposition o2
+			WHERE o2.phrase_chiffree <> '' AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = o2.contact_email)
+			LIMIT 500)`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }

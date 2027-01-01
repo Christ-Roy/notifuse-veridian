@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/database"
-	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 )
 
@@ -123,5 +123,18 @@ func TestChecker_oppositionPrimeEtSeLeve(t *testing.T) {
 	}
 	if got, err := c.Suppressed(ctx, "ws", email); err != nil || got != "" {
 		t.Fatalf("après levée, plus aucune raison attendue : %q err=%v", got, err)
+	}
+}
+
+// Adresse en majuscules : l'opposition posée en minuscules (lower(contact_email)) bloque aussi la lecture en majuscules.
+func TestChecker_oppositionInsensibleALaCasse(t *testing.T) {
+	db := workspaceDB(t)
+	ctx := context.Background()
+	c := Checker{WS: oneDB{db: db}}
+	if _, err := opposition.Record(ctx, db, "casse@example.test", "msg-2", opposition.MotifNePlusEcrire, "x", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Suppressed(ctx, "ws", "Casse@Example.TEST"); err != nil || got != "opposed" {
+		t.Fatalf("attendu opposed en majuscules : %q err=%v", got, err)
 	}
 }

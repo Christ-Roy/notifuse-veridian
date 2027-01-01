@@ -7,8 +7,8 @@ import (
 
 // Jeu inventé (aucune donnée réelle). Chaque cas : la phrase de l'expéditeur, et si elle doit être une opposition.
 var cas = []struct {
-	nom    string
-	texte  string
+	nom     string
+	texte   string
 	attendu bool
 }{
 	// Oppositions explicites (doivent être reconnues).
@@ -119,12 +119,12 @@ func TestDetect_jeu(t *testing.T) {
 func TestDetect_citationNeCompteJamais(t *testing.T) {
 	pied := "Vous recevez ce message car vous êtes dans notre liste. Se désinscrire : cliquez ici. Ne plus recevoir nos envois : ne m'écrivez plus."
 	cas := map[string]string{
-		"cite_avec_chevron": "Merci pour ces précisions.\n\nLe mar. 5 janv. 2027 à 10:00, Robert <r@veridian.invalid> a écrit :\n> " + pied,
-		"cite_sans_chevron": "Merci, on regarde.\n\nLe mar. 5 janv. 2027 à 10:00, Robert <r@veridian.invalid> a écrit :\n" + pied,
-		"en_tete_transfert": "Bien reçu.\n\nDe : Robert <r@veridian.invalid>\nEnvoyé : mardi 5 janvier 2027\nObjet : offre\n" + pied,
+		"cite_avec_chevron":  "Merci pour ces précisions.\n\nLe mar. 5 janv. 2027 à 10:00, Robert <r@veridian.invalid> a écrit :\n> " + pied,
+		"cite_sans_chevron":  "Merci, on regarde.\n\nLe mar. 5 janv. 2027 à 10:00, Robert <r@veridian.invalid> a écrit :\n" + pied,
+		"en_tete_transfert":  "Bien reçu.\n\nDe : Robert <r@veridian.invalid>\nEnvoyé : mardi 5 janvier 2027\nObjet : offre\n" + pied,
 		"separateur_outlook": "Pas intéressés.\n\n________________________________\n" + pied,
-		"signature":         "Pas intéressés.\n-- \n" + pied,
-		"message_origine":   "Pas intéressés.\n-----Original Message-----\n" + pied,
+		"signature":          "Pas intéressés.\n-- \n" + pied,
+		"message_origine":    "Pas intéressés.\n-----Original Message-----\n" + pied,
 	}
 	for nom, texte := range cas {
 		if v := Detect(texte); v.Oppose {

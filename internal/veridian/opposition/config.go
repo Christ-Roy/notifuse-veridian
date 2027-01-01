@@ -7,10 +7,11 @@ import (
 )
 
 // Réglages (éteint par défaut) :
-//   VERIDIAN_OPPOSITION=on                       allume la détection (sans lui : rien ne s'allume)
-//   VERIDIAN_OPPOSITION_WORKSPACES=id,x*,*       espaces couverts (ids, préfixes « x* », ou « * »)
-//   VERIDIAN_OPPOSITION_DEPUIS=2027-01-15        seules les réponses reçues à partir de cette date sont examinées
-//                                                (aucun rattrapage des réponses passées). Obligatoire.
+//
+//	VERIDIAN_OPPOSITION=on                       allume la détection (sans lui : rien ne s'allume)
+//	VERIDIAN_OPPOSITION_WORKSPACES=id,x*,*       espaces couverts (ids, préfixes « x* », ou « * »)
+//	VERIDIAN_OPPOSITION_DEPUIS=2027-01-15        seules les réponses reçues à partir de cette date sont examinées
+//	                                             (aucun rattrapage des réponses passées). Obligatoire.
 const (
 	envMode   = "VERIDIAN_OPPOSITION"
 	envSpaces = "VERIDIAN_OPPOSITION_WORKSPACES"

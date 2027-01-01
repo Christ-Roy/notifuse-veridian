@@ -19,7 +19,13 @@ pour **tout l'espace** (toutes les listes, toutes les séquences, campagnes et r
 - Levée : `POST /api/veridian/contacts.annulerOpposition` (`confirme: true`, administrateur de l'espace, jamais une clé
   d'API). Trace : `annulee_at`, `annulee_par`. Annuler ne relance aucun envoi. Une NOUVELLE réponse rouvre le blocage
   (l'annulation précédente disparaît avec elle : seule la dernière opposition est gardée).
-- Lecture : `GET /api/veridian/contacts.opposition?workspace_id=&email=` (tout membre de l'espace).
+- Lecture : `GET /api/veridian/contacts.opposition?workspace_id=&email=`. Statut, date et motif : tout membre de l'espace.
+  Phrase et `message_id` : seulement si la personne peut lire le message (`message_history:read`, même contrôle que
+  `messages.get`) et n'est pas une clé d'API. Sinon la phrase n'est pas rendue.
+- Effacement : quand un contact disparaît (suppression physique, `DeleteContact`), le worker vide la phrase gardée des
+  oppositions orphelines, sur tous les espaces, détection allumée ou non. La LIGNE reste (un import ne doit pas recontacter
+  la personne). Pas de déclencheur sur `contacts` : verrou DDL sur la table partagée. Délai : un tour du worker (une minute).
+- Casse : Record écrit `lower(contact_email)`, la garde et le store normalisent en minuscules.
 - Sans réglage, rien ne s'allume : la détection est éteinte. La garde et les routes sont toujours branchées mais ne
   trouvent rien tant qu'aucune opposition n'existe.
 
@@ -35,7 +41,7 @@ Relire les réponses `reply_human` antérieures au déploiement, par lots, en ne
 et `opposition_verifiee_at`, après une lecture complète du périmètre par clé (contact_email). À relire par Robert avant.
 
 ## Preuves
-- Jeu inventé de 90 phrases (`detect_test.go`) : oppositions, refus simples, cas douteux, positifs contenant « stop » ou
+- Jeu inventé de plus de 80 cas (`detect_test.go`) : oppositions, refus simples, cas douteux, positifs contenant « stop » ou
   « désinscri », citations de notre pied. Les faux positifs et négatifs sont listés dans le rapport de livraison.
 - Garde testée sur base réelle (`suppression_test.go`, `TestChecker_oppositionPrimeEtSeLeve`).
 - Store et configuration (`store_test.go`) ; worker avec faux lecteur (`worker_test.go`).

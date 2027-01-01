@@ -76,7 +76,11 @@ func (w *Worker) Pass(ctx context.Context) int {
 		if ctx.Err() != nil {
 			return total
 		}
-		if ws == nil || ws.ID == "" || !w.Config.Covers(ws.ID) {
+		if ws == nil || ws.ID == "" {
+			continue
+		}
+		w.effacer(ctx, ws.ID)
+		if !w.Config.Covers(ws.ID) {
 			continue
 		}
 		n, err := w.workspace(ctx, ws.ID)
@@ -89,6 +93,18 @@ func (w *Worker) Pass(ctx context.Context) int {
 		}
 	}
 	return total
+}
+
+// effacer vide les phrases des contacts disparus (toujours, détection allumée ou non). Un échec se journalise et se reprend au tour suivant.
+func (w *Worker) effacer(ctx context.Context, ws string) {
+	db, err := w.WS.GetConnection(ctx, ws)
+	if err != nil {
+		w.Log.WithField("workspace_id", ws).WithField("error", err.Error()).Error("Opposition : effacement non abouti")
+		return
+	}
+	if _, err := EffacerPhrasesOrphelines(ctx, db); err != nil {
+		w.Log.WithField("workspace_id", ws).WithField("error", err.Error()).Error("Opposition : effacement non abouti")
+	}
 }
 
 func (w *Worker) now() time.Time {

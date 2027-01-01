@@ -36,13 +36,13 @@ func (l *lecteurFaux) Seal(_ string, plain string) (string, error) {
 
 type journalNul struct{}
 
-func (journalNul) WithField(string, interface{}) logger.Logger        { return journalNul{} }
-func (journalNul) WithFields(map[string]interface{}) logger.Logger    { return journalNul{} }
-func (journalNul) Info(string)                                        {}
-func (journalNul) Warn(string)                                        {}
-func (journalNul) Error(string)                                       {}
-func (journalNul) Debug(string)                                       {}
-func (journalNul) Fatal(string) {}
+func (journalNul) WithField(string, interface{}) logger.Logger     { return journalNul{} }
+func (journalNul) WithFields(map[string]interface{}) logger.Logger { return journalNul{} }
+func (journalNul) Info(string)                                     {}
+func (journalNul) Warn(string)                                     {}
+func (journalNul) Error(string)                                    {}
+func (journalNul) Debug(string)                                    {}
+func (journalNul) Fatal(string)                                    {}
 
 func espaces(ids ...string) func(context.Context) ([]*domain.Workspace, error) {
 	return func(context.Context) ([]*domain.Workspace, error) {

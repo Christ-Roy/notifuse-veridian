@@ -11,6 +11,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync/atomic"
 
 	"github.com/Notifuse/notifuse/internal/service/queue"
@@ -55,7 +56,7 @@ func (c Checker) Suppressed(ctx context.Context, workspaceID, email string) (str
 		return "", err
 	}
 	// Fiche 131 : une opposition (« ne m'écrivez plus ») prime sur tout, et ne se lève que par une personne.
-	if opposed, err := opposition.Active(ctx, db, email); err != nil || opposed {
+	if opposed, err := opposition.Active(ctx, db, strings.ToLower(strings.TrimSpace(email))); err != nil || opposed {
 		if err != nil {
 			return "", err
 		}
