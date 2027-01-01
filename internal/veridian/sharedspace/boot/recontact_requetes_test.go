@@ -7,10 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/database"
@@ -177,13 +179,20 @@ func TestIndex_PlanBaseDediee(t *testing.T) {
 	verifierPlan(t, db, "base dédiée")
 }
 
-// Base partagée : la même requête, lue par le rôle applicatif (RLS active, contexte de l'espace).
+// Base partagée : la même requête, lue par le rôle applicatif (RLS active, réglage de l'espace).
 func TestIndex_PlanBaseePartagee(t *testing.T) {
 	m := monter(t)
 	const ws = "plan-partage"
 	m.naitre(t, ws)
 	insererMessages(t, m.admin, ws)
-	conn, err := m.espace.GetConnection(context.Background(), ws)
+	// Hors de la porte, qui refuse EXPLAIN : même rôle, même espace, donc même plan, séparation comprise.
+	tx, err := m.admin.Begin()
 	require.NoError(t, err)
-	verifierPlan(t, conn, "base partagée")
+	defer func() { _ = tx.Rollback() }()
+	for _, reglage := range []string{`SET LOCAL ROLE ` + pq.QuoteIdentifier(os.Getenv("VERIDIAN_SHARED_DB_USER")), `SET LOCAL app.workspace_id = '` + ws + `'`} {
+		_, err := tx.Exec(reglage)
+		require.NoError(t, err)
+	}
+	require.Contains(t, planDe(t, tx, recontact.RequeteListe(), "'2027-01-01'", "200"), "app.workspace_id", "la séparation entre dans le plan")
+	verifierPlan(t, tx, "base partagée")
 }

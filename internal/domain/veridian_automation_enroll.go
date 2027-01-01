@@ -27,14 +27,14 @@ type VeridianEnrollContactsRequest struct {
 // VeridianEnrollResult reports the outcome for a single contact email.
 type VeridianEnrollResult struct {
 	Email  string `json:"email"`
-	Status string `json:"status"` // "enrolled", "already_active", or "error"
+	Status string `json:"status"` // "enrolled", "already_active", "already_done" (séquence « une seule fois » déjà suivie) ou "error"
 	Error  string `json:"error,omitempty"`
 }
 
 // VeridianEnrollContactsResponse aggregates the per-contact outcomes.
 type VeridianEnrollContactsResponse struct {
 	Enrolled int                    `json:"enrolled"`      // newly enrolled contacts
-	Skipped  int                    `json:"skipped"`       // already active (idempotent no-op)
+	Skipped  int                    `json:"skipped"`       // already active or already done (no-op)
 	Failed   int                    `json:"failed"`        // per-contact errors
 	Results  []VeridianEnrollResult `json:"results"`       // one entry per requested email
 }
