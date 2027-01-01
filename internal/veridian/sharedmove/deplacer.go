@@ -417,12 +417,14 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 }
 
 // degeler lève le gel. Ordre (le même verrou que le gel, pour qu'aucune prise en charge ne soit possible pendant) :
-//  a. transaction qui tient LOCK TABLE email_queue IN SHARE ROW EXCLUSIVE MODE, sur une session remise en écriture ;
-//  b. ALTER DATABASE … RESET default_transaction_read_only, par une autre session en écriture ;
-//  c. coupure de TOUTES les autres sessions de la base : une session ouverte pendant le gel garde son réglage de
-//     lecture seule à l'ouverture, et ne doit plus servir (un MarkAsSent sur elle échouerait, et la ligne resterait
-//     « processing », donc repartirait deux minutes plus tard) ;
-//  d. relâchement du verrou.
+//
+//	a. transaction qui tient LOCK TABLE email_queue IN SHARE ROW EXCLUSIVE MODE, sur une session remise en écriture ;
+//	b. ALTER DATABASE … RESET default_transaction_read_only, par une autre session en écriture ;
+//	c. coupure de TOUTES les autres sessions de la base : une session ouverte pendant le gel garde son réglage de
+//	   lecture seule à l'ouverture, et ne doit plus servir (un MarkAsSent sur elle échouerait, et la ligne resterait
+//	   « processing », donc repartirait deux minutes plus tard) ;
+//	d. relâchement du verrou.
+//
 // LeverGelsExpires et la commande publique passent par cette fonction.
 func degeler(ctx context.Context, admin *sql.DB, nom string) error {
 	var err error
