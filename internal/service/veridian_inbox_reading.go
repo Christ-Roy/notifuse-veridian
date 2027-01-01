@@ -39,4 +39,10 @@ func (s *veridianEmailProfileOverviewService) attachInboxReading(ctx context.Con
 	for i := range overview.GlobalInboxes {
 		read(&overview.GlobalInboxes[i])
 	}
+	for i := range overview.Profiles {
+		p := &overview.Profiles[i]
+		if in := workspace.GetIntegrationByID(p.IntegrationID); in != nil {
+			p.Replies, p.RepliesCheckedAt = domain.VeridianProfileReplies(&in.EmailProvider, p.ReturnInbox, overview.GlobalInboxes, now)
+		}
+	}
 }

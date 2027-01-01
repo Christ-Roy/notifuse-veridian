@@ -38,7 +38,7 @@ var readTools = []tool{
 		Method: http.MethodGet, Path: "/api/veridian/mail.threads.get", Props: map[string]any{"thread_id": str("fil"), "contact_email": str("adresse du contact (facultatif)")}, Required: []string{"thread_id"}, Compact: compactMessage},
 	{Name: "mail_threads", Description: "Conversations d'un contact.", Resource: domain.PermissionResourceMessageHistory, Method: http.MethodGet, Path: "/api/veridian/mail.threads.list", Paginated: true,
 		Props: map[string]any{"contact_email": str("adresse du contact"), "limit": num("nombre de fils")}, Required: []string{"contact_email"}},
-	{Name: "mail_priorities", Description: "Reponses de prospects non traitees, hors auto-reponses, triees par interet (achat, rdv, devis d'abord ; refus en bas) : contact, objet, extrait, label, score, lien vers le fil, et origine (notre envoi auquel elles repondent : adresse, objet, date, lien). Lecture seule.",
+	{Name: "mail_priorities", Description: "Reponses de prospects non traitees, hors auto-reponses, triees par interet (achat, rdv, devis d'abord ; refus en bas) : contact, objet, extrait, label, score, lien vers le fil, et origine (notre envoi auquel elles repondent : adresse, objet, date, lien, automation_id de la sequence). Lecture seule.",
 		Resource: domain.PermissionResourceMessageHistory, Method: http.MethodGet, Path: "/api/veridian/mail.priorities", Paginated: true,
 		Props: map[string]any{"limit": num("nombre de lignes (defaut 50, max 200)"), "cursor": str("next_cursor de l'appel precedent"), "mailbox": str("boite (mailboxes_list)"), "since": str("depuis (RFC 3339)"), "until": str("jusqu'a (RFC 3339)")}},
 

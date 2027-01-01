@@ -207,7 +207,7 @@ func TestProspect_PerimetreEtOrigine(t *testing.T) {
 		t.Errorf("tout : %d, attendu 3", len(tout))
 	}
 	for _, m := range defaut {
-		if m.ID == "p-lie" && (m.Origine == nil || m.Origine.ID != "env-1" || m.Origine.Mode != "lien") {
+		if m.ID == "p-lie" && (m.Origine == nil || m.Origine.ID != "env-1" || m.Origine.Mode != "lien" || m.Origine.AutomationID != "auto-test") {
 			t.Errorf("origine de p-lie : %+v, attendu env-1 par lien", m.Origine)
 		}
 		if m.ID == "p-other" && m.Origine != nil {
@@ -348,9 +348,9 @@ func TestProspect_OrigineParReference(t *testing.T) {
 func TestProspect_OrigineIdentiteDansDeuxEspaces(t *testing.T) {
 	sA, dbA := testStore(t) // espace qui reçoit (robertbrunon)
 	_, dbB := testStore(t)  // espace qui a envoyé (greenbeamcraft)
-	if _, err := dbB.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, message_id)
+	if _, err := dbB.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, message_id, link)
 		VALUES ('68099f93-envoi', 'out', 'sent', 't-vin', 'info@vin-saintchinian.com', 'jean-claude.benard@messagerie-nord-776.fr',
-		'Re: Cave de Saint Chinian : un graveur laser à Sèvres ?', '2026-11-19T13:26:40Z', '<c4569e27-accd-4e73-8028-8ebfb1b3e382@messagerie-nord-776.fr>')`); err != nil {
+		'Re: Cave de Saint Chinian : un graveur laser à Sèvres ?', '2026-11-19T13:26:40Z', '<c4569e27-accd-4e73-8028-8ebfb1b3e382@messagerie-nord-776.fr>', '{"automation_id":"ailleurs"}')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := dbA.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, to_addrs, in_reply_to, prospect)
@@ -373,6 +373,9 @@ func TestProspect_OrigineIdentiteDansDeuxEspaces(t *testing.T) {
 	}
 	if o == nil || o.Mode != "reference" || o.ID != "68099f93-envoi" || o.Subject == "" || o.OccurredAt.IsZero() {
 		t.Fatalf("origine (cas réel) : %+v, attendu mode reference avec l'envoi du second espace", o)
+	}
+	if o.AutomationID != "" {
+		t.Errorf("séquence d'un autre espace rendue : %q", o.AutomationID)
 	}
 }
 

@@ -82,7 +82,10 @@ type VeridianEmailProfileOverview struct {
 	ReplyForward *VeridianReplyForwardOverview `json:"reply_forward"`
 	// ReturnInbox : boîte IMAP liée au profil (nil = aucun lien).
 	ReturnInbox *VeridianOverviewInbox `json:"return_inbox"`
-	Plan        VeridianEffectivePlan  `json:"plan"`
+	// Replies : les réponses à ce profil sont-elles lues ? read, checking, failing, none (veridian_profile_replies.go). Absent = non mesuré.
+	Replies          string                `json:"replies,omitempty"`
+	RepliesCheckedAt *time.Time            `json:"replies_checked_at"`
+	Plan             VeridianEffectivePlan `json:"plan"`
 }
 
 type VeridianEmailProfilesOverviewTotals struct {

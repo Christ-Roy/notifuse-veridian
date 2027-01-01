@@ -56,8 +56,8 @@ func TestCompact(t *testing.T) {
 	out := string(compactAutomations([]byte(`{"total":1,"automations":[{"id":"a","name":"A","status":"live","trigger_sql":"SECRET","nodes":[{"x":1},{"x":2}],"stats":{"enrolled":3}}]}`)))
 	assert.JSONEq(t, `{"total":1,"automations":[{"id":"a","name":"A","status":"live","nodes_count":2,"stats":{"enrolled":3}}]}`, out)
 	assert.JSONEq(t, `{"segments":[{"id":"s","users_count":4}]}`, string(compactSegments([]byte(`{"segments":[{"id":"s","users_count":4,"tree":{"a":1},"generated_sql":"x"}]}`))))
-	q := string(compactQuota([]byte(`{"date":"j","profiles":[{"name":"p","return_inbox":{"host":"h"},"plan":{"daily_cap_today":50,"sent_today":12,"remaining_today":38,"classes":[{"class":"ovh","sent_today":12,"daily_cap":40,"remaining":28,"rate_per_min":1},{"class":"free","sent_today":0}]}},{"name":"sans plan"}]}`)))
-	assert.JSONEq(t, `{"date":"j","profiles":[{"name":"p","plan":{"daily_cap_today":50,"sent_today":12,"remaining_today":38,"classes_sent_today":[{"class":"ovh","sent_today":12,"daily_cap":40,"remaining":28}]}},{"name":"sans plan"}]}`, q)
+	q := string(compactQuota([]byte(`{"date":"j","profiles":[{"name":"p","return_inbox":{"host":"h"},"replies":"read","replies_checked_at":null,"plan":{"daily_cap_today":50,"sent_today":12,"remaining_today":38,"classes":[{"class":"ovh","sent_today":12,"daily_cap":40,"remaining":28,"rate_per_min":1},{"class":"free","sent_today":0}]}},{"name":"sans plan"}]}`)))
+	assert.JSONEq(t, `{"date":"j","profiles":[{"name":"p","replies":"read","replies_checked_at":null,"plan":{"daily_cap_today":50,"sent_today":12,"remaining_today":38,"classes_sent_today":[{"class":"ovh","sent_today":12,"daily_cap":40,"remaining":28}]}},{"name":"sans plan"}]}`, q)
 	for _, odd := range []string{`pas du json`, `{"profiles":"x"}`, `[]`} {
 		assert.Equal(t, odd, string(compactQuota([]byte(odd))), "forme inattendue : rendue telle quelle")
 	}

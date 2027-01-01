@@ -87,7 +87,7 @@ func (s *Store) originesOf(ctx context.Context, ws string, db *sql.DB, ids []str
 	if len(sentIDs) == 0 {
 		return out, s.setIdentityOrigines(ctx, ws, db, ids, out)
 	}
-	srows, err := db.QueryContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message WHERE id = ANY($1)`, pq.Array(sentIDs))
+	srows, err := db.QueryContext(ctx, `SELECT id, from_addr, subject, occurred_at, COALESCE(link->>'automation_id', '') FROM veridian_mail_message WHERE id = ANY($1)`, pq.Array(sentIDs))
 	if err != nil {
 		return nil, fmt.Errorf("envois d'origine: %w", err)
 	}
@@ -95,7 +95,7 @@ func (s *Store) originesOf(ctx context.Context, ws string, db *sql.DB, ids []str
 	byID := map[string]Origine{}
 	for srows.Next() {
 		var o Origine
-		if err := srows.Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt); err != nil {
+		if err := srows.Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt, &o.AutomationID); err != nil {
 			return nil, err
 		}
 		byID[o.ID] = o
@@ -135,7 +135,7 @@ func (s *Store) setIdentityOrigines(ctx context.Context, ws string, db *sql.DB, 
 		if prev, ok := out[id]; ok && prev.Mode != "dernier_envoi" {
 			continue
 		}
-		if o, ok := s.referenceOrigine(ctx, db, id, h.owners); ok {
+		if o, ok := s.referenceOrigine(ctx, ws, db, id, h.owners); ok {
 			out[id] = o
 			continue
 		}
@@ -149,7 +149,7 @@ func (s *Store) setIdentityOrigines(ctx context.Context, ws string, db *sql.DB, 
 // referenceOrigine retrouve notre message d'origine : son Message-ID est cité par In-Reply-To ou References du mail reçu,
 // et il est dans un des espaces qui déclarent l'identité. Le Message-ID est stocké avec ses chevrons (forme RFC) ou sous
 // la forme interne « <espace>_<uuid> » : les deux sont cherchés. Absent : false (le mode identité reste).
-func (s *Store) referenceOrigine(ctx context.Context, db *sql.DB, id string, owners []string) (Origine, bool) {
+func (s *Store) referenceOrigine(ctx context.Context, ws string, db *sql.DB, id string, owners []string) (Origine, bool) {
 	var inReply sql.NullString
 	var refs pq.StringArray
 	if err := db.QueryRowContext(ctx, `SELECT in_reply_to, references_ids FROM veridian_mail_message WHERE id = $1`, id).Scan(&inReply, &refs); err != nil {
@@ -166,11 +166,14 @@ func (s *Store) referenceOrigine(ctx context.Context, db *sql.DB, id string, own
 		}
 		forms := append(append([]string{}, cands...), storedFormsOf(owner, cands)...)
 		var o Origine
-		err = odb.QueryRowContext(ctx, `SELECT id, from_addr, subject, occurred_at FROM veridian_mail_message
+		err = odb.QueryRowContext(ctx, `SELECT id, from_addr, subject, occurred_at, COALESCE(link->>'automation_id', '') FROM veridian_mail_message
 			WHERE direction = 'out' AND kind = 'sent' AND message_id = ANY($1)
-			ORDER BY occurred_at DESC LIMIT 1`, pq.Array(forms)).Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt)
+			ORDER BY occurred_at DESC LIMIT 1`, pq.Array(forms)).Scan(&o.ID, &o.From, &o.Subject, &o.OccurredAt, &o.AutomationID)
 		if err == nil {
 			o.Mode = "reference"
+			if owner != ws {
+				o.AutomationID = "" // la séquence d'un autre espace ne veut rien dire ici
+			}
 			return o, true
 		}
 	}

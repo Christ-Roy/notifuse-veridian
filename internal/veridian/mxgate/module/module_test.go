@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 )
@@ -35,6 +37,29 @@ func TestReadSettings(t *testing.T) {
 		if _, err := ReadSettings(env(m)); err == nil {
 			t.Fatalf("%v accepté", m)
 		}
+	}
+}
+
+type hoteMinimal struct{ platform.Host }
+
+type depotMinimal struct{ domain.WorkspaceRepository }
+
+func (hoteMinimal) WorkspaceRepository() domain.WorkspaceRepository { return depotMinimal{} }
+
+// Les domaines reçus sont annoncés au reste de l'app : un profil dont l'expéditeur y est se sait lu (emailProfiles.overview, champ replies).
+func TestWire_AnnonceLesDomainesRecus(t *testing.T) {
+	t.Setenv("VERIDIAN_MX_DOMAINS", "recu.fr=espace")
+	t.Setenv("VERIDIAN_MX_HOST", "mx.test")
+	t.Cleanup(func() { domain.SetVeridianReceivedDomains(nil); server, settings = nil, Settings{} })
+	p := &domain.EmailProvider{Senders: []domain.EmailSender{{Email: "a@recu.fr"}}}
+	if s, _ := domain.VeridianProfileReplies(p, nil, nil, time.Now()); s != domain.VeridianRepliesNone {
+		t.Fatalf("avant le câblage : %q", s)
+	}
+	if err := wire(hoteMinimal{}); err == nil {
+		t.Fatal("un hôte sans limiteur doit être refusé")
+	}
+	if s, _ := domain.VeridianProfileReplies(p, nil, nil, time.Now()); s != domain.VeridianRepliesRead {
+		t.Fatalf("après le câblage : %q", s)
 	}
 }
 

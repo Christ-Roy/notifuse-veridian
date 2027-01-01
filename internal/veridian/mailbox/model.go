@@ -210,6 +210,8 @@ type Origine struct {
 	OccurredAt time.Time `json:"occurred_at"`
 	Mode       string    `json:"mode"`
 	Lien       string    `json:"lien"`
+	// AutomationID : la séquence d'où partait cet envoi. Absent : envoi à la main, campagne, ou envoi d'un autre espace.
+	AutomationID string `json:"automation_id,omitempty"`
 }
 
 type Summary struct {

@@ -46,6 +46,9 @@ func TestAttachInboxReading_LieesEtGlobales(t *testing.T) {
 	svc.attachInboxReading(context.Background(), w, o, now)
 	require.Equal(t, &domain.VeridianInboxReading{State: domain.VeridianInboxReadingRefused, LastOKAt: &old, SendingProfileID: "p", PasswordDiffers: true}, o.Profiles[0].ReturnInbox.Reading)
 	require.Equal(t, domain.VeridianInboxReadingOK, o.GlobalInboxes[0].Reading.State)
+	require.Equal(t, domain.VeridianRepliesFailing, o.Profiles[0].Replies)
+	require.Equal(t, &old, o.Profiles[0].RepliesCheckedAt)
+	require.Empty(t, o.Profiles[1].Replies, "profil absent des réglages : rien n'est affirmé")
 }
 
 func TestAttachInboxReading_ReleveIllisibleNEstJamaisBonne(t *testing.T) {
@@ -53,6 +56,7 @@ func TestAttachInboxReading_ReleveIllisibleNEstJamaisBonne(t *testing.T) {
 	svc := &veridianEmailProfileOverviewService{logger: logger.NewLogger(), inboxSync: inboxSyncStub{err: errors.New("base injoignable")}}
 	svc.attachInboxReading(context.Background(), w, o, time.Now())
 	require.Equal(t, domain.VeridianInboxReadingUnknown, o.Profiles[0].ReturnInbox.Reading.State)
+	require.Equal(t, domain.VeridianRepliesChecking, o.Profiles[0].Replies, "relève illisible : jamais « read »")
 	require.True(t, o.Profiles[0].ReturnInbox.Reading.PasswordDiffers, "la différence se lit dans les réglages, pas dans la relève")
 	require.Equal(t, domain.VeridianInboxReadingUnknown, o.GlobalInboxes[0].Reading.State)
 }

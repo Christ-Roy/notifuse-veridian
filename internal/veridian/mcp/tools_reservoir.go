@@ -70,7 +70,7 @@ var reservoirTools = []tool{
 	{Name: "automations_exit_contact", Description: "Sort un contact d'une sequence : il ne recevra plus la suite.", Resource: domain.PermissionResourceAutomations, Write: true,
 		Method: http.MethodPost, Path: "/api/automations.exitContact", Props: map[string]any{"automation_id": str("id de la sequence"), "email": str("adresse du contact"), "reason": str("raison (facultatif)")}, Required: []string{"automation_id", "email"}},
 
-	{Name: "sending_quota", Description: "Quota d'envoi du jour par profil : plafond, envoyes, restants, ce qui limite, fenetre horaire, alertes.", Resource: domain.PermissionResourceMessageHistory,
+	{Name: "sending_quota", Description: "Quota d'envoi du jour par profil : plafond, envoyes, restants, ce qui limite, fenetre horaire, alertes, et replies : les reponses sont-elles lues (read, checking, failing, none) ? Ne lancer une sequence que sur read.", Resource: domain.PermissionResourceMessageHistory,
 		Method: http.MethodGet, Path: "/api/veridian/emailProfiles.overview", Props: map[string]any{}, Compact: compactQuota},
 	{Name: "sending_stats", Description: "Statistiques de prospection par sequence et par etape : envoyes, en file, reponses, sorties.", Resource: domain.PermissionResourceMessageHistory,
 		Also: []also{readContacts}, Method: http.MethodGet, Path: "/api/veridian/prospection.stats", Props: map[string]any{"since": str("depuis AAAA-MM-JJ"), "until": str("jusqu'a AAAA-MM-JJ")}},
@@ -133,7 +133,10 @@ func compactAutomations(raw []byte) []byte {
 
 func compactQuota(raw []byte) []byte {
 	return compactList(raw, "profiles", func(m map[string]any) map[string]any {
-		out := pick(m, "integration_id", "name", "usage", "in_rotation", "paused", "verified", "senders")
+		out := pick(m, "integration_id", "name", "usage", "in_rotation", "paused", "verified", "senders", "replies")
+		if _, ok := out["replies"]; ok {
+			out["replies_checked_at"] = m["replies_checked_at"] // null compris : « jamais lue » se dit (contrat avec le Hub)
+		}
 		plan, ok := m["plan"].(map[string]any)
 		if !ok {
 			return out

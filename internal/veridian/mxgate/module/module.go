@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/imapgate"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
@@ -135,6 +136,7 @@ func wire(h platform.Host) error {
 		return err
 	}
 	settings = set
+	domain.SetVeridianReceivedDomains(set.Domains)
 	if len(set.Domains) == 0 {
 		return nil
 	}

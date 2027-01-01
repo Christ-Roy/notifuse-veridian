@@ -48,6 +48,20 @@ Une lecture de l'espace (attentes et relèves) par minute au plus, hors verrou. 
 - Un redémarrage n'efface rien : l'attente est en base. Une relance attend donc le prochain cycle rattrapé, même après un changement de chef.
 - Un refus d'une minute, suivi d'une lecture, pose une attente levée au cycle suivant (secondes) : la relance peut attendre ce cycle.
 
+## Dire si les réponses d'un profil sont lues (`replies`)
+
+`emailProfiles.overview` et l'outil `sending_quota` portent, par profil, `replies` et `replies_checked_at` (dernière lecture réussie, null quand Mail reçoit
+lui-même). Le Hub ne laisse lancer que sur `read` (contrat du 01/01/2027). Calcul : `internal/domain/veridian_profile_replies.go`.
+
+| Valeur | Sens |
+|---|---|
+| `read` | boîte lue depuis moins de 2 h, ou expéditeur sur un domaine que Mail reçoit (`VERIDIAN_MX_DOMAINS`), ou Gmail relié au Hub |
+| `checking` | boîte reliée, jamais lue, réglage tout juste changé, ou relève arrêtée sans erreur |
+| `failing` | mot de passe refusé, ou injoignable depuis plus de 2 h |
+| `none` | aucune lecture reliée |
+
+On répond à l'expéditeur : c'est l'adresse par défaut du profil qui compte. Un modèle qui impose un autre `reply_to` n'est pas vu ici.
+
 ## Suite possible (non décidée)
 
 L'état `failing` (boîte injoignable depuis plus de 2 h) n'est pas retenu : une panne réseau ne prouve pas un refus. Ses réponses sont pourtant tout aussi invisibles. Suite possible : retenir au-delà de 24 h de `failing`, avec la même règle de relâche (rattrapage complet avant les relances). Coût : des relances retardées pendant une longue panne réseau. Décision du propriétaire du produit.

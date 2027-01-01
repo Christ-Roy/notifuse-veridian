@@ -74,11 +74,11 @@ composants:
       NOTIFUSE_OUTBOUND_INTERNAL_ALLOW: 127.0.0.1:1025,127.0.0.1:1026,10.43.171.62:1025
       # Fiche 119, étape 2 : chaque connexion à la base d'un espace porte app.workspace_id. Retirer la ligne = retour en arrière.
       VERIDIAN_TENANT_CONTEXT: "on"
-      # Base partagée (fiche 119, étape 4) : les espaces neufs de préproduction y naissent. Retirer VERIDIAN_SHARED_NEW : ils renaissent à part.
+      # Base partagée (fiche 119, étape 4) : les espaces d'essai y naissent, choisis par préfixe comme en production ; un identifiant ordinaire a sa propre base (scripts/e2e/naissance-choisie.py).
       VERIDIAN_SHARED_DB: notifuse_partagee
       VERIDIAN_SHARED_DB_USER: notifuse_app
       VERIDIAN_SHARED_MAX_CONNECTIONS: "20"
-      VERIDIAN_SHARED_NEW: "on"
+      VERIDIAN_SHARED_NEW: "tst*,bpessai*,cnsl*,e2e*"
       NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: hub.staging.veridian.site
       HUB_BASE_URL: https://hub.staging.veridian.site
       # En clair exprès (28/12) : le Secret portait saas-hub.staging, disparu, et aucun événement n'arrivait au Hub (404 sur tous).
