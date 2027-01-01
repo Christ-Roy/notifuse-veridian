@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"time"
 
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/lib/pq"
 )
 
@@ -22,82 +22,16 @@ import (
 var ErrGelInstable = errors.New("gel de l'espace : écritures ou prises en charge encore ouvertes, réessayer")
 
 // GelTableShared : la table de gel, dans la base partagée. Le rôle applicatif la lit, ne l'écrit jamais.
-const GelTableShared = "veridian_espace_gel"
+const GelTableShared = sharedschema.GelTable
 
-// GelStatementsShared : la table et la fonction du déclencheur.
-var GelStatementsShared = []string{
-	`CREATE TABLE IF NOT EXISTS veridian_espace_gel (
-		workspace_id TEXT PRIMARY KEY,
-		depuis       TIMESTAMPTZ NOT NULL DEFAULT now(),
-		outil        TEXT NOT NULL
-	)`,
-	`CREATE OR REPLACE FUNCTION veridian_gel_controle() RETURNS trigger LANGUAGE plpgsql AS $f$
-DECLARE ws TEXT := NULLIF(current_setting('app.workspace_id', true), '');
-BEGIN
-	IF ws IS NULL THEN
-		RETURN NULL; -- pas d'espace dans la session : le propriétaire, la maintenance
-	END IF;
-	PERFORM pg_advisory_xact_lock_shared(hashtextextended('veridian_espace_gel:' || ws, 0));
-	IF EXISTS (SELECT 1 FROM veridian_espace_gel WHERE workspace_id = ws) THEN
-		RAISE EXCEPTION 'espace gelé : réessayer après le déplacement' USING ERRCODE = '25006';
-	END IF;
-	RETURN NULL;
-END $f$`,
-}
-
-// InstallerGelShared pose la table, la fonction et un déclencheur par instruction sur CHAQUE table d'espace de la base
-// partagée (celles qui portent workspace_id). À rejouer après une migration qui crée une table.
+// InstallerGelShared pose le gel (table, fonction, un déclencheur par table d'espace) et la lecture au rôle applicatif.
 func InstallerGelShared(ctx context.Context, owner *sql.DB, appRole string) error {
-	for _, s := range GelStatementsShared {
-		if _, err := owner.ExecContext(ctx, s); err != nil {
-			return fmt.Errorf("gel : %w", err)
-		}
-	}
-	tables, err := Catalogue(ctx, owner)
-	if err != nil {
-		return err
-	}
-	for _, t := range tables {
-		if !t.HasWS {
-			continue
-		}
-		nom := "veridian_gel_" + t.Name
-		if len(nom) > 63 {
-			return fmt.Errorf("gel : nom de déclencheur trop long pour %s", t.Name)
-		}
-		if _, err := owner.ExecContext(ctx, `CREATE OR REPLACE TRIGGER `+pq.QuoteIdentifier(nom)+
-			` BEFORE INSERT OR UPDATE OR DELETE ON `+quoteTable(t.Name)+
-			` FOR EACH STATEMENT EXECUTE FUNCTION veridian_gel_controle()`); err != nil {
-			return fmt.Errorf("gel de %s : %w", t.Name, err)
-		}
-	}
-	if _, err := owner.ExecContext(ctx, `GRANT SELECT ON `+GelTableShared+` TO `+pq.QuoteIdentifier(appRole)); err != nil {
-		return err
-	}
-	return nil
+	return sharedschema.InstallGel(ctx, owner, appRole)
 }
 
 // TablesSansGel rend les tables d'espace qui n'ont pas leur déclencheur de gel (contrôle au catalogue).
 func TablesSansGel(ctx context.Context, db *sql.DB) ([]string, error) {
-	tables, err := Catalogue(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-	var manque []string
-	for _, t := range tables {
-		if !t.HasWS {
-			continue
-		}
-		var ok bool
-		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid
-			WHERE c.relname = $1 AND tg.tgname = $2 AND NOT tg.tgisinternal)`, t.Name, "veridian_gel_"+t.Name).Scan(&ok); err != nil {
-			return nil, err
-		}
-		if !ok {
-			manque = append(manque, t.Name)
-		}
-	}
-	return manque, nil
+	return sharedschema.SansGel(ctx, db)
 }
 
 // PoserGelShared gèle l'espace ws dans la base partagée : verrou exclusif de l'espace (attend les écritures en cours),

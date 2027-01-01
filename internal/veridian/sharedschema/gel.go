@@ -1,0 +1,120 @@
+package sharedschema
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/lib/pq"
+)
+
+// Gel d'un espace dans la base partagée : un déclencheur PAR INSTRUCTION sur chaque table d'espace refuse toute écriture
+// de l'espace gelé (SQLSTATE 25006). Posé par Transform, donc présent sur toute table que la transformation traite.
+// La fonction et la table sont définies ici (et non dans sharedmove) pour que Transform puisse les poser sans cycle.
+
+// GelTable : la table des espaces gelés, dans la base partagée. Le rôle applicatif la lit, ne l'écrit jamais.
+const GelTable = "veridian_espace_gel"
+
+// GelFunction : la fonction du déclencheur.
+const GelFunction = "veridian_gel_controle"
+
+// gelPrefixe : préfixe des noms de déclencheurs de gel (un par table d'espace).
+const gelPrefixe = "veridian_gel_"
+
+var gelStatements = []string{
+	`CREATE TABLE IF NOT EXISTS ` + GelTable + ` (
+		workspace_id TEXT PRIMARY KEY,
+		depuis       TIMESTAMPTZ NOT NULL DEFAULT now(),
+		outil        TEXT NOT NULL
+	)`,
+	`CREATE OR REPLACE FUNCTION ` + GelFunction + `() RETURNS trigger LANGUAGE plpgsql AS $f$
+DECLARE ws TEXT := NULLIF(current_setting('app.workspace_id', true), '');
+BEGIN
+	IF ws IS NULL THEN
+		RETURN NULL; -- pas d'espace dans la session : le propriétaire, la maintenance
+	END IF;
+	PERFORM pg_advisory_xact_lock_shared(hashtextextended('veridian_espace_gel:' || ws, 0));
+	IF EXISTS (SELECT 1 FROM ` + GelTable + ` WHERE workspace_id = ws) THEN
+		RAISE EXCEPTION 'espace gelé : réessayer après le déplacement' USING ERRCODE = '25006';
+	END IF;
+	RETURN NULL;
+END $f$`,
+}
+
+// GelTriggerName : le nom du déclencheur de gel d'une table. Erreur si le nom dépasse la limite PostgreSQL (63).
+func GelTriggerName(table string) (string, error) {
+	nom := gelPrefixe + table
+	if len(nom) > 63 {
+		return "", fmt.Errorf("gel : nom de déclencheur trop long pour %s", table)
+	}
+	return nom, nil
+}
+
+// ensureGel pose la table, la fonction et un déclencheur par instruction sur chaque table donnée. Idempotent.
+func ensureGel(ctx context.Context, q querier, rels []relation) error {
+	for _, s := range gelStatements {
+		if _, err := q.ExecContext(ctx, s); err != nil {
+			return fmt.Errorf("gel : %w", err)
+		}
+	}
+	for _, r := range rels {
+		nom, err := GelTriggerName(r.name)
+		if err != nil {
+			return err
+		}
+		if _, err := q.ExecContext(ctx, `CREATE OR REPLACE TRIGGER `+pq.QuoteIdentifier(nom)+
+			` BEFORE INSERT OR UPDATE OR DELETE ON `+qualified(r.name)+
+			` FOR EACH STATEMENT EXECUTE FUNCTION `+GelFunction+`()`); err != nil {
+			return fmt.Errorf("gel de %s : %w", r.name, err)
+		}
+	}
+	return nil
+}
+
+// SansGel rend les tables d'espace (qui portent workspace_id) qui n'ont PAS leur déclencheur de gel. Vide = conforme.
+func SansGel(ctx context.Context, q querier) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> '`+LedgerTable+`'
+		AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped)
+		AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = '`+gelPrefixe+`' || c.relname
+			AND NOT t.tgisinternal AND t.tgenabled <> 'D' AND (t.tgtype & 1) = 0 AND (t.tgtype & 2) = 2
+			AND t.tgfoid::regproc::text = '`+GelFunction+`')
+		ORDER BY c.relname`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var nom string
+		if err := rows.Scan(&nom); err != nil {
+			return nil, err
+		}
+		out = append(out, nom)
+	}
+	return out, rows.Err()
+}
+
+// InstallGel pose le gel sur les tables d'espace de la base (celles qui portent workspace_id) et donne au rôle applicatif
+// la lecture de la table de gel. À rejouer après une migration qui crée une table d'espace (Transform le fait déjà).
+func InstallGel(ctx context.Context, db *sql.DB, appRole string) error {
+	rels, err := listRelations(ctx, db)
+	if err != nil {
+		return err
+	}
+	var space []relation
+	for _, r := range rels {
+		col, err := workspaceColumn(ctx, db, r.oid)
+		if err != nil {
+			return err
+		}
+		if col.exists {
+			space = append(space, r)
+		}
+	}
+	if err := ensureGel(ctx, db, space); err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, `GRANT SELECT ON `+GelTable+` TO `+pq.QuoteIdentifier(appRole))
+	return err
+}

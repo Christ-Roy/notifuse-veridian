@@ -139,6 +139,9 @@ func Transform(ctx context.Context, db *sql.DB) (*Report, error) {
 	if err := enforceRLS(ctx, tx, rels, rep); err != nil {
 		return nil, err
 	}
+	if err := ensureGel(ctx, tx, rels); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
