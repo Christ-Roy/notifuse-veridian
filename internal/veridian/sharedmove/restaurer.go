@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -144,7 +145,30 @@ func verifierManifeste(m Manifest, bilan Bilan, target []Table) error {
 		return fmt.Errorf("%w : manifeste incohérent (lignes %d, lues %d)", ErrArchive, m.Lignes, bilan.Lignes)
 	}
 	if len(target) != len(bilan.Tables) {
-		return fmt.Errorf("la base d'arrivée a %d tables, l'archive en porte %d", len(target), len(bilan.Tables))
+		// Diagnostic : les noms en écart, pour ne pas deviner.
+		ici := map[string]bool{}
+		for _, t := range target {
+			ici[t.Name] = true
+		}
+		lues := map[string]bool{}
+		for _, r := range bilan.Tables {
+			lues[r.Table] = true
+		}
+		var seuls, absentes []string
+		for n := range ici {
+			if !lues[n] {
+				seuls = append(seuls, n)
+			}
+		}
+		for n := range lues {
+			if !ici[n] {
+				absentes = append(absentes, n)
+			}
+		}
+		sort.Strings(seuls)
+		sort.Strings(absentes)
+		return fmt.Errorf("la base d'arrivée a %d tables, l'archive en porte %d (seulement à l'arrivée : %v ; seulement dans l'archive : %v)",
+			len(target), len(bilan.Tables), seuls, absentes)
 	}
 	for i, mt := range m.Tables {
 		r := bilan.Tables[i]
