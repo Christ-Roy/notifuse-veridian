@@ -150,8 +150,8 @@ de lancer `espace nettoyer` d'abord.
 
 ## Ce qui n'est pas prouvé
 
-Verdict des essais : 86 essais verts sur les trois paquets (`sharedmove`, `sharedschema`, `sharedspace/boot`) au dernier lot
-complet ; les essais d'effacement après ramener (3) passent, et l'essai « ramené puis supprimé » est ROUGE sur le commit
+Verdict des essais, lot `lotV9` (commit `bb2c3aead`) : `sharedmove` 63 verts, 0 rouge ; `sharedschema` 15 verts ; `sharedspace/boot`
+61 verts, 1 saut ; les essais d'effacement après ramener (3) passent, et l'essai « ramené puis supprimé » est ROUGE sur le commit
 d'avant correctif (`90ecdb293` : `known` faux, l'espace n'entre pas au balayage).
 
 - **Retour** : `ramener` prouvé par essais d'outil tué à chaque étape, COMMIT ambigu, aller-retour-aller, voisin qui écrit
