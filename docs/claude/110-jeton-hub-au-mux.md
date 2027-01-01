@@ -40,3 +40,12 @@ claim ni liste reste refusé sur les routes admin (test).
 - Le Hub ne sert pas encore l'échange RFC 8693 en prod (VER-282) : aucun JWT réel ne traverse encore ce chemin.
 - Question au Hub : le claim `veridian_role` figure-t-il dans les JWT d'app émis (deux JWT décodés, un admin, un ordinaire) ?
 - Comptes de service : refusés 403 tant que le Hub ne sert pas `client_credentials` (contrat §6.2).
+
+## Une porte qui vérifie son propre jeton échappe au mux (01/01/2027)
+
+Un jeton signé pour l'adresse d'une route (`aud` = son URL) n'est jamais pour `notifuse` : le mux le refusait avant que la route ne
+le lise. Du 11/12 au 01/01, toutes les actions demandées par le CRM et Prospection ont pris 401 « jeton du Hub refusé ».
+- **Règle** : une telle porte s'inscrit dans `ownGatePrefixes` (`/api/mcp`, `/api/veridian/actions/`), jamais dans `adminPrefixes`,
+  qui exempte aussi du rate-limit (`PlatformService`).
+- **Gardes** : `TestToutePorteAvecSaPropreAudienceEchappeAuMux` lit les audiences dans les sources ; `actions/chaine_test.go` joue
+  l'action à travers le mux, comme en production. Une route à jeton se teste derrière le garde, jamais sur un mux nu.
