@@ -283,57 +283,88 @@ func (p *ContactSegmentQueueProcessor) traiteLot(ctx context.Context, workspaceI
 
 // correspondances rend, pour chaque couple contact|segment, s'il correspond. Une seule requête : les segments en UNION ALL, chacun
 // limité aux contacts du paquet. Un segment sans SQL généré ne correspond à personne (comme avant).
+// tailleMaxParametres : au-delà, PostgreSQL refuse la requête (65 535 paramètres au plus). Marge prise.
+const tailleMaxParametres = 60000
+
+// groupesDeSegments découpe les segments en groupes dont chaque requête reste sous le plafond de paramètres.
+func groupesDeSegments(segments []*domain.Segment) [][]*domain.Segment {
+	var groupes [][]*domain.Segment
+	var courant []*domain.Segment
+	total := 1 // le tableau des contacts
+	for _, segment := range segments {
+		besoin := len(segment.GeneratedArgs) + 1 // ses arguments, plus son identifiant
+		if len(courant) > 0 && total+besoin > tailleMaxParametres {
+			groupes = append(groupes, courant)
+			courant, total = nil, 1
+		}
+		courant = append(courant, segment)
+		total += besoin
+	}
+	if len(courant) > 0 {
+		groupes = append(groupes, courant)
+	}
+	return groupes
+}
+
+// correspondances rend, pour chaque couple contact|segment, s'il correspond. UNE requête par groupe de segments, et un seul groupe
+// dans la pratique : le nombre de requêtes ne dépend pas du nombre de contacts du paquet. Les contacts passent en tableau ; chaque
+// segment se limite à eux par « AND email = ANY(...) », comme l'ancien code limitait chaque contact par « AND email = $n ».
+// Un segment sans SQL généré ne correspond à personne (comme avant).
 func (p *ContactSegmentQueueProcessor) correspondances(ctx context.Context, tx *sql.Tx, emails []string, segments []*domain.Segment) (map[string]bool, error) {
 	correspond := map[string]bool{}
-	var parties []string
-	var args []interface{}
+	var actifs []*domain.Segment
 	for _, segment := range segments {
 		if segment.GeneratedSQL == nil || *segment.GeneratedSQL == "" {
 			p.logger.WithField("segment_id", segment.ID).Warn("Segment has no generated SQL, skipping")
 			continue
 		}
+		actifs = append(actifs, segment)
+	}
+	if len(actifs) == 0 || len(emails) == 0 {
+		return correspond, nil
+	}
+	for _, groupe := range groupesDeSegments(actifs) {
+		if err := p.correspondancesGroupe(ctx, tx, emails, groupe, correspond); err != nil {
+			return nil, err
+		}
+	}
+	return correspond, nil
+}
+
+// correspondancesGroupe : une requête pour un groupe de segments, UNION ALL d'une partie par segment.
+func (p *ContactSegmentQueueProcessor) correspondancesGroupe(ctx context.Context, tx *sql.Tx, emails []string, groupe []*domain.Segment, correspond map[string]bool) error {
+	args := []interface{}{pq.Array(emails)} // $1 : les contacts du paquet
+	var parties []string
+	for _, segment := range groupe {
 		segmentArgs := segment.GeneratedArgs
 		if segmentArgs == nil {
 			segmentArgs = make([]interface{}, 0)
 		}
-		segID := strings.ReplaceAll(segment.ID, "'", "''")
-		for _, email := range emails {
-			// Même filtre par contact que l'ancien code : « AND email = $n » dans la requête du segment, qui ne touche que la
-			// ligne du contact. Une erreur propre à un contact ne touche ainsi que ce contact, et non toute la table.
-			filtre := fmt.Sprintf("%s AND email = $%d", *segment.GeneratedSQL, len(segmentArgs)+1)
-			filtreRebinde := p.rebindPlaceholders(filtre, len(args)+1)
-			emailIdx := len(args) + len(segmentArgs) + 1
-			args = append(args, segmentArgs...)
-			args = append(args, email)
-			parties = append(parties, fmt.Sprintf("SELECT '%s' AS segment_id, $%d::text AS email WHERE EXISTS (%s)", segID, emailIdx, filtreRebinde))
-		}
-	}
-	if len(parties) == 0 {
-		return correspond, nil
+		sqlSegment := p.rebindPlaceholders(*segment.GeneratedSQL, len(args)+1)
+		args = append(args, segmentArgs...)
+		idIdx := len(args) + 1
+		args = append(args, segment.ID)
+		parties = append(parties, fmt.Sprintf("SELECT $%d::text AS segment_id, s.email FROM (%s AND email = ANY($1::text[])) s", idIdx, sqlSegment))
 	}
 
-	// Une seule requête pour tout le paquet : UNION ALL des couples segment|contact.
 	rows, err := tx.QueryContext(ctx, strings.Join(parties, " UNION ALL "), args...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to evaluate segments: %w", err)
+		return fmt.Errorf("failed to evaluate segments: %w", err)
 	}
 	for rows.Next() {
 		var segmentID, email string
 		if err := rows.Scan(&segmentID, &email); err != nil {
 			_ = rows.Close()
-			return nil, fmt.Errorf("failed to scan segment ID: %w", err)
+			return fmt.Errorf("failed to scan segment ID: %w", err)
 		}
 		correspond[email+"\x00"+segmentID] = true
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return nil, fmt.Errorf("error iterating segment matches: %w", err)
+		return fmt.Errorf("error iterating segment matches: %w", err)
 	}
 	// Fermée AVANT toute écriture : une même connexion ne porte pas une lecture ouverte et une écriture.
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	return correspond, nil
+	return rows.Close()
 }
 
 // rebindPlaceholders rebinds SQL placeholders starting from the given offset

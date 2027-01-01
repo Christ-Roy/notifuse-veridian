@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -679,4 +681,62 @@ func TestContactSegmentQueueProcessor_RemoveBatchFromQueueInTx_EmptyList(t *test
 
 	_ = tx.Rollback()
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Bornes (fiche 119, relecture) : une requête par groupe, et le même nombre de requêtes pour 1 contact et pour 100. 60 segments à 12
+// valeurs, soit 781 paramètres : sous le plafond de PostgreSQL.
+func TestContactSegmentQueueProcessor_Correspondances_NombreDeRequetesConstant(t *testing.T) {
+	segments := make([]*domain.Segment, 60)
+	for i := range segments {
+		var marques []string
+		args := domain.JSONArray{}
+		for j := 1; j <= 12; j++ {
+			marques = append(marques, fmt.Sprintf("$%d", j))
+			args = append(args, fmt.Sprintf("valeur-%d-%d", i, j))
+		}
+		requete := "SELECT email FROM contacts WHERE email IN (" + strings.Join(marques, ",") + ")"
+		segments[i] = &domain.Segment{ID: fmt.Sprintf("seg-%02d", i), Status: string(domain.SegmentStatusActive),
+			GeneratedSQL: &requete, GeneratedArgs: args}
+	}
+
+	for _, nombre := range []int{1, 100} {
+		db, mock, err := sqlmock.New()
+		assert.NoError(t, err)
+		mock.ExpectBegin()
+		tx, err := db.Begin()
+		assert.NoError(t, err)
+		mock.ExpectQuery(`SELECT \$\d+::text AS segment_id`).WillReturnRows(sqlmock.NewRows([]string{"segment_id", "email"}))
+
+		emails := make([]string, nombre)
+		for i := range emails {
+			emails[i] = fmt.Sprintf("c%03d@exemple.fr", i)
+		}
+		p := NewContactSegmentQueueProcessor(nil, nil, nil, nil, nil)
+		_, err = p.correspondances(context.Background(), tx, emails, segments)
+		assert.NoError(t, err, "%d contacts", nombre)
+		// Exactement une requête : une seconde, non prévue, aurait échoué.
+		assert.NoError(t, mock.ExpectationsWereMet(), "%d contacts", nombre)
+		_ = db.Close()
+	}
+}
+
+// Découpage : au-delà du plafond de paramètres, les segments passent en plusieurs requêtes, chacune sous le plafond.
+func TestContactSegmentQueueProcessor_GroupesDeSegments_SousLePlafond(t *testing.T) {
+	var segments []*domain.Segment
+	for i := 0; i < 6000; i++ {
+		args := make(domain.JSONArray, 12)
+		segments = append(segments, &domain.Segment{ID: fmt.Sprintf("s%d", i), GeneratedArgs: args})
+	}
+	groupes := groupesDeSegments(segments)
+	assert.Greater(t, len(groupes), 1, "6 000 segments à 12 valeurs ne tiennent pas dans une requête")
+	total := 0
+	for _, g := range groupes {
+		parametres := 1
+		for _, sg := range g {
+			parametres += len(sg.GeneratedArgs) + 1
+		}
+		assert.LessOrEqual(t, parametres, tailleMaxParametres)
+		total += len(g)
+	}
+	assert.Equal(t, len(segments), total, "aucun segment perdu")
 }
