@@ -12,3 +12,4 @@
 /api/	Attrape-tout : repond 404 a une route inconnue (internal/veridian/apinotfound). Rien a commander.
 /api/veridian/csp-report	Rapports de violation CSP envoyés par les navigateurs (report-uri, report-to), sans authentification. Rien à commander : se lit dans le journal csp_violation (obs search). VER-265.
 /api/veridian/adresses-mortes	Route interne au cluster (Service k3s), jeton propre à ODH ; 404 par l adresse publique, donc hors de portée d une CLI. Le geste de l opérateur est admin:adresse-morte. Fiche 124.
+/api/veridian/reservoir.detach	Retrait d'une liste de ce qu'une app y avait mis : appelée par l'action listes.retirer, avec l'app lue dans le jeton du Hub. À la main, un contact se retire par contactLists.removeContact. Fiche 126.

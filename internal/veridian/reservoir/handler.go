@@ -27,6 +27,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/veridian/contacts.state", h.RequireAuth(http.HandlerFunc(h.states)))
 	mux.Handle("GET /api/veridian/reservoir.summary", h.RequireAuth(http.HandlerFunc(h.summary)))
 	mux.Handle("GET /api/veridian/reservoir.lists", h.RequireAuth(http.HandlerFunc(h.lists)))
+	mux.Handle("POST /api/veridian/reservoir.detach", h.RequireAuth(http.HandlerFunc(h.detach)))
 	mux.Handle("POST /api/veridian/reservoir.activate", h.RequireAuth(http.HandlerFunc(h.activate)))
 }
 

@@ -60,7 +60,8 @@ var Reserved = map[int]string{
 	104: "Mortes",
 	105: "Lecture",
 	106: "Lecture",
-	108: "Partage", // 107 : Prospection (liste_origine) ; 109 : suivi
+	107: "Actions", // fiche 126
+	108: "Partage", // fiche 119 ; 109 : suivi
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une
