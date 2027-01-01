@@ -92,7 +92,12 @@ func jouer(t *testing.T, gel gelage) (map[string]int, int) {
 	wg.Wait()
 
 	// Deux minutes plus tard : une ligne restée « processing » serait reprise par MarkAsProcessing. On le simule.
-	_, err = src.ExecContext(ctx, `UPDATE email_queue SET updated_at = now() - interval '3 minutes' WHERE status = 'processing'`)
+	for essai := 0; ; essai++ {
+		_, err = src.ExecContext(ctx, `UPDATE email_queue SET updated_at = now() - interval '3 minutes' WHERE status = 'processing'`)
+		if err == nil || !errors.Is(err, driver.ErrBadConn) || essai >= 4 {
+			break
+		}
+	}
 	require.NoError(t, err)
 	var reste int
 	for _, id := range ids {

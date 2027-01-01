@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -101,6 +102,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 	// Sous contrôle : le renouvellement s'arrête avec l'outil (défer cancel) ou si le bail est perdu.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var perdu atomic.Bool // bail perdu : la cause est l'expiration, pas l'annulation du contexte
 	go func() {
 		t := time.NewTicker(duree / 3)
 		defer t.Stop()
@@ -111,6 +113,7 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 			case <-t.C:
 				ok, rerr := renouvelerBail(ctx, d.Systeme, d.Ws, outil, duree)
 				if rerr != nil || !ok {
+					perdu.Store(true)
 					cancel()
 					return
 				}
@@ -196,6 +199,10 @@ func Deplacer(ctx context.Context, d Deplacement) (res Resultat, err error) {
 
 	if arret("avant_bascule") {
 		return res, errors.New("outil arrêté avant la bascule (essai)")
+	}
+	if perdu.Load() {
+		err = errors.Join(ErrBailPerdu, annuler(bg, db, d.Systeme, d.Ws, false))
+		return res, err
 	}
 	if berr := basculer(ctx, d.Systeme, d.Ws, outil); berr != nil {
 		err = errors.Join(berr, annuler(bg, db, d.Systeme, d.Ws, false))

@@ -103,6 +103,22 @@ func TestAllerRetourSur55Tables(t *testing.T) {
 		}
 		return veridianmig.ApplyToNewWorkspace(db, "plateforme")
 	})
+	// Une base dédiée porte encore workspace_id (automations, etc., NOT NULL) : son défaut devient l'espace.
+	rows, err := dedie.QueryContext(ctx, `SELECT table_name::text FROM information_schema.columns
+		WHERE table_schema = 'public' AND column_name = 'workspace_id'`)
+	require.NoError(t, err)
+	var avecWS []string
+	for rows.Next() {
+		var nom string
+		require.NoError(t, rows.Scan(&nom))
+		avecWS = append(avecWS, nom)
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	for _, nom := range avecWS {
+		_, err := dedie.ExecContext(ctx, `ALTER TABLE "public"."`+nom+`" ALTER COLUMN workspace_id SET DEFAULT 'alpha'`)
+		require.NoError(t, err, nom)
+	}
 	nAlpha, err := sharedschema.RemplirEspace(ctx, dedie, func(string) *sql.DB { return dedie }, "alpha")
 	require.NoError(t, err)
 	require.Greater(t, nAlpha, 50, "alpha est rempli dans toutes les tables")
