@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Notifuse/notifuse/internal/config"
+	"github.com/Notifuse/notifuse/config"
 )
 
 // CreerBaseNommee crée une base workspace de nom dbName par le chemin normal : CREATE DATABASE, fermeture à PUBLIC
