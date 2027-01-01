@@ -28,30 +28,6 @@ func (f *faux) partir(id string) {
 	f.envoi[id]++
 }
 
-// fileDe : la table de file d'un espace dédié, de `n` lignes « pending ».
-func fileDe(t *testing.T, src *sql.DB, n int) []string {
-	t.Helper()
-	ctx := context.Background()
-	remplir(t, src, "", 2, "email_queue")
-	for i := 2; i < n; i++ {
-		require.NoError(t, copieLigne(src, "", "email_queue"))
-	}
-	_, err := src.ExecContext(ctx, `UPDATE email_queue SET status = 'pending'`)
-	require.NoError(t, err)
-	rows, err := src.QueryContext(ctx, `SELECT id FROM email_queue ORDER BY id`)
-	require.NoError(t, err)
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		require.NoError(t, rows.Scan(&id))
-		ids = append(ids, id)
-	}
-	require.NoError(t, rows.Err())
-	require.Len(t, ids, n)
-	return ids
-}
-
 // travailler : le cycle d'un worker pour une ligne, comme processEntry : prise en charge, envoi, marquage « envoyé ».
 // Une prise en charge refusée est réessayée ; un marquage raté s'arrête là (le worker ne relance pas).
 func travailler(ctx context.Context, repo domain.EmailQueueRepository, src *sql.DB, id string, f *faux) {
@@ -85,7 +61,7 @@ func jouer(t *testing.T, gel gelage) (map[string]int, int) {
 	t.Helper()
 	ctx := context.Background()
 	src := dedie(t)
-	ids := fileDe(t, src, 20)
+	ids := fileManuelle(t, src, 20)
 	nom, err := nomBase(ctx, src)
 	require.NoError(t, err)
 	repo := repository.NewEmailQueueRepositoryWithDB(src)
