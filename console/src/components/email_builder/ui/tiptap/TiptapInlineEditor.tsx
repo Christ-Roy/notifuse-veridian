@@ -6,6 +6,7 @@ import { createInlineExtensions } from './shared/extensions'
 import { injectTiptapStyles } from './shared/styles'
 import { TiptapToolbar } from './components/TiptapToolbar'
 import { processInlineContent, prepareInlineContent, getInitialInlineContent } from './shared/utils'
+import { veridianEchappeTexte, veridianSanitizeHtml } from '../../../../lib/veridian_sanitize_html'
 
 export const TiptapInlineEditor: React.FC<TiptapInlineEditorProps> = ({
   content = '',
@@ -77,9 +78,9 @@ export const TiptapInlineEditor: React.FC<TiptapInlineEditorProps> = ({
           // Fallback: try to extract just the text content
           try {
             const tempDiv = document.createElement('div')
-            tempDiv.innerHTML = content
+            tempDiv.innerHTML = veridianSanitizeHtml(content, { donneesAttributs: true })
             const textOnly = tempDiv.textContent || tempDiv.innerText || ''
-            const fallbackContent = `<span data-inline-doc="">${textOnly}</span>`
+            const fallbackContent = `<span data-inline-doc="">${veridianEchappeTexte(textOnly)}</span>`
             editor.commands.setContent(fallbackContent, { emitUpdate: false })
             console.warn('Fell back to text-only content due to parsing error')
           } catch (fallbackError) {
