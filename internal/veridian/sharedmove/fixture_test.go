@@ -153,8 +153,26 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 					serieCols = append(serieCols, c)
 				}
 			}
+			// Insertion SANS déclencheurs (une transaction, session_replication_role = replica, comme la restauration) :
+			// sinon les déclencheurs de contacts remplissent déjà les tables suivantes (ex. contact_segment_queue) et la
+			// fixture se heurte à ses propres lignes. L'état source reste donc exactement celui qu'on a écrit.
+			var ex Querier = q
+			var tx *sql.Tx
+			if b, ok := q.(interface {
+				BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+			}); ok {
+				var err error
+				if tx, err = b.BeginTx(ctx, nil); err != nil {
+					t.Fatalf("remplissage de %s : %v", tb.Name, err)
+				}
+				if _, err := tx.ExecContext(ctx, `SET LOCAL session_replication_role = 'replica'`); err != nil {
+					_ = tx.Rollback()
+					t.Fatalf("remplissage de %s : %v", tb.Name, err)
+				}
+				ex = tx
+			}
 			if len(serie) == 0 {
-				if _, err := q.ExecContext(ctx, query, args...); err != nil {
+				if _, err := ex.ExecContext(ctx, query, args...); err != nil {
 					t.Fatalf("remplissage de %s, ligne %d : %v", tb.Name, k, err)
 				}
 			} else {
@@ -163,11 +181,16 @@ func remplir(t *testing.T, q Querier, ws string, n int) map[string]int {
 				for i := range back {
 					ptrs[i] = &back[i]
 				}
-				if err := q.QueryRowContext(ctx, query+" RETURNING "+strings.Join(serie, ", "), args...).Scan(ptrs...); err != nil {
+				if err := ex.QueryRowContext(ctx, query+" RETURNING "+strings.Join(serie, ", "), args...).Scan(ptrs...); err != nil {
 					t.Fatalf("remplissage de %s, ligne %d : %v", tb.Name, k, err)
 				}
 				for i, c := range serieCols {
 					row[c.Name] = back[i]
+				}
+			}
+			if tx != nil {
+				if err := tx.Commit(); err != nil {
+					t.Fatalf("remplissage de %s, validation : %v", tb.Name, err)
 				}
 			}
 			vals[tb.Name] = append(vals[tb.Name], row)
