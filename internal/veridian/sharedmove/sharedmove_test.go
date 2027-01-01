@@ -207,7 +207,7 @@ func TestGelSeLeveSeul(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
-	remplir(t, src, "", 2)
+	remplir(t, src, "", 2, "email_queue")
 	nom, err := nomBase(ctx, src)
 	require.NoError(t, err)
 	_, err = Deplacer(ctx, Deplacement{Ws: "omega", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
@@ -230,7 +230,7 @@ func TestBailPerduRefuseLaBascule(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
-	remplir(t, src, "", 2)
+	remplir(t, src, "", 2, "email_queue")
 	_, err := Deplacer(ctx, Deplacement{Ws: "psi", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
 		Admin: m.admin, Archive: archiveTest(t), Duree: time.Second,
 		etape: func(n string) bool {
