@@ -14,8 +14,7 @@ import (
 // Retenue des relances quand la boîte des réponses est illisible (01/01/2027, fiche 134). Éteinte par défaut : VERIDIAN_RETENUE_ILLISIBLE=on
 // l'allume, et le propriétaire du produit n'a pas encore tranché.
 //
-// Règle, en une phrase : la boîte attend son rattrapage ET (le refus dure depuis plus d'une heure, OU la boîte est de nouveau lisible mais
-// pas encore rattrapée). Un refus de moins d'une heure, toujours en cours, ne retient rien.
+// Règle, en une phrase : une boîte qui attend son rattrapage retient les relances, sauf pendant la première heure d'un refus encore en cours.
 //
 // L'attente est une ligne durable par boîte (veridian_box_catch_up, V114) : posée au premier refus, effacée seulement par un cycle « rattrapé »
 // (veridian_imap_poller.go). Ni un redémarrage, ni un changement de chef, ni un nouveau mot de passe ne la remettent à zéro.
@@ -74,19 +73,21 @@ type veridianRetenueInput struct {
 	Now      time.Time
 }
 
-// veridianRetenueHolds décide la retenue : attente de rattrapage ET (boîte de nouveau lisible OU refus depuis plus d'une heure).
+// veridianRetenueHolds décide la retenue : attente de rattrapage, sauf un refus encore en cours depuis moins d'une heure.
 // Fonction pure.
 func veridianRetenueHolds(in veridianRetenueInput) (string, bool) {
 	if !in.Follow || !in.Anchored || !in.Pending {
 		return "", false
 	}
-	if in.Reading == domain.VeridianInboxReadingOK {
-		return "boîte de nouveau lisible, réponses pas encore rattrapées", true
+	if in.Reading == domain.VeridianInboxReadingRefused {
+		if in.Now.Sub(in.Since) > veridianRetenueRefusedAfter {
+			return "refus du mot de passe depuis plus d'une heure", true
+		}
+		return "", false
 	}
-	if in.Reading == domain.VeridianInboxReadingRefused && in.Now.Sub(in.Since) > veridianRetenueRefusedAfter {
-		return "refus du mot de passe depuis plus d'une heure", true
-	}
-	return "", false
+	// Lisible, mot de passe tout juste changé (« checking »), injoignable après un refus : dans tous ces cas, des réponses arrivées pendant
+	// le refus n'ont pas encore été lues. Sans cela, la saisie d'un nouveau mot de passe libérait les relances avant le rattrapage.
+	return "réponses arrivées pendant le refus pas encore rattrapées", true
 }
 
 // veridianReplyBoxOf rend la boîte de réponses liée au profil du J0, lisible par Mail. nil si aucune boîte n'est configurée.

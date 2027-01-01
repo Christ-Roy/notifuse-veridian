@@ -6307,6 +6307,10 @@ msgid "folder with all its content?"
 msgstr "dossier avec tout son contenu ?"
 
 #: src/components/send_queue/veridian_queue_labels.ts
+msgid "Follow-up on hold: replies received in this mailbox have not been read yet"
+msgstr "Relance retenue : les réponses reçues dans cette boîte n’ont pas encore été lues"
+
+#: src/components/send_queue/veridian_queue_labels.ts
 msgid "Follow-up waiting for its original sender"
 msgstr "La relance attend son expéditeur d'origine"
 

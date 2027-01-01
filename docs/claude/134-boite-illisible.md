@@ -12,8 +12,8 @@ depuis une autre boîte après 7 jours de silence.
 ## La règle
 
 Une RELANCE (ni premier contact, ni mail de service, ni mail écrit à la main) est retenue si la boîte où arrivent les réponses au PREMIER
-mail de cette personne dans cette séquence **attend son rattrapage ET** (le refus dure depuis plus d'une heure, OU la boîte est de nouveau
-lisible mais pas encore rattrapée). Un refus de moins d'une heure, toujours en cours, ne retient rien.
+mail de cette personne dans cette séquence **attend son rattrapage**, sauf pendant la première heure d'un refus encore en cours. Un mot de
+passe tout juste changé (« checking ») retient donc aussi : les réponses arrivées pendant le refus n'ont pas encore été lues.
 
 Retenir = reporter (`veridianDeferEntry`, raison `reply_box_unreadable`), sans essai usé, sans changement d'étape, et AVANT le choix de
 l'expéditeur de repli (Pre, avant Select) : aucun changement d'adresse pendant la retenue.
@@ -47,7 +47,6 @@ Une lecture de l'espace (attentes et relèves) par minute au plus, hors verrou. 
 
 - Un redémarrage n'efface rien : l'attente est en base. Une relance attend donc le prochain cycle rattrapé, même après un changement de chef.
 - Un refus d'une minute, suivi d'une lecture, pose une attente levée au cycle suivant (secondes) : la relance peut attendre ce cycle.
-- La console n'affiche pas encore la raison `reply_box_unreadable` : libellés à ajouter (voir le rapport).
 
 ## Suite possible (non décidée)
 

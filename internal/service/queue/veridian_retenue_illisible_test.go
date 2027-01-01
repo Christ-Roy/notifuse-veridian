@@ -18,7 +18,7 @@ var rnNow = time.Now().UTC()
 
 func rnAgo(d time.Duration) *time.Time { t := rnNow.Add(-d); return &t }
 
-// Décision pure : la règle en une phrase (attente ET (lisible OU refus depuis plus d'une heure)), cas par cas.
+// Décision pure : la règle en une phrase (une attente retient, sauf un refus en cours depuis moins d'une heure), cas par cas.
 func TestVeridianRetenueHolds(t *testing.T) {
 	base := veridianRetenueInput{Follow: true, Anchored: true, Pending: true, Since: rnNow.Add(-2 * time.Hour),
 		Reading: domain.VeridianInboxReadingRefused, Now: rnNow}
@@ -36,8 +36,9 @@ func TestVeridianRetenueHolds(t *testing.T) {
 			in.Since = rnNow.Add(-time.Minute)
 		}, hold: true},
 		{name: "boîte lisible et rattrapée (pas d'attente) : rien ne retient", in: func(in *veridianRetenueInput) { in.Reading = domain.VeridianInboxReadingOK; in.Pending = false }},
-		{name: "boîte en panne réseau pendant l'attente : rien ne retient (dans le doute)", in: func(in *veridianRetenueInput) { in.Reading = domain.VeridianInboxReadingFailing }},
-		{name: "relève attendue après un changement de réglage : rien ne retient", in: func(in *veridianRetenueInput) { in.Reading = domain.VeridianInboxReadingChecking }},
+		{name: "injoignable après un refus : les réponses du refus ne sont pas lues, la relance attend", in: func(in *veridianRetenueInput) { in.Reading = domain.VeridianInboxReadingFailing }, hold: true},
+		{name: "injoignable sans refus passé (pas d'attente) : rien ne retient", in: func(in *veridianRetenueInput) { in.Reading = domain.VeridianInboxReadingFailing; in.Pending = false }},
+		{name: "nouveau mot de passe tout juste saisi : la relance attend le rattrapage", in: func(in *veridianRetenueInput) { in.Reading = domain.VeridianInboxReadingChecking }, hold: true},
 		{name: "premier contact, mail de service ou écrit à la main : rien ne retient", in: func(in *veridianRetenueInput) { in.Follow = false }},
 		{name: "pas de premier mail retrouvé : rien ne retient", in: func(in *veridianRetenueInput) { in.Anchored = false }},
 	}

@@ -31,7 +31,9 @@ export const QUEUE_REASON_CODES = [
   // 27/11/2026 : le profil vient d'envoyer, ses envois commerciaux sont étalés sur sa fenêtre (queue/veridian_pacing.go)
   'pacing',
   // 28/12/2026 : le serveur de la boîte refuse sa connexion ; elle est retenue, aucun essai n'est usé (fiche 123)
-  'mailbox_auth_refused'
+  'mailbox_auth_refused',
+  // 01/01/2027 : la boîte où arrivent les réponses n'a pas été relue depuis un refus ; la relance attend (fiche 134)
+  'reply_box_unreadable'
 ] as const
 export type QueueReasonCode = (typeof QUEUE_REASON_CODES)[number]
 
