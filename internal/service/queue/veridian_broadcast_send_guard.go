@@ -26,13 +26,14 @@ func (w *EmailQueueWorker) veridianBroadcastSendAllowed(workspace *domain.Worksp
 	}
 
 	email := strings.ToLower(strings.TrimSpace(entry.ContactEmail))
-	replied, err := w.contactReplyRepo.HasReplied(w.ctx, workspace.ID, email)
+	// Bloque (fiche 132) : seul prédicat d'arrêt.
+	replied, err := w.contactReplyRepo.Bloque(w.ctx, workspace.ID, email)
 	if err != nil {
 		w.retryBroadcastGuard(workspace.ID, entry, fmt.Errorf("reply lookup: %w", err))
 		return false
 	}
 	if replied {
-		w.discardBroadcastEntry(workspace.ID, entry, "contact_replied")
+		w.discardBroadcastEntry(workspace.ID, entry, w.veridianBlockReason(workspace.ID, email))
 		return false
 	}
 	if reason, err := w.veridianAddressSuppressed(workspace.ID, email); err != nil {

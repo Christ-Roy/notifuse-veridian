@@ -127,7 +127,25 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
   pour TOUS les espaces vivants (elle dirait « illisible ») ; `doublons-*`, `pieges.py`, `reserve-prospects.py`, `reclasser-refus.py` à relire aussi.
 - Scripts morts depuis la sortie de Nomad et de Docker (à retirer) : `cold-cap-par-infra.sh`, `cold-warmup-total.sh`, `gmail-multi-profile-sink.sh`, `reponse-recue-staging.py`.
 
+## La garde des requêtes, et le rôle fermé (01/01/2027, relecture de l'infra)
+
+- **La porte n'accepte que ce qui est permis** (`tenantdb/refuse.go`) : une seule instruction par appel, qui commence par SELECT, INSERT, UPDATE, DELETE, WITH ou
+  VALUES ; en transaction, les points de sauvegarde et `SET LOCAL lock_timeout | statement_timeout`. Tout le reste est refusé avant l'envoi. Un besoin neuf
+  s'ajoute à la liste, avec son essai : jamais un contournement par le propriétaire.
+- **Second verrou dans PostgreSQL** (`scripts/base-partagee/creer.sql`, rejouable, en administrateur) : `notifuse_app` perd `set_config`, les fonctions qui exécutent
+  un texte SQL, l'usage de plpgsql (`DO`), les tables temporaires, et la vue des requêtes en cours ou passées (`pg_stat_activity`, `pg_stat_statements`), qui montre
+  celles des autres espaces : ils partagent le même rôle. Retiré à PUBLIC, rendu au propriétaire. Mail refuse de préparer la base tant que ces
+  droits restent (`sharedschema.RoleFerme`) : **condition de l'allumage**, outillée.
+- **Limite connue** : PostgreSQL ne sait pas interdire à un rôle un `SET app.workspace_id`. Seule la porte l'arrête, d'où une instruction par appel.
+- **Contrôle** : `scripts/base-partagee/controler.sh <commande psql>`, lecture seule, sortie 0 / 1 / 2. À jouer après `creer.sql` et après TOUTE restauration.
+  Vu rouge (11 écarts) puis vert en préproduction le 01/01.
+  Il voit aussi une règle qui laisse écrire chez un autre (`WITH CHECK`) et une fonction `SECURITY DEFINER` que le rôle peut appeler (relecture de l'infra) :
+  chacun vu rouge dans une base jetable.
+
 ## Épreuve en préproduction
+
+`python3 scripts/e2e/file-equitable.py` : six gros espaces lents et un petit ; l'attente de chaque mail du petit, le débit exact des gros, aucun doublon. 01/01 :
+0,7 s en médiane, 2,3 s au pire. En production, `VERIDIAN_QUEUE_ROUNDS: lot` garde l'ancienne boucle tant que la ligne est là.
 
 `python3 scripts/e2e/base-partagee.py` : 200 naissances sans base neuve, isolement par l'API, gros voisin (100 000 contacts), pic de connexions, disparition sans reste. Sortie 0 / 1 / 2. Aucun mail. Jamais contre la production.
 
@@ -168,3 +186,7 @@ Non prouvé : le verrou de brouillon (`draftai`, clé par espace, essai à écri
 Règles : un client qui tient une transaction n'emprunte plus une seconde connexion dans la file de segments ; un `ALTER` du démarrage rejoue sur `55P03`, jamais sur une autre erreur.
 
 Pas encore mesuré : effacement par lots (`sharedschema/delete.go`), import de 100 000 contacts, recalcul de segment, export.
+- **File d'envoi, chacun à son pas** (`internal/service/queue/veridian_rounds.go`) : la boucle de l'amont servait cinq espaces à la fois et attendait
+  le plus lent avant de recommencer. Un lot dure jusqu'à 45 s : un petit client attendait les gros, base partagée ou non. Un espace qui dure plus de
+  250 ms rend maintenant sa place et continue ; un espace en cours n'est jamais repris en double. Débits, plafonds et ordre inchangés.
+  Retour à l'ancienne boucle : `VERIDIAN_QUEUE_ROUNDS=lot`.

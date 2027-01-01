@@ -11,9 +11,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync/atomic"
 
 	"github.com/Notifuse/notifuse/internal/service/queue"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 )
 
@@ -47,11 +49,18 @@ const suppressedSQL = `
 		   AND (complained_at IS NOT NULL OR (bounced_at IS NOT NULL AND bounce_type ILIKE 'hard%'))
 	) s ORDER BY CASE reason WHEN 'complained' THEN 0 ELSE 1 END LIMIT 1`
 
-// Suppressed rend « complained », « bounced » ou "".
+// Suppressed rend « opposed », « complained », « bounced » ou "".
 func (c Checker) Suppressed(ctx context.Context, workspaceID, email string) (string, error) {
 	db, err := c.WS.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return "", err
+	}
+	// Fiche 131 : une opposition (« ne m'écrivez plus ») prime sur tout, et ne se lève que par une personne.
+	if opposed, err := opposition.Active(ctx, db, strings.ToLower(strings.TrimSpace(email))); err != nil || opposed {
+		if err != nil {
+			return "", err
+		}
+		return "opposed", nil
 	}
 	var reason string
 	err = db.QueryRowContext(ctx, suppressedSQL, email).Scan(&reason)

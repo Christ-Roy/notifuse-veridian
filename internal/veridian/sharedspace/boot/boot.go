@@ -41,6 +41,9 @@ func Prepare(ctx context.Context, owner *sql.DB, appRole string, migs *veridianm
 		defer stop()
 		_, _ = owner.ExecContext(c, `SELECT pg_advisory_unlock(`+verrou+`)`)
 	}()
+	if err := sharedschema.RoleFerme(ctx, owner, appRole); err != nil { // avant toute table : un rôle ouvert n'aura rien à lire
+		return res, fmt.Errorf("base partagée : %w", err)
+	}
 	var exists bool
 	if err := owner.QueryRowContext(ctx, `SELECT to_regclass('public.contacts') IS NOT NULL`).Scan(&exists); err != nil {
 		return res, err

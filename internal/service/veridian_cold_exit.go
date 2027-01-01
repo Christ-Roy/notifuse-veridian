@@ -32,7 +32,8 @@ import (
 //   - Une erreur (best-effort) ne doit PAS exiter le contact : le gate la propage à
 //     l'executor qui log et laisse le contact avancer.
 type ColdReplyChecker interface {
-	HasReplied(ctx context.Context, workspaceID, email string) (bool, error)
+	// Bloque : le prédicat d'arrêt (fiche 132). Erreur = bloqué.
+	Bloque(ctx context.Context, workspaceID, email string) (bool, error)
 }
 
 // SetColdReplyChecker injecte (optionnellement) le checker de réponse du Lot 3.
@@ -79,7 +80,7 @@ func (e *AutomationExecutor) veridianColdExitReason(
 	// reply_branch dans le flow → comportement inchangé (exit global on reply). L'exit-on-
 	// BOUNCE (étape 2) reste actif quoi qu'il arrive : une adresse morte ne se "route" pas.
 	if e.coldReplyChecker != nil && !automation.HasReplyBranchNode() {
-		replied, err := e.coldReplyChecker.HasReplied(ctx, workspaceID, contactEmail)
+		replied, err := e.coldReplyChecker.Bloque(ctx, workspaceID, contactEmail)
 		if err != nil {
 			return "", err
 		}

@@ -2,3 +2,6 @@
 5a62bf4095af84c620a4e5afcafc2ed4e1026123:internal/veridian/relaycert/issuer_lego.go:generic-api-key:56
 # Exception à une empreinte, faux positif (constante de test 'mot-de-passe-de-test'), revue 2027-02-01 : relevé par le scan complet d'une promotion manuelle (VER-263)
 04bba22390c08da70e0bb762508e813a04a1d221:console/src/components/settings/veridian_mailbox_access.test.tsx:generic-api-key:31
+# Exception à deux empreintes, faux positif (clé écrite en toutes lettres d'une base d'essai jetable, tirée au hasard depuis 090355e3d), revue 2027-02-01 : relevé par le scan complet d'une promotion manuelle
+b967d8de22707855450194803748791d446d559e:scripts/ci/tests-integration.sh:generic-api-key:31
+3c8fb63c426063ee8847b080c60732536267d194:scripts/ci/tests-integration.sh:generic-api-key:31

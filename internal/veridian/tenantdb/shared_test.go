@@ -240,11 +240,11 @@ func TestBasePartagee_ErreursEtTransactions(t *testing.T) {
 	require.NoError(t, x.Rollback())
 	require.Equal(t, 1, count(t, a, `SELECT COUNT(*) FROM c`))
 
-	// PostgreSQL refuse COPY … FROM sur une table protégée par ligne : erreur franche, rien d'écrit. Mail ne s'en sert pas.
+	// COPY … FROM : la porte le refuse, comme tout ce qui n'est ni lecture ni écriture (PostgreSQL le refuserait aussi sur une table protégée).
 	x, err = a.Begin()
 	require.NoError(t, err)
 	_, err = x.Prepare(pq.CopyIn("c", "email"))
-	require.ErrorContains(t, err, "row-level security")
+	require.ErrorIs(t, err, ErrSession)
 	require.NoError(t, x.Rollback())
 	require.Equal(t, 1, count(t, nu, `SELECT COUNT(*) FROM c`))
 }
@@ -402,16 +402,16 @@ func TestCout_UnAllerRetourSeulementAuChangementDEspace(t *testing.T) {
 	f := &faux{}
 	a, b, _ := fauxPool(t, f)
 	exec := func(d *sql.DB, q string) { _, err := d.Exec(q); require.NoError(t, err) }
-	exec(a, "1")
-	exec(a, "2")
-	require.Equal(t, []string{"SET app.workspace_id = 'a'", "1", "2"}, f.lu())
-	exec(b, "3")
+	exec(a, "SELECT 1")
+	exec(a, "SELECT 2")
+	require.Equal(t, []string{"SET app.workspace_id = 'a'", "SELECT 1", "SELECT 2"}, f.lu())
+	exec(b, "SELECT 3")
 	x, err := b.Begin()
 	require.NoError(t, err)
-	_, err = x.Exec("4")
+	_, err = x.Exec("SELECT 4")
 	require.NoError(t, err)
 	require.NoError(t, x.Commit())
-	require.Equal(t, []string{"SET app.workspace_id = 'b'", "3", "BEGIN", "4", "COMMIT"}, f.lu())
+	require.Equal(t, []string{"SET app.workspace_id = 'b'", "SELECT 3", "BEGIN", "SELECT 4", "COMMIT"}, f.lu())
 	x, err = a.Begin()
 	require.NoError(t, err)
 	require.NoError(t, x.Rollback())
@@ -423,27 +423,27 @@ func TestCout_UnAllerRetourSeulementAuChangementDEspace(t *testing.T) {
 func TestReglageRefuse_RequeteJamaisPartie(t *testing.T) {
 	f := &faux{echec: map[string]error{"SET app.workspace_id = 'b'": errors.New("refus")}}
 	a, b, p := fauxPool(t, f)
-	_, err := a.Exec("1")
+	_, err := a.Exec("SELECT 1")
 	require.NoError(t, err)
-	_, err = b.Exec("2")
+	_, err = b.Exec("SELECT 2")
 	require.Error(t, err)
 	_, err = b.Begin()
 	require.Error(t, err)
-	_, err = b.Query("3")
+	_, err = b.Query("SELECT 3")
 	require.Error(t, err)
 	j := f.lu()
-	require.NotContains(t, j, "2")
+	require.NotContains(t, j, "SELECT 2")
 	require.NotContains(t, j, "BEGIN")
-	require.NotContains(t, j, "3")
+	require.NotContains(t, j, "SELECT 3")
 	require.Equal(t, 3, f.fermes)
 	require.Zero(t, p.Stats().OpenConnections)
 }
 
 // Une connexion morte n'est jamais rendue au pool, et l'erreur reste driver.ErrBadConn : database/sql rejoue ailleurs.
 func TestConnexionMorte_JeteeEtRejouee(t *testing.T) {
-	f := &faux{echec: map[string]error{"1": driver.ErrBadConn}}
+	f := &faux{echec: map[string]error{"SELECT 1": driver.ErrBadConn}}
 	a, _, p := fauxPool(t, f)
-	_, err := a.Exec("1")
+	_, err := a.Exec("SELECT 1")
 	require.ErrorIs(t, err, driver.ErrBadConn)
 	require.Greater(t, f.ouverts, 1, "rejouée sur une connexion neuve")
 	require.Equal(t, f.ouverts, f.fermes)

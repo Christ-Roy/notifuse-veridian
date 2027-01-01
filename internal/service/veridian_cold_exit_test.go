@@ -19,7 +19,7 @@ type fakeColdReplyChecker struct {
 	calls   int
 }
 
-func (f *fakeColdReplyChecker) HasReplied(ctx context.Context, workspaceID, email string) (bool, error) {
+func (f *fakeColdReplyChecker) Bloque(ctx context.Context, workspaceID, email string) (bool, error) {
 	f.calls++
 	return f.replied, f.err
 }
@@ -35,7 +35,7 @@ func TestAutomationExecutor_SetColdReplyChecker(t *testing.T) {
 
 func TestAutomationExecutor_SetColdReplyChecker_PropagatesToReplyBranchExecutor(t *testing.T) {
 	// Le checker doit aussi être injecté dans le node executor reply_branch (Veridian) :
-	// ce node consomme le même signal HasReplied pour ROUTER au lieu d'exiter.
+	// ce node consomme le même signal Bloque pour ROUTER au lieu d'exiter.
 	replyBranchExec := NewReplyBranchNodeExecutor(nil, nil)
 	executor := &AutomationExecutor{replyBranchExecutor: replyBranchExec}
 
@@ -99,7 +99,7 @@ func TestAutomationExecutor_veridianColdExitReason(t *testing.T) {
 		reason, err := e.veridianColdExitReason(context.Background(), workspaceID, autoWithReplyBranch, email)
 		require.NoError(t, err)
 		assert.Equal(t, "", reason, "reply_branch present → exit-on-reply suppressed, contact reaches the node")
-		assert.Equal(t, 0, checker.calls, "HasReplied not even called when reply_branch handles routing")
+		assert.Equal(t, 0, checker.calls, "Bloque not even called when reply_branch handles routing")
 	})
 
 	t.Run("replied + reply_branch + bounced -> STILL ExitReasonBounced (dead address never routed)", func(t *testing.T) {

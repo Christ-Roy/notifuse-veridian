@@ -37,6 +37,7 @@ func TestWaits_DitLAttenteDeLaMinute(t *testing.T) {
 		w.Report(sql.DBStats{MaxOpenConnections: 20, InUse: 20, WaitCount: n, WaitDuration: d}, journal{lignes: &vu})
 		return vu
 	}
+	require.Equal(t, []string{"info plafond=20"}, releve(0, 0), "la mesure s'annonce une fois")
 	require.Empty(t, releve(0, 0), "personne n'a attendu : silence")
 	require.Equal(t, []string{"info attentes=10 attente_moyenne_ms=5 prises=20 plafond=20"}, releve(10, 50*time.Millisecond))
 	require.Empty(t, releve(10, 50*time.Millisecond), "rien de neuf : silence, le cumul ne se répète pas")
