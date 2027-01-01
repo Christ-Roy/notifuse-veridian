@@ -2,6 +2,7 @@ package sharedschema
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 )
@@ -24,6 +25,10 @@ func Delete(ctx context.Context, db querier, ws string) (int64, error) {
 	}
 	if cur != ws {
 		return 0, fmt.Errorf("contexte d'espace %q posé, %q attendu : refus", cur, ws)
+	}
+	// Un espace gelé se supprime entièrement : sa ligne de gel part d'abord, sous le verrou exclusif de l'espace.
+	if err := retirerGel(ctx, db, ws); err != nil {
+		return 0, err
 	}
 	rels, err := listRelations(ctx, db)
 	if err != nil {
@@ -135,4 +140,39 @@ func deletePlan(ctx context.Context, db querier, rels []relation) ([]string, map
 		}
 	}
 	return order, leaves, nil
+}
+
+// retirerGel : retire la ligne de gel de l'espace s'il en a une. Le verrou exclusif de l'espace attend les écritures en
+// cours ; il est pris dans la transaction de l'appelant, ou dans une transaction propre si on lui donne une base.
+func retirerGel(ctx context.Context, db querier, ws string) error {
+	var existe bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+GelTable+` WHERE workspace_id = $1)`, ws).Scan(&existe); err != nil {
+		return err
+	}
+	if !existe {
+		return nil
+	}
+	d, ok := db.(*sql.DB)
+	if !ok {
+		return retirerGelDans(ctx, db, ws)
+	}
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := retirerGelDans(ctx, tx, ws); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func retirerGelDans(ctx context.Context, db querier, ws string) error {
+	if _, err := db.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('veridian_espace_gel:' || $1, 0))`, ws); err != nil {
+		return fmt.Errorf("gel : verrou : %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM `+GelTable+` WHERE workspace_id = $1`, ws); err != nil {
+		return fmt.Errorf("gel : retrait : %w", err)
+	}
+	return nil
 }
