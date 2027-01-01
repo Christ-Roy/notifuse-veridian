@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -439,4 +440,94 @@ func TestConnexionMorte_JeteeEtRejouee(t *testing.T) {
 	require.Greater(t, f.ouverts, 1, "rejouée sur une connexion neuve")
 	require.Equal(t, f.ouverts, f.fermes)
 	require.Zero(t, p.Stats().OpenConnections)
+}
+
+// Voisins (fiche 119, « Ce qui peut gêner les voisins ») : une requête trop longue ou un verrou de schéma d'un client ne doit
+// pas retenir les autres. Un gros espace tient la seule connexion commune ; le petit attend. Mesure : son temps d'attente.
+
+// attenteDuPetit lance une requête longue chez le gros espace, puis mesure combien attend le petit espace pour une lecture.
+func attenteDuPetit(t *testing.T, sleepSec int) (time.Duration, error, error) {
+	t.Helper()
+	_, _, espace := partagee(t, 1)
+	gros, petit := espace("gros"), espace("petit")
+	done := make(chan error, 1)
+	go func() {
+		_, err := gros.Exec(`SELECT pg_sleep(` + strconv.Itoa(sleepSec) + `)`)
+		done <- err
+	}()
+	time.Sleep(400 * time.Millisecond) // le gros a pris la connexion
+	debut := time.Now()
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	var n int
+	errPetit := petit.QueryRowContext(ctx, `SELECT COUNT(*) FROM c`).Scan(&n)
+	attente := time.Since(debut)
+	return attente, errPetit, <-done
+}
+
+// Le plafond coupe la requête du gros (code stable) et rend la connexion au petit vite.
+func TestVoisins_RequeteTropLongueCoupee(t *testing.T) {
+	old := statementTimeout
+	statementTimeout = 2 * time.Second
+	t.Cleanup(func() { statementTimeout = old })
+
+	attente, errPetit, errGros := attenteDuPetit(t, 8)
+	require.NoError(t, errPetit)
+	require.ErrorIs(t, errGros, ErrRequeteTropLongue)
+	require.Contains(t, errGros.Error(), CodeRequeteTropLongue)
+	require.Less(t, attente, 4*time.Second, "le petit attend %s : le plafond n'a pas coupé le gros", attente)
+}
+
+// Contre-épreuve : sans plafond, le petit attend toute la requête du gros. Si ce test ne rougit pas, le précédent ne prouve rien.
+func TestVoisins_ContreEpreuveSansPlafond(t *testing.T) {
+	old := statementTimeout
+	statementTimeout = 0
+	t.Cleanup(func() { statementTimeout = old })
+
+	attente, errPetit, errGros := attenteDuPetit(t, 8)
+	require.NoError(t, errPetit)
+	require.NoError(t, errGros)
+	require.Greater(t, attente, 6*time.Second, "sans plafond le petit aurait dû attendre le gros")
+}
+
+// Un verrou de schéma pris par un autre (ALTER en cours) ne bloque pas la lecture au-delà du délai : erreur stable.
+func TestVoisins_VerrouTropLongNommeSansBloquer(t *testing.T) {
+	old := lockTimeout
+	lockTimeout = time.Second
+	t.Cleanup(func() { lockTimeout = old })
+
+	_, nu, espace := partagee(t, 2)
+	tx, err := nu.Begin()
+	require.NoError(t, err)
+	_, err = tx.Exec(`LOCK TABLE c IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	petit := espace("petit")
+	debut := time.Now()
+	var n int
+	err = petit.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n)
+	require.True(t, errors.Is(err, ErrVerrouTropLong), "erreur inattendue : %v", err)
+	require.Less(t, time.Since(debut), 5*time.Second)
+}
+
+// Une transaction d'un espace tient sa connexion ; une lecture du MÊME espace faite pendant qu'elle est ouverte en emprunte une
+// seconde. Avec une seule connexion commune, elle attend pour toujours : le délai la rend en erreur nommée (fiche 119, voisins).
+func TestVoisins_LectureImbriqueePendantUneTransaction(t *testing.T) {
+	old := borrowTimeout
+	borrowTimeout = time.Second
+	t.Cleanup(func() { borrowTimeout = old })
+
+	_, _, espace := partagee(t, 1)
+	a := espace("a")
+	tx, err := a.Begin()
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	var n int
+	err = a.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n)
+	require.ErrorIs(t, err, ErrPoolExhausted)
+
+	// Même travail, tout passé par la transaction : aucune seconde connexion, rien n'attend.
+	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM c`).Scan(&n))
 }

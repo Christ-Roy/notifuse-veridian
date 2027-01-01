@@ -10,14 +10,53 @@ import (
 	"reflect"
 	"sync/atomic"
 	"time"
+
+	"github.com/lib/pq"
 )
 
-// borrowTimeout borne l'attente d'une connexion de la base partagée. Sans elle, un appelant sans délai attendrait
+// borrowTimeout (variable pour les essais) borne l'attente d'une connexion de la base partagée. Sans elle, un appelant sans délai attendrait
 // pour toujours un pool épuisé ; l'erreur nomme alors la cause au lieu d'un blocage muet.
-const borrowTimeout = 30 * time.Second
+var borrowTimeout = 30 * time.Second
 
 // ErrPoolExhausted : aucune connexion de la base partagée ne s'est libérée à temps.
 var ErrPoolExhausted = errors.New("tenantdb: base partagée, aucune connexion libre à temps")
+
+// Plafonds posés sur CHAQUE session physique de la base partagée (fiche 119, « Ce qui peut gêner les voisins ») : sans eux,
+// une requête trop longue d'un client tient une connexion commune sans fin, et un ALTER attend derrière elle et bloque
+// tout ce qui arrive après. Variables pour que les essais les abaissent ; 0 les retire (contre-épreuve).
+var (
+	statementTimeout = 30 * time.Second // au-delà, PostgreSQL annule la requête (SQLSTATE 57014)
+	lockTimeout      = 10 * time.Second // verrou non obtenu à temps : erreur, au lieu d'une attente muette (SQLSTATE 55P03)
+)
+
+// Codes stables : ce qu'une réponse ou un journal doit citer, en français et en anglais.
+const (
+	CodeRequeteTropLongue = "VERIDIAN_REQUETE_TROP_LONGUE"
+	CodeVerrouTropLong    = "VERIDIAN_VERROU_TROP_LONG"
+)
+
+// ErrRequeteTropLongue : PostgreSQL a coupé la requête au-delà du délai. Le travail n'a pas abouti.
+var ErrRequeteTropLongue = errors.New(CodeRequeteTropLongue + " : requête trop longue, coupée par la base partagée / query too long, cancelled by the shared database")
+
+// ErrVerrouTropLong : un verrou n'a pas été obtenu dans le délai ; une opération de schéma tient peut-être la table.
+var ErrVerrouTropLong = errors.New(CodeVerrouTropLong + " : verrou non obtenu à temps / lock not acquired in time")
+
+// traduit ajoute un code stable à une erreur PostgreSQL de délai. L'erreur d'origine reste enveloppée (%w deux fois) : errors.As
+// sur *pq.Error et errors.Is sur context.DeadlineExceeded continuent de marcher en amont. Une annulation demandée par l'appelant
+// (page fermée, contexte annulé) porte aussi le code 57014 côté PostgreSQL : elle n'est PAS un délai, elle sort telle quelle.
+func traduit(ctx context.Context, err error) error {
+	var pe *pq.Error
+	if err == nil || ctx.Err() != nil || !errors.As(err, &pe) {
+		return err
+	}
+	switch pe.Code {
+	case "57014":
+		return fmt.Errorf("%w: %w", ErrRequeteTropLongue, err)
+	case "55P03":
+		return fmt.Errorf("%w: %w", ErrVerrouTropLong, err)
+	}
+	return err
+}
 
 // Pool tient les vraies connexions de la base partagée. Il ne les rend JAMAIS nues : une connexion garde l'espace de
 // son dernier emprunt, seul Workspace la met à l'espace de l'appelant avant de s'en servir.
@@ -80,6 +119,15 @@ func (s *sessions) Connect(ctx context.Context) (driver.Conn, error) {
 	if !ok {
 		_ = c.Close()
 		return nil, fmt.Errorf("tenantdb: le pilote %T ne sait pas porter le contexte d'espace", c)
+	}
+	for _, q := range []string{
+		fmt.Sprintf("SET statement_timeout = %d", statementTimeout.Milliseconds()),
+		fmt.Sprintf("SET lock_timeout = %d", lockTimeout.Milliseconds()),
+	} {
+		if _, err := p.ExecContext(ctx, q, nil); err != nil {
+			_ = c.Close()
+			return nil, err
+		}
 	}
 	return &session{physical: p}, nil
 }
@@ -208,7 +256,8 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 		return nil, err
 	}
 	if c.inTx {
-		return c.phys.ExecContext(ctx, query, args)
+		res, err := c.phys.ExecContext(ctx, query, args)
+		return res, traduit(ctx, err)
 	}
 	if err := c.take(ctx); err != nil {
 		return nil, err
@@ -216,7 +265,7 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 	defer c.give()
 	res, err := c.phys.ExecContext(ctx, query, args)
 	c.lost(ctx, err)
-	return res, err
+	return res, traduit(ctx, err)
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -224,7 +273,8 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 		return nil, err
 	}
 	if c.inTx {
-		return c.phys.QueryContext(ctx, query, args)
+		r, err := c.phys.QueryContext(ctx, query, args)
+		return r, traduit(ctx, err)
 	}
 	if err := c.take(ctx); err != nil {
 		return nil, err
@@ -233,9 +283,9 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	if err != nil {
 		c.lost(ctx, err)
 		c.give()
-		return nil, err
+		return nil, traduit(ctx, err)
 	}
-	return &rows{Rows: r, c: c}, nil
+	return &rows{Rows: r, c: c, ctx: ctx}, nil
 }
 
 func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
@@ -246,7 +296,7 @@ func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	if err != nil {
 		c.lost(ctx, err)
 		c.give()
-		return nil, err
+		return nil, traduit(ctx, err)
 	}
 	c.inTx = true
 	return &tx{Tx: t, c: c}, nil
@@ -312,6 +362,7 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 type rows struct {
 	driver.Rows
 	c    *conn
+	ctx  context.Context
 	done bool
 }
 
@@ -323,6 +374,9 @@ func (r *rows) Close() error {
 	defer r.c.give()
 	return r.Rows.Close()
 }
+
+// Next traduit un délai survenu pendant la lecture des lignes (la requête a pu tourner longtemps).
+func (r *rows) Next(dest []driver.Value) error { return traduit(r.ctx, r.Rows.Next(dest)) }
 
 func (r *rows) HasNextResultSet() bool {
 	n, ok := r.Rows.(driver.RowsNextResultSet)
