@@ -6,9 +6,11 @@
 //	espace deplacer  <espace> <archive>                enchaînement complet : gel réel, retour arrière si écart
 //	espace degeler   <espace>                          retour arrière seulement : lève le gel de la base dédiée
 //	espace ramener   <espace> <archive>                retour vers la base dédiée (temporaire, archive, renommage, bascule)
+//	espace droits    notifuse_deplace                  pose les droits du rôle de déplacement (propriétaire)
 //	espace nettoyer  <espace>                          retire les lignes partagées d'un espace ramené (refuse si placé)
 //
-// Connexions par variables d'environnement, jamais par argument, jamais affichées :
+// Depuis le bastion : scripts/base-partagee/espace.py. Dans un conteneur de Mail, les variables manquantes viennent des réglages de
+// l'application (connexions.go). Connexions par variables d'environnement, jamais par argument, jamais affichées :
 //
 //	ESPACE_DEDIEE_DSN       base dédiée de l'espace (lecture suffit pour exporter et comparer)
 //	ESPACE_DEDIEE_ADMIN_DSN base dédiée, propriétaire ou rôle pouvant ALTER DATABASE (gel, dégel)
@@ -34,6 +36,7 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedmove"
+	"github.com/Notifuse/notifuse/internal/veridian/sharedschema"
 	"github.com/Notifuse/notifuse/internal/veridian/tenantdb"
 	"github.com/lib/pq"
 )
@@ -61,7 +64,27 @@ func executer(args []string) error {
 	cmd, ws := args[0], args[1]
 	rest := args[2:]
 	ctx := context.Background()
+	if err := completer(ws, os.Getenv, os.Setenv, os.Stdin); err != nil {
+		return err
+	}
 	switch cmd {
+	case "droits":
+		// Le rôle de déplacement reçoit les mêmes tables que l'application ; à rejouer après une migration qui en ajoute. GrantAppRole refuse un
+		// superutilisateur, un rôle qui contourne la séparation, ou un propriétaire.
+		if ws != roleDeplacement {
+			return errors.New("usage : espace droits " + roleDeplacement)
+		}
+		admin, err := ouvrir(os.Getenv("ESPACE_ADMIN_DSN"))
+		if err != nil {
+			return err
+		}
+		defer admin.Close()
+		if err := sharedschema.GrantAppRole(ctx, admin, ws); err != nil {
+			return err
+		}
+		fmt.Println("droits posés :", ws)
+		return nil
+
 	case "exporter":
 		fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 		partagee := fs.Bool("partagee", false, "exporter depuis la base partagée (sinon la base dédiée)")

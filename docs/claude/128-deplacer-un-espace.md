@@ -14,6 +14,15 @@
 Outil : `cmd/espace` (paquet `internal/veridian/sharedmove`). Conception : `119-base-partagee.md`.
 Statut : aller (`deplacer`) prouvé par lots ; retour (`ramener`, `nettoyer`) en cours de preuve : voir « Ce qui n'est pas prouvé ».
 
+## Le geste, depuis le bastion
+
+```
+python3 scripts/base-partagee/espace.py staging ramener  <espace>     # puis : nettoyer
+python3 scripts/base-partagee/espace.py staging droits -              # une fois, puis après chaque nouvelle table
+```
+L'outil est dans l'image (`/app/espace`) et prend ses connexions dans les réglages de l'application. Le rôle `notifuse_deplace` n'a de mot de passe
+que pendant le geste (au hasard, deux heures, vérificateur SCRAM), puis il est refermé. L'archive reste dans le volume privé du conteneur et y est effacée.
+
 ## Commandes
 
 ```
