@@ -121,9 +121,10 @@ func TestAllerRetourSur55Tables(t *testing.T) {
 	}
 	// Le générateur insère par la porte normale : les déclencheurs rempliraient déjà les tables suivantes.
 	// Réplique pour la seule base dédiée de ce test (comme la restauration).
-	var nomDedie string
-	require.NoError(t, dedie.QueryRowContext(ctx, `SELECT current_database()`).Scan(&nomDedie))
-	_, err = dedie.ExecContext(ctx, `ALTER DATABASE "`+nomDedie+`" SET session_replication_role = replica`)
+	// Une seule connexion, réglée : les sessions ouvertes avant un ALTER DATABASE gardent leurs déclencheurs.
+	dedie.SetMaxOpenConns(1)
+	dedie.SetMaxIdleConns(1)
+	_, err = dedie.ExecContext(ctx, `SET session_replication_role = replica`)
 	require.NoError(t, err)
 	nAlpha, err := sharedschema.RemplirEspace(ctx, dedie, func(string) *sql.DB { return dedie }, "alpha")
 	require.NoError(t, err)

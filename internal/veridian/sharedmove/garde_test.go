@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"testing"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
