@@ -343,7 +343,7 @@ func TestPreSend_SequencePlaceGivenBackOnlyWhenNothingLeft(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			autos, replies := mocks.NewMockAutomationRepository(ctrl), mocks.NewMockVeridianContactReplyRepository(ctrl)
 			autos.EXPECT().GetByID(gomock.Any(), "ws-1", "seq").Return(&domain.Automation{ID: "seq", Status: domain.AutomationStatusLive}, nil).AnyTimes()
-			replies.EXPECT().HasReplied(gomock.Any(), "ws-1", gomock.Any()).Return(false, nil).AnyTimes()
+			replies.EXPECT().Bloque(gomock.Any(), "ws-1", gomock.Any()).Return(false, nil).AnyTimes()
 			w.SetAutomationSendGuard(autos, mocks.NewMockContactListRepository(ctrl), replies)
 			SetVeridianSequenceCapChecker(&plafondFactice{place: VeridianSequenceCap{Applies: true, Reserved: true, Used: 1, Cap: 30}})
 			t.Cleanup(func() { SetVeridianSequenceCapChecker(nil) })

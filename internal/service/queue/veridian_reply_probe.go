@@ -61,7 +61,8 @@ func (w *EmailQueueWorker) veridianReplyArrivedBeforeFollowUp(workspaceID string
 		return false, nil
 	}
 	email := strings.ToLower(strings.TrimSpace(entry.ContactEmail))
-	replied, err := w.contactReplyRepo.HasReplied(w.ctx, workspaceID, email)
+	// Bloque (fiche 132) : la relance ne part pas si le prédicat d'arrêt est levé pour elle.
+	replied, err := w.contactReplyRepo.Bloque(w.ctx, workspaceID, email)
 	if err != nil {
 		return false, err
 	}

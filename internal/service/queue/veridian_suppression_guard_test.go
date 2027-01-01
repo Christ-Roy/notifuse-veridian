@@ -55,7 +55,7 @@ func TestAutomationFinalGuard_SuppressionLookupErrorRetries(t *testing.T) {
 	t.Cleanup(func() { SetVeridianSuppressionChecker(nil) })
 	entry := &domain.EmailQueueEntry{ID: "e1", SourceType: domain.EmailQueueSourceAutomation, SourceID: "auto-1", ContactEmail: "lead@gmail.com"}
 	automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive}, nil)
-	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil)
+	replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil)
 	queueRepo.EXPECT().MarkAsFailed(gomock.Any(), "ws-1", "e1", gomock.Any(), gomock.Any()).Return(nil)
 	if w.veridianAutomationSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
 		t.Fatal("lecture en échec : l'envoi doit attendre")
@@ -76,7 +76,7 @@ func TestAutomationFinalGuard_CleanAddressPasses(t *testing.T) {
 		}
 		entry := &domain.EmailQueueEntry{ID: "e1", SourceType: domain.EmailQueueSourceAutomation, SourceID: "auto-1", ContactEmail: "lead@gmail.com"}
 		automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive}, nil)
-		replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil)
+		replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil)
 		if !w.veridianAutomationSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
 			t.Fatalf("adresse saine bloquée (lecteur branché=%v)", wired)
 		}

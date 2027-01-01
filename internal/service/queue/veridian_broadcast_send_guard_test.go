@@ -61,7 +61,7 @@ func TestBroadcastFinalGuard_StoppedContactNeverReachesSMTPSink(t *testing.T) {
 				MaxAttempts: 3,
 			}
 
-			replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(tc.replied, nil)
+			replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(tc.replied, nil)
 			if !tc.replied {
 				contactListRepo.EXPECT().GetContactListByIDs(
 					gomock.Any(), "ws-1", "lead@gmail.com", "list-1",
@@ -91,7 +91,7 @@ func TestBroadcastFinalGuard_HardBouncedElsewhereNeverReachesSMTP(t *testing.T) 
 	t.Cleanup(func() { SetVeridianSuppressionChecker(nil) })
 	entry := &domain.EmailQueueEntry{ID: "b1", SourceType: domain.EmailQueueSourceBroadcast, SourceID: "bc-1",
 		ContactEmail: "dead@example.fr", Payload: domain.EmailQueuePayload{ListID: "list-2"}}
-	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "dead@example.fr").Return(false, nil)
+	replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "dead@example.fr").Return(false, nil)
 	queueRepo.EXPECT().Delete(gomock.Any(), "ws-1", "b1").Return(nil).AnyTimes()
 	queueRepo.EXPECT().MarkAsFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	if w.veridianBroadcastSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {

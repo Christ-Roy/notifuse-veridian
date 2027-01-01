@@ -68,7 +68,7 @@ func TestAutomationFinalGuard_QueuedRowNeverReachesSMTPSink(t *testing.T) {
 			historyRepo.EXPECT().GetByContact(gomock.Any(), "ws-1", gomock.Any(), "lead@gmail.com", gomock.Any(), gomock.Any()).Return(nil, 0, nil).AnyTimes()
 			automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").Return(automation, tc.lookupErr).AnyTimes()
 			if tc.lookupErr == nil && tc.status == domain.AutomationStatusLive {
-				replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(tc.replied, nil)
+				replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(tc.replied, nil)
 			}
 			if tc.lookupErr == nil && tc.status == domain.AutomationStatusLive && !tc.replied {
 				contactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), "ws-1", "lead@gmail.com", "list-1").Return(&domain.ContactList{
@@ -155,7 +155,7 @@ func TestAutomationFinalGuard_ExitedEnrollmentNeverReachesSMTPSink(t *testing.T)
 				Payload: domain.EmailQueuePayload{ListID: "list-1"},
 			}
 			automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive, ListID: "list-1"}, nil).AnyTimes()
-			replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil)
+			replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil)
 			if tc.blocked {
 				queueRepo.EXPECT().Delete(gomock.Any(), "ws-1", entry.ID).Return(nil)
 			} else {
@@ -217,7 +217,7 @@ func TestAutomationFinalGuard_FollowUpCancelledWhenProbeFindsReply(t *testing.T)
 	automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", fmAuto).Return(automation, nil)
 	// Première lecture : pas encore de réponse connue ; la relève l'enregistre ; seconde lecture : réponse.
 	replied := false
-	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").DoAndReturn(
+	replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").DoAndReturn(
 		func(context.Context, string, string) (bool, error) { return replied, nil }).Times(2)
 	probe := &fakeReplyProbe{onRun: func() { replied = true }}
 	SetVeridianReplyProbe(probe)
@@ -269,7 +269,7 @@ func TestAutomationFinalGuard_ProbeOnlyForFollowUpsAndNeverBlocks(t *testing.T) 
 			log.EXPECT().Warn(gomock.Any()).AnyTimes()
 			automation := fmAutomation(domain.AutomationStatusLive)
 			automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", fmAuto).Return(automation, nil)
-			replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil).Times(tc.wantReadReplied)
+			replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil).Times(tc.wantReadReplied)
 			probe := &fakeReplyProbe{err: tc.probeErr}
 			SetVeridianReplyProbe(probe)
 			t.Cleanup(func() { SetVeridianReplyProbe(nil) })
@@ -304,7 +304,7 @@ func TestAutomationFinalGuard_HardBouncedAddressNeverReachesSMTP(t *testing.T) {
 			entry := &domain.EmailQueueEntry{ID: "relance-morte", SourceType: domain.EmailQueueSourceAutomation, SourceID: "auto-1",
 				ContactEmail: " Dead@Example.FR ", MessageID: "m1"}
 			automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive}, nil)
-			replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "dead@example.fr").Return(false, nil)
+			replyRepo.EXPECT().Bloque(gomock.Any(), "ws-1", "dead@example.fr").Return(false, nil)
 			queueRepo.EXPECT().Delete(gomock.Any(), "ws-1", "relance-morte").Return(nil)
 
 			if w.veridianAutomationSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
