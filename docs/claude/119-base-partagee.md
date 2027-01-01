@@ -133,11 +133,14 @@ Demande de l'infra (`veridian-cluster/docs/MTA.md` § 7) : 16 domaines par IP, u
   VALUES ; en transaction, les points de sauvegarde et `SET LOCAL lock_timeout | statement_timeout`. Tout le reste est refusé avant l'envoi. Un besoin neuf
   s'ajoute à la liste, avec son essai : jamais un contournement par le propriétaire.
 - **Second verrou dans PostgreSQL** (`scripts/base-partagee/creer.sql`, rejouable, en administrateur) : `notifuse_app` perd `set_config`, les fonctions qui exécutent
-  un texte SQL, l'usage de plpgsql (`DO`) et les tables temporaires. Retiré à PUBLIC, rendu au propriétaire. Mail refuse de préparer la base tant que ces
+  un texte SQL, l'usage de plpgsql (`DO`), les tables temporaires, et la vue des requêtes en cours ou passées (`pg_stat_activity`, `pg_stat_statements`), qui montre
+  celles des autres espaces : ils partagent le même rôle. Retiré à PUBLIC, rendu au propriétaire. Mail refuse de préparer la base tant que ces
   droits restent (`sharedschema.RoleFerme`) : **condition de l'allumage**, outillée.
 - **Limite connue** : PostgreSQL ne sait pas interdire à un rôle un `SET app.workspace_id`. Seule la porte l'arrête, d'où une instruction par appel.
 - **Contrôle** : `scripts/base-partagee/controler.sh <commande psql>`, lecture seule, sortie 0 / 1 / 2. À jouer après `creer.sql` et après TOUTE restauration.
   Vu rouge (11 écarts) puis vert en préproduction le 01/01.
+  Il voit aussi une règle qui laisse écrire chez un autre (`WITH CHECK`) et une fonction `SECURITY DEFINER` que le rôle peut appeler (relecture de l'infra) :
+  chacun vu rouge dans une base jetable.
 
 ## Épreuve en préproduction
 

@@ -14,8 +14,11 @@ SELECT 'ROLE ' || count(*) FROM pg_roles WHERE rolname = '$ROLE';
 SELECT 'ECART rôle superutilisateur, BYPASSRLS, créateur ou membre d''un autre rôle' FROM pg_roles r WHERE rolname = '$ROLE'
   AND (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid));
 SELECT 'ECART fonction ouverte : ' || p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'pg_catalog'::regnamespace
-  AND p.proname IN ('set_config', 'query_to_xml', 'query_to_xmlschema', 'query_to_xml_and_xmlschema', 'cursor_to_xml', 'cursor_to_xmlschema', 'ts_stat', 'ts_rewrite')
+  AND p.proname IN ('set_config', 'query_to_xml', 'query_to_xmlschema', 'query_to_xml_and_xmlschema', 'cursor_to_xml', 'cursor_to_xmlschema', 'ts_stat', 'ts_rewrite',
+    'pg_stat_get_activity', 'pg_stat_get_backend_activity')
   AND has_function_privilege('$ROLE', p.oid, 'EXECUTE');
+SELECT 'ECART fonction aux droits d''un autre : ' || p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND has_schema_privilege('$ROLE', n.oid, 'USAGE') AND has_function_privilege('$ROLE', p.oid, 'EXECUTE');
 SELECT 'ECART langage ouvert : ' || lanname FROM pg_language WHERE lanpltrusted AND lanname <> 'sql' AND has_language_privilege('$ROLE', oid, 'USAGE');
 SELECT 'ECART tables temporaires permises' WHERE has_database_privilege('$ROLE', current_database(), 'TEMPORARY');
 SELECT 'ECART création permise dans ' || nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND has_schema_privilege('$ROLE', oid, 'CREATE');
@@ -26,6 +29,8 @@ SELECT 'ECART table lisible sans séparation forcée : ' || c.oid::regclass FROM
   AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid));
 SELECT 'ECART règle qui ne lit pas l''espace : ' || p.polrelid::regclass || ' ' || p.polname FROM pg_policy p
   WHERE COALESCE(pg_get_expr(p.polqual, p.polrelid), '') NOT LIKE '%app.workspace_id%';
+SELECT 'ECART règle qui laisse écrire chez un autre : ' || p.polrelid::regclass || ' ' || p.polname FROM pg_policy p
+  WHERE p.polwithcheck IS NOT NULL AND pg_get_expr(p.polwithcheck, p.polrelid) NOT LIKE '%app.workspace_id%';
 SELECT 'TABLES ' || count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relrowsecurity;
 COMMIT;
 SELECT 'FIN';

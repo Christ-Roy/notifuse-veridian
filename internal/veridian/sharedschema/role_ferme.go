@@ -9,9 +9,10 @@ import (
 )
 
 // FonctionsFermees : ce que le rôle applicatif ne doit pas pouvoir appeler. set_config change l'espace de la session ; les autres
-// exécutent un texte SQL reçu en argument, que la porte (tenantdb) ne voit pas passer.
+// exécutent un texte SQL reçu en argument, que la porte (tenantdb) ne voit pas passer ; les deux dernières montrent le texte des requêtes en
+// cours du même rôle, donc celles des autres espaces (pg_stat_activity passe par elles).
 var FonctionsFermees = []string{"set_config", "query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "cursor_to_xml",
-	"cursor_to_xmlschema", "ts_stat", "ts_rewrite"}
+	"cursor_to_xmlschema", "ts_stat", "ts_rewrite", "pg_stat_get_activity", "pg_stat_get_backend_activity"}
 
 // RoleFerme refuse un rôle applicatif qui garderait un moyen de sortir de son espace depuis une injection SQL : une de ces fonctions, un
 // langage (DO), des tables temporaires ou la création d'objets. Ces droits se retirent en administrateur : scripts/base-partagee/creer.sql.
