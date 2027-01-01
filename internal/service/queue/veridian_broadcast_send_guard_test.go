@@ -87,6 +87,8 @@ func TestBroadcastFinalGuard_HardBouncedElsewhereNeverReachesSMTP(t *testing.T) 
 	queueRepo := mocks.NewMockEmailQueueRepository(ctrl)
 	w, _, _, replyRepo, _ := suppressionWorker(t, ctrl, queueRepo)
 	w.finalSendGuardsConfigured = true
+	journal := &fakeDecisionLog{}
+	w.SetDecisionLog(journal)
 	SetVeridianSuppressionChecker(&fakeSuppression{reason: "bounced"})
 	t.Cleanup(func() { SetVeridianSuppressionChecker(nil) })
 	entry := &domain.EmailQueueEntry{ID: "b1", SourceType: domain.EmailQueueSourceBroadcast, SourceID: "bc-1",
@@ -96,5 +98,10 @@ func TestBroadcastFinalGuard_HardBouncedElsewhereNeverReachesSMTP(t *testing.T) 
 	queueRepo.EXPECT().MarkAsFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	if w.veridianBroadcastSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
 		t.Fatal("une adresse en rebond dur ne doit pas recevoir la campagne")
+	}
+	// Le client doit pouvoir lire pourquoi cette personne n'a pas reçu la campagne.
+	if len(journal.rows) != 1 || journal.rows[0].Outcome != domain.VeridianOutcomeDiscarded || journal.rows[0].Reason != "contact_bounced" ||
+		journal.rows[0].ContactEmail != "dead@example.fr" {
+		t.Fatalf("décision attendue : écarté, contact_bounced ; %d ligne(s) lue(s)", len(journal.rows))
 	}
 }
