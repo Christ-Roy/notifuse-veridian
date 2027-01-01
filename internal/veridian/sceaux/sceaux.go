@@ -157,8 +157,9 @@ func Liens(next http.Handler, ancien Ancien, propres Propres, journal Journal) h
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
-		// Vers nous-mêmes (l'hôte qui sert le lien, ou un de nos domaines) : aucune redirection ouverte possible.
-		if host == hoteSeul(r.Host) || (propres != nil && contient(propres(ctx, clic.WorkspaceID), host)) {
+		// Vers nous-mêmes : l'hôte de l'API ou un domaine de l'espace (fournis par propres, jamais par l'en-tête Host
+		// que le client choisit). Aucune redirection ouverte possible.
+		if propres != nil && contient(propres(ctx, clic.WorkspaceID), host) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -173,14 +174,6 @@ func Liens(next http.Handler, ancien Ancien, propres Propres, journal Journal) h
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-func hoteSeul(h string) string {
-	h = strings.ToLower(strings.TrimSpace(h))
-	if u, err := url.Parse("//" + h); err == nil {
-		return u.Hostname()
-	}
-	return h
 }
 
 func contient(hotes []string, host string) bool {
@@ -209,4 +202,33 @@ func refuser(w http.ResponseWriter, status int, code, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg, "code": code})
+}
+
+// Espace entoure le mux, en amont de Liens : un lien de suivi dont l'espace n'existe pas (ou dont l'identifiant est
+// mal formé) est refusé avant tout accès à une base. Un jeton illisible passe : l'amont répond 400 sans rien ouvrir.
+func Espace(existe func(context.Context, string) bool, journal Journal) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/visit" && !strings.HasPrefix(r.URL.Path, "/r/") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			clic, ok := LireClic(r)
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if !idEspace.MatchString(clic.WorkspaceID) {
+				refuserLien(w, journal, clic, "identifiant d'espace mal formé")
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			if existe == nil || !existe(ctx, clic.WorkspaceID) {
+				refuserLien(w, journal, clic, "espace inconnu")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

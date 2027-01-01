@@ -1182,12 +1182,26 @@ func (a *App) veridianWrapHandler(handler http.Handler) http.Handler {
 		}
 		return a.workspaceRepo.GetConnection(ctx, wid)
 	}), func(ctx context.Context, wid string) []string {
+		// Nos hôtes, pour cet espace seulement : l'API, le domaine de l'espace et le domaine de suivi de chaque infra
+		// d'envoi. Espace inconnu : aucun hôte propre (la garde Espace l'a déjà refusé).
+		ws, err := a.workspaceRepo.GetByID(ctx, wid)
+		if err != nil || ws == nil {
+			return nil
+		}
 		propres := []string{sceaux.HoteHTTP(a.config.APIEndpoint)}
-		if ws, err := a.workspaceRepo.GetByID(ctx, wid); err == nil && ws != nil && ws.Settings.CustomEndpointURL != nil {
+		if ws.Settings.CustomEndpointURL != nil {
 			propres = append(propres, sceaux.HoteHTTP(*ws.Settings.CustomEndpointURL))
+		}
+		for i := range ws.Integrations {
+			propres = append(propres, sceaux.HoteHTTP(domain.VeridianResolveTrackingEndpoint(&ws.Integrations[i].EmailProvider, "")))
 		}
 		return propres
 	}, func(msg string, champs map[string]interface{}) { a.logger.WithFields(champs).Warn(msg) })
+	// Espace : un lien de suivi vers un espace qui n'existe pas n'atteint jamais l'amont (aucune base ouverte à la volée).
+	handler = sceaux.Espace(func(ctx context.Context, wid string) bool {
+		ws, err := a.workspaceRepo.GetByID(ctx, wid)
+		return err == nil && ws != nil
+	}, func(msg string, champs map[string]interface{}) { a.logger.WithFields(champs).Warn(msg) })(handler)
 	handler = sceaux.Taches(handler)
 
 	// === Freeze member per-user (CONTRAT-HUB §5.21, 2026-05-25) ===
