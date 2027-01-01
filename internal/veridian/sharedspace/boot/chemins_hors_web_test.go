@@ -54,10 +54,10 @@ func semer(t *testing.T, m *monde, ws string) {
 		`INSERT INTO webhook_subscriptions (id, name, url, secret) VALUES ('hub', $1, 'https://exemple.fr', 'whsec_eA==')`,
 		`INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload, status, attempts, max_attempts, next_attempt_at)
 			VALUES ('livraison', 'hub', 'contact.created', jsonb_build_object('espace', $1::text), 'pending', 0, 10, now() - interval '1 minute')`,
-		`INSERT INTO automations (id, workspace_id, name, status, trigger_config, root_node_id, nodes) VALUES ('sequence', $1, $1, 'live', '{"event_kind":"contact.created","frequency":"once"}', 'debut', '[]')`,
+		`INSERT INTO automations (id, workspace_id, name, status, trigger_config, root_node_id, nodes) VALUES ('sequence', $1::text, $1::text, 'live', '{"event_kind":"contact.created","frequency":"once"}', 'debut', '[]')`,
 		`INSERT INTO contact_automations (id, automation_id, contact_email, current_node_id, status, scheduled_at, context)
 			VALUES ('inscription', 'sequence', 'commun@exemple.fr', 'debut', 'active', now() - interval '1 minute', jsonb_build_object('espace', $1::text))`,
-		`INSERT INTO contact_segment_queue (email, queued_at) SELECT 'commun@exemple.fr', now() - interval '1 hour' WHERE $1 <> ''
+		`INSERT INTO contact_segment_queue (email, queued_at) SELECT 'commun@exemple.fr', now() - interval '1 hour' WHERE $1::text <> ''
 			ON CONFLICT ON CONSTRAINT contact_segment_queue_pkey DO UPDATE SET queued_at = EXCLUDED.queued_at`,
 	} {
 		_, err := db.ExecContext(ctx, q, ws)
@@ -124,18 +124,16 @@ func chemins(t *testing.T, m *monde) []chemin {
 			oui := true
 			return vu(boite.Update(ctx, "beta", "recu", &oui, "beta", nil))
 		}, `SELECT COALESCE(handled_by, 'personne') FROM veridian_mail_message WHERE id = 'recu'`},
-		{"réponse, arrêt de la séquence", func(ctx context.Context) []string {
-			return vu(reponses.MarkReplied(ctx, "beta", &domain.VeridianContactReply{ContactEmail: communMail, RepliedAt: time.Now().UTC(),
+		{"réponse reçue, puis relance chez l'autre", func(ctx context.Context) []string {
+			// beta a reçu une réponse, pas alpha : alpha doit pouvoir continuer.
+			out := vu(reponses.MarkReplied(ctx, "beta", &domain.VeridianContactReply{ContactEmail: communMail, RepliedAt: time.Now().UTC(),
 				MatchType: domain.VeridianReplyMatchSenderFallback, ReplyType: domain.VeridianReplyTypeHuman}))
-		}, `SELECT count(*) FROM veridian_contact_reply WHERE contact_email = 'commun@exemple.fr'`},
-		{"réponse, lecture avant une relance", func(ctx context.Context) []string {
-			// beta a répondu, pas alpha : alpha doit pouvoir continuer.
 			oui, err := reponses.HasReplied(ctx, "alpha", communMail)
 			if oui {
-				return []string{"alpha croit avoir une réponse"}
+				out = append(out, "alpha croit avoir une réponse")
 			}
-			return vu(err)
-		}, `SELECT status FROM contact_automations WHERE id = 'inscription'`},
+			return append(out, vu(err)...)
+		}, `SELECT count(*) FROM veridian_contact_reply WHERE contact_email = 'commun@exemple.fr'`},
 		{"séquences, inscriptions dues", func(ctx context.Context) (out []string) {
 			l, err := autos.GetScheduledContactAutomations(ctx, "beta", time.Now().UTC(), 50)
 			for _, x := range l {
@@ -235,8 +233,7 @@ func TestCheminsHorsWeb_AucuneFuite(t *testing.T) {
 	require.Empty(t, parcourir(t, deuxJumeaux(t)))
 }
 
-// La même épreuve, protection retirée : CHAQUE chemin doit se trahir, sinon il ne prouve rien au test précédent. Seul « réponse, lecture avant
-// une relance » dépend du geste d'avant.
+// La même épreuve, protection retirée : CHAQUE chemin doit se trahir, sinon il ne prouve rien au test précédent.
 func TestCheminsHorsWeb_ProtectionRetiree_ChaqueCheminSeTrahit(t *testing.T) {
 	m := deuxJumeaux(t)
 	rows, err := m.admin.Query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
