@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -267,12 +268,27 @@ func geler(ctx context.Context, admin *sql.DB, nom string) (func() error, error)
 	}
 }
 
+// jeter : sort une connexion du pool. Une session qui a vu un réglage d'avant le gel (ou qui a tenu le verrou) ne doit
+// jamais revenir servir une écriture : database/sql la réutiliserait sinon avec son ancien réglage.
+func jeter(c *sql.Conn) {
+	_ = c.Raw(func(any) error { return driver.ErrBadConn })
+	_ = c.Close()
+}
+
 func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, error) {
-	verrou, err := admin.BeginTx(ctx, nil)
+	vc, err := admin.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	fermer := func() { _ = verrou.Rollback() }
+	verrou, err := vc.BeginTx(ctx, nil)
+	if err != nil {
+		jeter(vc)
+		return nil, err
+	}
+	fermer := func() {
+		_ = verrou.Rollback()
+		jeter(vc)
+	}
 	if _, err := verrou.ExecContext(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
 		fermer()
 		return nil, err
@@ -300,7 +316,7 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 		fermer()
 		return nil, err
 	}
-	defer conn.Close()
+	defer jeter(conn)
 	var pidAlter int
 	if err := conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pidAlter); err != nil {
 		fermer()
@@ -345,7 +361,11 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 		fermer()
 		return nil, fmt.Errorf("lecture seule non posée (réglage lu : %q)", ro)
 	}
-	return func() error { return verrou.Commit() }, nil
+	return func() error {
+		err := verrou.Commit()
+		jeter(vc)
+		return err
+	}, nil
 }
 
 // degeler lève le gel. Retour arrière, ou échéance d'un bail sans bascule.

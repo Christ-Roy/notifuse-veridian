@@ -195,7 +195,7 @@ func remplir(t *testing.T, q Querier, ws string, n int, seulement ...string) map
 					} else {
 						v = parent[k][f.ParentCol[indexOf(f.Cols, c.Name)]]
 					}
-				} else if lit, ok := autorisees[c.Name]; ok {
+				} else if lit, ok := autorisees[c.Name]; ok && isTexte(c.Type) {
 					v = lit // contrainte CHECK : une valeur autorisée
 				} else if !c.NotNull && k == 1 && !contient(tb.PK, c.Name) {
 					v = nil
