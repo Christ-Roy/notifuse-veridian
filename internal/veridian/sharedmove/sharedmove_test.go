@@ -230,7 +230,7 @@ func TestBailPerduRefuseLaBascule(t *testing.T) {
 	ctx := context.Background()
 	m := monter(t)
 	src := dedie(t)
-	fileManuelle(t, src, 2)
+	// file vide : le bail seul est en cause (une file « pending » refuserait le déplacement avant le bail)
 	_, err := Deplacer(ctx, Deplacement{Ws: "psi", Dediee: src, DedieeAdm: src, Partagee: m.pool, Systeme: m.sys,
 		Admin: m.admin, Archive: archiveTest(t), Duree: time.Second,
 		etape: func(n string) bool {

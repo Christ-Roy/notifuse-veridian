@@ -3,6 +3,8 @@ package sharedmove
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -77,7 +79,13 @@ func jouer(t *testing.T, gel gelage) (map[string]int, int) {
 	}
 	for c := 0; c < 4; c++ {
 		time.Sleep(15 * time.Millisecond)
-		require.NoError(t, gel(ctx, src, nom))
+		var gerr error
+		for essai := 0; essai < 5; essai++ { // une connexion du pool coupée par le cycle précédent : on réessaie
+			if gerr = gel(ctx, src, nom); gerr == nil || !errors.Is(gerr, driver.ErrBadConn) {
+				break
+			}
+		}
+		require.NoError(t, gerr)
 		time.Sleep(20 * time.Millisecond)
 		require.NoError(t, degeler(ctx, src, nom))
 	}

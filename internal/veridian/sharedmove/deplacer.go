@@ -254,7 +254,8 @@ func geler(ctx context.Context, admin *sql.DB, nom string) (func() error, error)
 		if err == nil {
 			return liberer, nil
 		}
-		if !errors.Is(err, errOccupe) {
+		// Une connexion du pool coupée par un gel précédent est réessayée : ce n'est pas un échec du gel.
+		if !errors.Is(err, errOccupe) && !errors.Is(err, driver.ErrBadConn) {
 			return nil, err
 		}
 		if tour >= 120 {
