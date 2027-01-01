@@ -114,7 +114,7 @@ func Apply(ctx context.Context, q Querier, kind Kind, d Diff) error {
 		if _, err := q.ExecContext(ctx, `INSERT INTO veridian_folders (id, kind, parent_id, name, position, updated_at)
 			SELECT u.id, $1, NULLIF(u.parent_id, ''), u.name, u.position, NOW()
 			FROM unnest($2::text[], $3::text[], $4::text[], $5::int[]) AS u(id, parent_id, name, position)
-			ON CONFLICT (id) DO UPDATE SET parent_id = EXCLUDED.parent_id, name = EXCLUDED.name,
+			ON CONFLICT ON CONSTRAINT veridian_folders_pkey DO UPDATE SET parent_id = EXCLUDED.parent_id, name = EXCLUDED.name,
 				position = EXCLUDED.position, updated_at = NOW()`,
 			string(kind), pq.Array(ids), pq.Array(parents), pq.Array(names), pq.Array(positions)); err != nil {
 			return fmt.Errorf("ecriture des dossiers : %w", err)
@@ -128,7 +128,7 @@ func Apply(ctx context.Context, q Querier, kind Kind, d Diff) error {
 		if _, err := q.ExecContext(ctx, `INSERT INTO veridian_folder_items (kind, item_id, folder_id, position, updated_at)
 			SELECT $1, u.item_id, NULLIF(u.folder_id, ''), u.position, NOW()
 			FROM unnest($2::text[], $3::text[], $4::int[]) AS u(item_id, folder_id, position)
-			ON CONFLICT (kind, item_id) DO UPDATE SET folder_id = EXCLUDED.folder_id,
+			ON CONFLICT ON CONSTRAINT veridian_folder_items_pkey DO UPDATE SET folder_id = EXCLUDED.folder_id,
 				position = EXCLUDED.position, updated_at = NOW()`,
 			string(kind), pq.Array(ids), pq.Array(folders), pq.Array(positions)); err != nil {
 			return fmt.Errorf("ecriture des appartenances : %w", err)

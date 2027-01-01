@@ -26,7 +26,7 @@ func NewVeridianContactReplyRepository(workspaceRepo domain.WorkspaceRepository)
 	}
 }
 
-// MarkReplied pose (idempotemment) le signal 'replied'. ON CONFLICT (contact_email)
+// MarkReplied pose (idempotemment) le signal 'replied'. ON CONFLICT ON CONSTRAINT veridian_contact_reply_pkey
 // DO NOTHING : le PREMIER signal gagne, un re-dispatch IMAP ne double rien. L'email
 // est normalisé lowercase pour cohérence avec HasReplied et les autres tables.
 func (r *veridianContactReplyRepository) MarkReplied(ctx context.Context, workspaceID string, reply *domain.VeridianContactReply) error {
@@ -60,7 +60,7 @@ func (r *veridianContactReplyRepository) MarkReplied(ctx context.Context, worksp
 	query := `
 		INSERT INTO veridian_contact_reply (contact_email, replied_at, match_type, matched_message_id, reply_type)
 		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (contact_email) DO UPDATE SET
+		ON CONFLICT ON CONSTRAINT veridian_contact_reply_pkey DO UPDATE SET
 			replied_at = EXCLUDED.replied_at,
 			match_type = EXCLUDED.match_type,
 			matched_message_id = EXCLUDED.matched_message_id,

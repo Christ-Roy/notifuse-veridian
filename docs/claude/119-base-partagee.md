@@ -53,7 +53,9 @@ et le verrou de migration entre copies (`d693563e2`).
 1. Ce qui sert dans les deux cas : les entrées réexaminées en boucle (échelle de réveils, `veridian_wake_ladder.go`),
    puis l'échéancier et l'équité entre clients.
 2. L'enrobage de contexte sur les 238 sites, encore sur les bases séparées : aucun changement visible, prépare A.
-3. Le schéma partagé en expand : colonnes, clés composites, politiques créées, test de fuite.
+3. Le schéma partagé : colonnes, clés composites, politiques créées, test de fuite. **Écart du 01/01/2027 :** les bases
+   existantes ne sont PAS modifiées (ni clé, ni réécriture, ni verrou sur les grosses tables des clients). Seule la base
+   partagée a ce schéma, produit depuis le schéma actuel ; un espace en change au moment de son déplacement.
 4. Les nouveaux inscrits naissent dans la base partagée.
 5. Les espaces existants migrent un par un, les plus petits d'abord, comparaison par clé avant et après, jamais
    pendant une campagne en cours.
@@ -77,3 +79,29 @@ budget de connexions réécrit et mesuré, migration de volume répétée sur un
 - Ouverture de fenêtre : chaque entrée garde un décalage stable de 0 à 20 min (`veridianWindowOpeningSpread`), au lieu
   que 14 000 se réveillent à la même seconde.
 - Une part par espace existe déjà : une base et un lot par espace, en parallèle sous `WorkerCount` (worker.go).
+
+## Étape 2 : le contexte sous la porte commune (01/01/2027)
+Robert, 01/01/2027 : « je comprend pas ce que attend notifuse pour qu'il face du vrai multitenant scalable on attend la
+catastrophe pour réagir ? ». Mesuré ce jour : 35 espaces, 57 tables d'espace, 227 appels, tous par `GetWorkspaceConnection`.
+- Le contexte ne se pose pas site par site : `internal/veridian/tenantdb` le pose **sous** le `*sql.DB` rendu. Aucun site
+  modifié, aucun oubli possible.
+- **Coût mesuré d'abord** : Mail est à 5 à 9 ms de sa base principale (pointes au-delà de 40 ms). Une transaction par
+  requête (`BEGIN`, `SET LOCAL`, `COMMIT`) ajoutait deux allers-retours, soit 10 à 18 ms : écrite, testée, abandonnée.
+  - Base dédiée : la connexion ne sert qu'un espace et naît avec (`WithContext`, réglage dans le DSN). Coût nul.
+  - Base partagée : `Pool.Workspace` rend un `*sql.DB` sans connexion à lui ; une vraie connexion est empruntée le temps
+    d'une requête ou d'une transaction, et mise à l'espace par `SET` seulement si elle en portait un autre. Au plus un
+    aller-retour, aucune transaction ouverte pendant une lecture (piège b sans objet). Le contrat de coût est un test.
+- **Le réglage vit donc sur la SESSION, plus sur la transaction** (écart avec la règle « SET LOCAL » plus haut). Ce qui le
+  rend sûr : l'espace porté est retenu dans le même objet que la connexion, le pool nu n'est jamais rendu, un réglage
+  refusé ou une connexion abîmée la fait jeter. 🔴 **Jamais de répartiteur en mode transaction** (PgBouncer, Pooler CNPG)
+  devant cette base : il ferait passer la session du serveur d'un client à l'autre sans que la porte le sache.
+- Interrupteur `VERIDIAN_TENANT_CONTEXT=on` (valeurs k8s) pour les bases dédiées : retour en arrière sans nouvelle image.
+- Relevé du 01/01/2027 : aucun `CONCURRENTLY`, `LISTEN` ni `VACUUM` à l'exécution ; les verrous de session (chef, création
+  et suppression d'un espace) vivent sur la base système ; 178 boucles de lecture relues, aucune n'envoie ni n'appelle une API.
+- Limite réelle : 25 espaces vivants sur 35 (10 supprimés ne tiennent rien). 50 connexions par exemplaire, moins 6 système
+  et 2 libres : 42 espaces vivants. Secours : 65 par exemplaire et 195 au rôle, ensemble (57 espaces).
+- **`ON CONFLICT`** (demande de l'infra, 01/01/2027 : aucune réécriture de SQL à la volée). Une requête d'espace écrit
+  `ON CONFLICT ON CONSTRAINT <nom>` : même nom dans les deux schémas, seules les colonnes de la contrainte changent. 32
+  requêtes et fonctions converties, noms vérifiés identiques dans les 36 bases de production. Deux visaient un index unique
+  partiel (`veridian_mail_message`) : `ON CONFLICT DO NOTHING` sans cible, puis un `UPDATE` pour la capture. Garde :
+  `internal/veridian/tenantdb/onconflict_test.go`, qui refuse toute cible en colonnes sur une table d'espace.

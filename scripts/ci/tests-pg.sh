@@ -39,4 +39,6 @@ rm -rf "$D/base"; env ${NSS:-A=} "$B/initdb" -D "$D/base" -A trust -U postgres -
   || { echo "binaires : $B"; tail -5 "$D/apt.log"; ldd "$B/postgres" 2>&1 | grep "not found"; for l in initdb pg; do echo "== $l"; tail -n 5 "$D/$l.log" 2>/dev/null; done; echo "tests-pg : NON ABOUTI, PostgreSQL n'a pas démarré"; exit 2; }
 trap '"$B/pg_ctl" -D "$D/base" -m immediate stop >/dev/null 2>&1' EXIT
 export VERIDIAN_TEST_POSTGRES_DSN="postgres://postgres@127.0.0.1:$P/postgres?sslmode=disable" VERIDIAN_TEST_REQUIRE_PG=1
+# TESTS_PG_ROLE : un superutilisateur de plus (la suite amont tests/integration exige « notifuse_test », écrit en dur).
+[ -z "${TESTS_PG_ROLE:-}" ] || "$B/psql" -h 127.0.0.1 -p "$P" -U postgres -qc "CREATE ROLE $TESTS_PG_ROLE LOGIN SUPERUSER" || { echo "tests-pg : NON ABOUTI, rôle $TESTS_PG_ROLE non créé"; exit 2; }
 go test -count=1 "$@"
