@@ -13,6 +13,39 @@ n'a pas d'opposition active. Fonction unique : `VeridianContactReplyRepository.B
 - `replystop` : une réponse levée a déjà sa ligne dans le signal (la levée l'exige), donc `replystop` ne la reprend pas.
   La date qui compte est celle de la réponse (`received_at`), jamais celle du passage du relèveur.
 
+## Équivalence (preuve de fusion)
+Sans levée ni opposition, `Bloque` répond exactement comme `HasReplied`. Le code est même écrit ainsi : le prédicat ne lit la
+boîte que si une levée existe. Essai : `internal/veridian/sharedspace/boot/bloque_equivalence_test.go`, pour une réponse
+humaine, une humaine reçue par expéditeur seul (port 25), automatique, challenge, ancienne ligne sans type (écrite
+directement, `MarkReplied` range « vide » comme humain), rien, mail de confiance sans ligne du signal, mail non fiable.
+
+## reply_branch : erreur de lecture
+C'est un AIGUILLAGE, pas une garde. Une lecture en échec rend l'erreur (`handleError` : `retry_count`, `scheduled_at`,
+échec ordinaire après `MaxRetries`) ; personne n'est rangé côté « a répondu » par une base muette.
+Essais : `internal/service/automation_node_executor_test.go` (erreur rendue, erreur puis lecture bonne, erreurs répétées).
+
+## Date posée, liste, comptage (V113)
+- Table `veridian_contact_recontact` (une ligne par contact, date, `pose_par`). Posée et retirée seulement par une personne.
+- Filtre unique (`Candidats`, `candidatsSQL`) : personnes qui ont répondu humainement, sans opposition active, et dont la levée
+  ne couvre pas la dernière réponse. « Dues » : date posée arrivée (≤ jour). « Sans date » : réponse au motif `plus_tard`.
+- `Comptage` = même filtre. Le texte et la suggestion ne sortent que pour qui peut lire les messages.
+- Jour : UTC, par défaut le jour courant. Réglage du fuseau de l'espace : à faire.
+
+## Contrat des routes (pour la console)
+- `GET /api/veridian/contacts.aRecontacter?workspace_id=&jour=AAAA-MM-JJ` → 200
+  `{"jour", "dues":[Item], "sans_date":[Item], "compte":{"dues","sans_date"}}`.
+- `GET /api/veridian/contacts.aRecontacter.compte?workspace_id=&jour=AAAA-MM-JJ` → 200 `{"jour","dues","sans_date"}`.
+- `POST /api/veridian/contacts.recontacter` `{workspace_id, email, date:"AAAA-MM-JJ"}` → 200 `{"date_posee"}`.
+  `{workspace_id, email, retirer:true}` → 200 `{"date_posee": null}`.
+- `POST /api/veridian/contacts.lever` `{workspace_id, email, confirme:true}` → 200 `{"levee":true,"par"}`.
+- `Item` : `{email, reponse_le, date_posee, pose_par, interet, suggestion?, reponse?, reponse_message_id?}`.
+  `suggestion`, `reponse` et `reponse_message_id` ne sortent que si la personne peut lire les messages (`message_history:read`).
+- Refus stables (JSON `{"code","error"}`) : 400 `parametres` / `corps_invalide` / `date` ; 403 `acces` / `droit` / `cle_api` ;
+  409 `opposition_active` ; 409 `pas_de_reponse`.
+- Droits : la liste et le comptage exigent `message_history:read` ; poser ou retirer une date exige `message_history:write` ;
+  lever exige l'administration de l'espace. Une clé d'API ne fait rien de ces trois gestes.
+- Aucune route n'envoie de mail. Un essai le prouve : date échue, moteur tournant, zéro envoi.
+
 ## Lecteurs de HasReplied (recensés le 01/01/2027)
 « Doit bloquer » : lisent `Bloque`.
 - `internal/service/queue/veridian_automation_send_guard.go` : garde finale des séquences.
@@ -38,6 +71,10 @@ C'est voulu (« c'est noté »). La console affichera un avertissement avant d'�
   Témoin bloqué ; levée puis envoi ; levée puis nouvelle réponse (rien ne part) ; opposition passe avant la levée ;
   levée sans réponse refusée ; une levée ne libère que sa personne ; `replystop` ne repose pas la réponse levée.
 - `internal/veridian/recontact/date_test.go` : règles de la date suggérée.
+
+## Trou connu (à dire à la console)
+« Lui écrire » ouvre la boîte existante, sans blocage : l'avertissement « a demandé à ne plus être contacté le JJ/MM » est à la charge
+de la console.
 
 ## Index (CLAUDE.md du dépôt, à ajouter par la parente)
 `132` **Recontacter** : prédicat « bloqué » (`Bloque`), levée par un administrateur pour la réponse vue, opposition

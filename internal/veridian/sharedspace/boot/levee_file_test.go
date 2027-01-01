@@ -13,9 +13,9 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/repository"
+	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox"
 	"github.com/Notifuse/notifuse/internal/veridian/mailbox/module"
-	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	"github.com/Notifuse/notifuse/internal/veridian/recontact"
 	"github.com/Notifuse/notifuse/internal/veridian/replystop"

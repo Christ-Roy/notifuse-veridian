@@ -18,3 +18,6 @@
 /api/veridian/contacts.opposition	Lecture d'une opposition « ne m'écrivez plus » (fiche 131) : console seule pour l'instant. La CLI distribuée (skill notifuse-cli) vit hors dépôt ; la commande sera ajoutée là-bas avec la vue de la fiche contact.
 /api/veridian/contacts.annulerOpposition	Levée d'une opposition (fiche 131), réservée aux administrateurs de l'espace avec confirmation : console seule. Commande à ajouter dans la CLI distribuée hors dépôt.
 /api/veridian/contacts.lever	Levée d'un blocage « Recontacter » (fiche 132), administrateur d'espace avec confirmation : console seule pour l'instant. La commande de la CLI distribuée (hors dépôt) sera ajoutée avec la console.
+/api/veridian/contacts.aRecontacter	Liste « À recontacter » (fiche 132) : console seule, droit de lecture des messages. La CLI distribuée (hors dépôt) l'ajoutera avec la console.
+/api/veridian/contacts.aRecontacter.compte	Comptage de la liste « À recontacter » (fiche 132) pour l'aperçu du Hub : pas de commande CLI pour l'instant.
+/api/veridian/contacts.recontacter	Pose ou retrait de la date « Recontacter à partir du… » (fiche 132), droit d'écriture sur les messages : console seule pour l'instant.
