@@ -350,7 +350,15 @@ func executer(args []string) error {
 			return sql.Open("postgres", database.DSNBase(cfg, nom))
 		}
 		res, err := sharedmove.Ramener(ctx, sharedmove.Retour{Ws: ws, Canonique: canon, Partagee: pool, Admin: admin,
-			Systeme: sys, Cluster: cluster, Creer: creer, Archive: chemin})
+			Systeme: sys, Cluster: cluster, Creer: creer, Archive: chemin,
+			// La copie s'écrit avec le rôle de déplacement : le propriétaire ne peut pas suspendre les déclencheurs.
+			Ecrire: func(_ context.Context, nom string) (*sql.DB, error) {
+				dsn, err := surBase(os.Getenv("ESPACE_PARTAGEE_DSN"), nom)
+				if err != nil {
+					return nil, err
+				}
+				return ouvrir(dsn)
+			}})
 		if err != nil {
 			return err
 		}
