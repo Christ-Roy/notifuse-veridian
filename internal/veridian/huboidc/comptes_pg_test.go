@@ -182,3 +182,77 @@ func TestResolve_VraieBase_Simultanees(t *testing.T) {
 	require.NotEmpty(t, gagnant)
 	require.Equal(t, gagnant, liens(t, db)[dispute])
 }
+
+// croisement suspend UNE connexion juste avant une lecture ou une écriture, sur la vraie base, le temps qu'une autre passe entièrement.
+type croisement struct {
+	*SQLAccounts
+	avant string // « lecture par adresse » ou « lien »
+	passe func()
+}
+
+func (c *croisement) ByEmail(ctx context.Context, email string) (Account, error) {
+	if c.avant == "lecture par adresse" {
+		c.passe()
+	}
+	return c.SQLAccounts.ByEmail(ctx, email)
+}
+
+func (c *croisement) Link(ctx context.Context, userID, hubUserID string) error {
+	if c.avant == "lien" {
+		c.passe()
+	}
+	return c.SQLAccounts.Link(ctx, userID, hubUserID)
+}
+
+// Deux connexions qui se croisent au point exact, à chaque fois. La même personne entre des deux côtés ; une autre personne est refusée, et le lien
+// posé par la première arrivée ne bouge pas.
+func TestResolve_VraieBase_CroisementExact(t *testing.T) {
+	ctx := context.Background()
+	db := baseSysteme(t)
+	vraie := &SQLAccounts{DB: db}
+	const moi, autre = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	entrer := func(a Accounts, qui, adresse string) (Account, error) {
+		return (&Handlers{Accounts: a}).resolve(ctx, &IDClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: qui}, Email: adresse, EmailVerified: true})
+	}
+	refusee := func(err error) {
+		t.Helper()
+		var refus *Refusal
+		require.ErrorAs(t, err, &refus)
+		require.Equal(t, ReasonOtherPerson, refus.Reason)
+	}
+	for i, avant := range []string{"lecture par adresse", "lien"} {
+		for j, seconde := range []string{moi, autre} {
+			_, err := db.Exec(`UPDATE users SET hub_user_id = NULL`)
+			require.NoError(t, err)
+			adresse := fmt.Sprintf("croise%d%d@x.test", i, j)
+			id := compte(t, db, fmt.Sprintf("%d", 5+2*i+j), adresse, nil, false)
+			passages := 0
+			acc, err := entrer(&croisement{SQLAccounts: vraie, avant: avant, passe: func() {
+				passages++
+				_, e := entrer(vraie, seconde, adresse)
+				require.NoError(t, e, "la connexion qui passe entre les deux entre normalement")
+			}}, moi, adresse)
+			require.Equal(t, 1, passages, "les deux connexions se sont vraiment croisées avant : %s", avant)
+			if seconde == moi {
+				require.NoError(t, err, "même personne, croisée avant : %s", avant)
+				require.Equal(t, id, acc.UserID)
+			} else {
+				refusee(err)
+			}
+			require.Equal(t, seconde, liens(t, db)[id], "le lien de la première arrivée reste")
+		}
+	}
+
+	// Un compte déjà relié à quelqu'un d'autre : deux connexions à la fois, deux refus, et le lien n'a pas bougé.
+	_, err := db.Exec(`UPDATE users SET hub_user_id = NULL`)
+	require.NoError(t, err)
+	pris := compte(t, db, "9", "pris@x.test", nil, false)
+	_, err = entrer(vraie, autre, "pris@x.test")
+	require.NoError(t, err)
+	_, err = entrer(&croisement{SQLAccounts: vraie, avant: "lecture par adresse", passe: func() {
+		_, e := entrer(vraie, moi, "pris@x.test")
+		refusee(e)
+	}}, moi, "pris@x.test")
+	refusee(err)
+	require.Equal(t, autre, liens(t, db)[pris])
+}

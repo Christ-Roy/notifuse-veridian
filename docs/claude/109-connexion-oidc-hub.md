@@ -50,7 +50,7 @@ Du 11/12/2026 au 02/01/2027, toute personne dont le compte Mail n'était pas enc
 une chaîne vide. Les essais employaient un faux magasin ; `comptes_pg_test.go` joue maintenant les requêtes et le rattachement sur une vraie base.
 
 Le rattachement par adresse : seulement si le Hub atteste l'adresse ET si le compte n'a aucun lien. Jamais un lien remplacé. Deux comptes à la casse près,
-compte supprimé, compte d'une autre personne : refus dit en clair, rien n'est écrit. Connexions simultanées : un seul lien, la même personne entre. Le lien posé par un autre onglet entre nos deux lectures est le nôtre (02/01/2027 : 2 refus à tort sur 60).
+compte supprimé, compte d'une autre personne : refus dit en clair, rien n'est écrit. Connexions simultanées : un seul lien, la même personne entre. Le lien posé par un autre onglet entre nos deux lectures est le nôtre (02/01/2027 ; `TestResolve_VraieBase_CroisementExact` suspend la première connexion au point exact : 20 rouges sur 20 avant, 20 verts après, une autre personne toujours refusée).
 
 Chaque échec écrit une ligne `event=connexion_hub_echec` (`refus.go`) : `raison` (`panne`, `sans_compte`, `non_prouvee`, `supprime`, `autre_personne`,
 `ambigu`), `espaces` gênés, `hub_user_id`. Jamais une adresse. `all-cron/notifuse/connexions-hub` la lit toutes les dix minutes et alerte.
