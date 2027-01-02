@@ -162,6 +162,8 @@ func (s *Store) InsertInbound(ctx context.Context, m *Message) (bool, error) {
 	if m.ID == "" {
 		m.ID = uuid.NewString()
 	}
+	// Rangées en minuscules : le garde d'envoi les compare directement (refus.AutreAdresseSQL).
+	m.From, m.ContactEmail = strings.ToLower(strings.TrimSpace(m.From)), strings.ToLower(strings.TrimSpace(m.ContactEmail))
 	if m.Mailbox != nil && m.MessageID != "" {
 		// UIDVALIDITY changé : le même mail relu sous un nouvel UID met à jour le repère.
 		res, err := db.ExecContext(ctx, `UPDATE veridian_mail_message SET mailbox_uid_validity=$1, mailbox_uid=$2, updated_at=NOW()

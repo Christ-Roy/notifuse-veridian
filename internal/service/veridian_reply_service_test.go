@@ -744,3 +744,14 @@ func TestVeridianReply_Detect_JetonDeReponsePrimeSurLeMessageID(t *testing.T) {
 	assert.Equal(t, "prospect.b@acme.fr", det.ContactEmail, "le contact de l'envoi désigné, pas l'expéditeur")
 	assert.Equal(t, uuid, det.MatchedMessageID)
 }
+
+// Fiche 136 : un contact connu qui envoie sa lettre d'information, sans citer un de nos mails, n'a pas répondu.
+func TestVeridianReply_Detect_FallbackBySender_NewsletterIsNotAReply(t *testing.T) {
+	m, ctrl := newReplyTestMocks(t)
+	defer ctrl.Finish()
+	m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), replyWS, "known@lead.fr").Return(&domain.Contact{Email: "known@lead.fr"}, nil)
+	det, err := m.svc.DetectReply(context.Background(), &domain.VeridianIMAPMessage{WorkspaceID: replyWS, From: "known@lead.fr", Subject: "Nos nouveautés",
+		RawBody: []byte("From: known@lead.fr\r\nList-Unsubscribe: <https://lead.fr/u>\r\n\r\nDécouvrez nos offres.")})
+	require.NoError(t, err)
+	assert.Equal(t, domain.VeridianReplyTypeAuto, det.ReplyType)
+}

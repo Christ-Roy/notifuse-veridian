@@ -159,7 +159,7 @@ func (s *VeridianReplyService) DetectReply(ctx context.Context, msg *domain.Veri
 				MatchType:        domain.VeridianReplyMatchMessageID,
 				ContactEmail:     domain.VeridianNormalizeEmail(contactEmail),
 				MatchedMessageID: token,
-				ReplyType:        domain.VeridianClassifyReplyType(msg),
+				ReplyType:        domain.VeridianClassifyReply(msg, true),
 			}, nil
 		}
 	}
@@ -196,7 +196,7 @@ func (s *VeridianReplyService) DetectReply(ctx context.Context, msg *domain.Veri
 			MatchType:        domain.VeridianReplyMatchMessageID,
 			ContactEmail:     matchedContact,
 			MatchedMessageID: id,
-			ReplyType:        domain.VeridianClassifyReplyType(msg),
+			ReplyType:        domain.VeridianClassifyReply(msg, true),
 		}, nil
 	}
 
@@ -228,7 +228,7 @@ func (s *VeridianReplyService) DetectReply(ctx context.Context, msg *domain.Veri
 		IsReply:      true,
 		MatchType:    domain.VeridianReplyMatchSenderFallback,
 		ContactEmail: fromEmail,
-		ReplyType:    domain.VeridianClassifyReplyType(msg),
+		ReplyType:    domain.VeridianClassifyReply(msg, false),
 	}, nil
 }
 

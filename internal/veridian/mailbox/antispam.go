@@ -1,6 +1,10 @@
 package mailbox
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+)
 
 // IsAntispamChallenge dit si un mail entrant est un challenge anti-spam automatique (01/12/2026) : Mailinblack demande
 // à l'expéditeur de confirmer sa présence, Xefi (antispam) de même. Ce n'est pas une réponse humaine : le mail sort des
@@ -12,7 +16,7 @@ import "strings"
 // finalVerdict décide le kind après le rattachement : un challenge anti-spam est reply_auto, relié ou non (sans cela, un
 // challenge sans In-Reply-To tombait en « other » et restait visible). Un rebond garde son verdict. Un mail non relié n'est
 // jamais une réponse. Hors challenge, Classify décide.
-func finalVerdict(verdict Verdict, p *Parsed, raw []byte, linked bool) Verdict {
+func finalVerdict(verdict Verdict, p *Parsed, raw []byte, linked, cite bool) Verdict {
 	if verdict.DSN != nil {
 		return verdict
 	}
@@ -22,7 +26,13 @@ func finalVerdict(verdict Verdict, p *Parsed, raw []byte, linked bool) Verdict {
 	if !linked {
 		return Verdict{Kind: KindOther}
 	}
-	return Classify(p, raw, true)
+	v := Classify(p, raw, true)
+	// Écrit par un contact connu, sans citer un de nos mails : lettre d'information, facture ou notification ne sont pas une réponse (fiche 136).
+	if v.Kind == KindReplyHuman && !cite &&
+		domain.VeridianClassifyReply(&domain.VeridianIMAPMessage{From: p.From, Subject: p.Subject, RawBody: raw}, false) != domain.VeridianReplyTypeHuman {
+		v.Kind = KindReplyAuto
+	}
+	return v
 }
 
 func IsAntispamChallenge(p *Parsed) bool {

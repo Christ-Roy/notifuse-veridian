@@ -137,7 +137,7 @@ func (g *Ingestor) IngestRaw(ctx context.Context, ws string, box BoxInfo, ref Ma
 	if !linked {
 		link = nil
 	}
-	verdict = finalVerdict(verdict, p, raw, linked)
+	verdict = finalVerdict(verdict, p, raw, linked, link != nil && link.MatchType == "message_id")
 	if verdict.DSN != nil && verdict.Recipient != "" && link == nil {
 		// Rebond dont l'envoi d'origine n'est pas retrouvé : le contact est l'adresse en échec.
 		contact = verdict.Recipient

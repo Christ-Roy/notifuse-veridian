@@ -48,7 +48,7 @@ func Classify(p *Parsed, raw []byte, linked bool) Verdict {
 	if !linked {
 		return Verdict{Kind: KindOther}
 	}
-	rt := domain.VeridianClassifyReplyType(&domain.VeridianIMAPMessage{From: p.From, Subject: p.Subject, RawBody: raw})
+	rt := domain.VeridianClassifyReply(&domain.VeridianIMAPMessage{From: p.From, Subject: p.Subject, RawBody: raw}, true)
 	if rt == domain.VeridianReplyTypeHuman || rt == "" {
 		return Verdict{Kind: KindReplyHuman}
 	}

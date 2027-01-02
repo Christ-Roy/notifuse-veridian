@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // Challenge anti-spam reçu le 01/12/2026 (Mailinblack) : expéditeur sous invitations.mailinblack.com, Message-ID du moteur
@@ -95,7 +97,7 @@ func TestClassify_ChallengeReelPasseParLeParseur(t *testing.T) {
 	}
 	// Sans rattachement (cas de production : pas d'In-Reply-To, expéditeur inconnu) comme avec rattachement : reply_auto.
 	for _, linked := range []bool{false, true} {
-		if v := finalVerdict(Verdict{}, p, raw, linked); v.Kind != KindReplyAuto {
+		if v := finalVerdict(Verdict{}, p, raw, linked, linked); v.Kind != KindReplyAuto {
 			t.Fatalf("challenge réel (lié=%v) : reply_auto attendu, reçu %s (from=%q msgid=%q)", linked, v.Kind, p.From, p.MessageID)
 		}
 	}
@@ -104,7 +106,21 @@ func TestClassify_ChallengeReelPasseParLeParseur(t *testing.T) {
 // Un mail non relié reste « other » hors challenge : la règle anti-spam n'élargit pas le périmètre des réponses.
 func TestFinalVerdict_NonLieSansChallengeEstOther(t *testing.T) {
 	p := &Parsed{From: "inconnu@exemple.fr", Subject: "Bonjour", MessageID: "<z@exemple.fr>", Text: "Un message"}
-	if v := finalVerdict(Verdict{}, p, nil, false); v.Kind != KindOther {
+	if v := finalVerdict(Verdict{}, p, nil, false, false); v.Kind != KindOther {
 		t.Fatalf("non relié : other attendu, reçu %s", v.Kind)
+	}
+}
+
+// Un contact connu envoie sa lettre d'information ou sa facture : ce n'est pas une réponse. S'il écrit lui-même, c'en est une.
+func TestFinalVerdict_ContactConnuSansCiter(t *testing.T) {
+	for corps, veut := range map[string]Kind{
+		"Subject: Facture 12\r\n\r\nVotre facture est jointe.":                       KindReplyAuto,
+		"Subject: Nos offres\r\nList-Unsubscribe: <https://x.fr/u>\r\n\r\nDécouvrez.": KindReplyAuto,
+		"Subject: Bonjour\r\n\r\nRappelez-moi svp.":                                  KindReplyHuman,
+	} {
+		raw := []byte("From: jean@exemple.fr\r\n" + corps)
+		p, err := ParseRaw(raw)
+		require.NoError(t, err)
+		require.Equal(t, veut, finalVerdict(Classify(p, raw, true), p, raw, true, false).Kind, corps)
 	}
 }

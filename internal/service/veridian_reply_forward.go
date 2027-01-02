@@ -203,7 +203,7 @@ func (f *VeridianReplyForwarder) forward(ctx context.Context, workspaceID string
 	}
 	if domain.VeridianFromLooksLikeDaemon(msg.From) ||
 		veridian_ndr.Parse(msg.RawBody, msg.From, msg.Subject).IsNDR ||
-		domain.VeridianClassifyReplyType(msg) != domain.VeridianReplyTypeHuman {
+		domain.VeridianClassifyReply(msg, true) != domain.VeridianReplyTypeHuman {
 		return ReplyForwardSkipNotHuman, ""
 	}
 	// Une copie deja passee par nous ne repart jamais.

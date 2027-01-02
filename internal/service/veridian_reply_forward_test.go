@@ -1050,3 +1050,12 @@ func TestReplyForward_UnassignedSendingProfileDoesNotForward(t *testing.T) {
 	assert.Empty(t, mailer.sent)
 	assert.Empty(t, repo.rows)
 }
+
+// Fiche 136 : une absence écrite sans en-tête d'automate n'est pas copiée au client comme une réponse.
+func TestReplyForward_AbsenceWithoutHeader_IsNotCopied(t *testing.T) {
+	f, _, mailer := newForwarderForTest(t, forwardWorkspace("client@client.fr"))
+	msg, det := humanMsg(strings.Replace(humanRaw, "Oui, je suis intéressé, appelez-moi.", "Je suis actuellement absent jusqu'au 12 janvier.", 1))
+	det.ReplyType = domain.VeridianClassifyReply(msg, true)
+	require.Equal(t, ReplyForwardSkipNotHuman, f.Forward(context.Background(), "ws1", msg, det))
+	require.Empty(t, mailer.sent)
+}
