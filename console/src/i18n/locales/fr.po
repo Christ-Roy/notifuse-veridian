@@ -14633,6 +14633,10 @@ msgstr "L'espace de travail (boîte partagée ou outil)"
 msgid "The workspace (shared)"
 msgstr "L'espace de travail (partagé)"
 
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "The workspace closes and stops sending. Its data is kept for at least 30 days and can be restored on request."
+msgstr "L'espace se ferme et n'envoie plus rien. Ses données sont gardées au moins 30 jours et peuvent être restaurées à votre demande."
+
 #: src/components/file_manager/buttonSettings.tsx
 msgid "The workspace settings have been updated!"
 msgstr "Les paramètres de l'espace de travail ont été mis à jour !"
@@ -14711,7 +14715,6 @@ msgstr "Ce compte se connecte par Veridian : utilisez « Continuer avec mon comp
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/contacts/DeleteContactModal.tsx
-#: src/components/settings/DeleteWorkspace.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -14748,6 +14751,11 @@ msgstr "Ceci apparaît dans les onglets du navigateur lors de la visualisation d
 #: src/pages/TransactionalNotificationsPage.tsx
 msgid "This cannot be undone."
 msgstr "Cette action est irréversible."
+
+#. placeholder {0}: workspace.name
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "This closes the workspace \"{0}\" for everyone: it leaves your list, its campaigns and sequences stop, and its mailboxes are no longer read. Nothing is erased for at least 30 days. To confirm, please enter the workspace ID:"
+msgstr "L'espace \"{0}\" se ferme pour tout le monde : il sort de votre liste, ses campagnes et ses séquences s'arrêtent, et ses boîtes ne sont plus lues. Rien n'est effacé pendant au moins 30 jours. Pour confirmer, saisissez l'identifiant de l'espace :"
 
 #. placeholder {0}: Math.round(installExpiresInSeconds / 60)
 #: src/components/settings/ApiAgentsSettings.tsx
@@ -14940,10 +14948,9 @@ msgstr "Cette surveillance informe seulement : un mail transactionnel n'est jama
 msgid "This will invalidate the current secret. You'll need to update your webhook receiver."
 msgstr "Cela invalidera le secret actuel. Vous devrez mettre à jour votre récepteur de webhook."
 
-#. placeholder {0}: workspace.name
 #: src/components/settings/DeleteWorkspace.tsx
-msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
-msgstr "Cela supprimera définitivement l'espace de travail \"{0}\" et toutes ses données. Pour confirmer, veuillez entrer l'ID de l'espace de travail :"
+#~ msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
+#~ msgstr "Cela supprimera définitivement l'espace de travail \"{0}\" et toutes ses données. Pour confirmer, veuillez entrer l'ID de l'espace de travail :"
 
 #: src/components/contacts/DeleteContactModal.tsx
 msgid "This will permanently remove the contact and their subscriptions."
@@ -16393,8 +16400,12 @@ msgid "Workspace defaults"
 msgstr "Valeurs par défaut du workspace"
 
 #: src/components/settings/DeleteWorkspace.tsx
-msgid "Workspace deleted successfully"
-msgstr "Espace de travail supprimé avec succès"
+#~ msgid "Workspace deleted successfully"
+#~ msgstr "Espace de travail supprimé avec succès"
+
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "Workspace deleted. Its data is kept for at least 30 days."
+msgstr "Espace supprimé. Ses données sont gardées au moins 30 jours."
 
 #: src/pages/CreateWorkspacePage.tsx
 msgid "Workspace ID"

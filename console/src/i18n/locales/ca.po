@@ -14633,6 +14633,10 @@ msgstr "L'espai de treball (bústia compartida o eina)"
 msgid "The workspace (shared)"
 msgstr "L'espai de treball (compartit)"
 
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "The workspace closes and stops sending. Its data is kept for at least 30 days and can be restored on request."
+msgstr ""
+
 #: src/components/file_manager/buttonSettings.tsx
 msgid "The workspace settings have been updated!"
 msgstr "La configuració de l'espai de treball s'ha actualitzat!"
@@ -14711,7 +14715,6 @@ msgstr ""
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/contacts/DeleteContactModal.tsx
-#: src/components/settings/DeleteWorkspace.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -14748,6 +14751,11 @@ msgstr "Això apareix a les pestanyes del navegador quan es visualitza el correu
 #: src/pages/TransactionalNotificationsPage.tsx
 msgid "This cannot be undone."
 msgstr "Això no es pot desfer."
+
+#. placeholder {0}: workspace.name
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "This closes the workspace \"{0}\" for everyone: it leaves your list, its campaigns and sequences stop, and its mailboxes are no longer read. Nothing is erased for at least 30 days. To confirm, please enter the workspace ID:"
+msgstr ""
 
 #. placeholder {0}: Math.round(installExpiresInSeconds / 60)
 #: src/components/settings/ApiAgentsSettings.tsx
@@ -14940,10 +14948,9 @@ msgstr ""
 msgid "This will invalidate the current secret. You'll need to update your webhook receiver."
 msgstr "Això invalidarà el secret actual. Haureu d'actualitzar el vostre receptor de webhook."
 
-#. placeholder {0}: workspace.name
 #: src/components/settings/DeleteWorkspace.tsx
-msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
-msgstr "Això eliminarà permanentment l'espai de treball \"{0}\" i totes les seves dades. Per confirmar, si us plau introduïu l'ID de l'espai de treball:"
+#~ msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
+#~ msgstr "Això eliminarà permanentment l'espai de treball \"{0}\" i totes les seves dades. Per confirmar, si us plau introduïu l'ID de l'espai de treball:"
 
 #: src/components/contacts/DeleteContactModal.tsx
 msgid "This will permanently remove the contact and their subscriptions."
@@ -16393,8 +16400,12 @@ msgid "Workspace defaults"
 msgstr ""
 
 #: src/components/settings/DeleteWorkspace.tsx
-msgid "Workspace deleted successfully"
-msgstr "Espai de treball eliminat correctament"
+#~ msgid "Workspace deleted successfully"
+#~ msgstr "Espai de treball eliminat correctament"
+
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "Workspace deleted. Its data is kept for at least 30 days."
+msgstr ""
 
 #: src/pages/CreateWorkspacePage.tsx
 msgid "Workspace ID"

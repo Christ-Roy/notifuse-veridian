@@ -30,7 +30,7 @@ export function DeleteWorkspaceSection({
     setDeletingWorkspace(true)
     try {
       await workspaceService.delete({ id: workspace.id })
-      message.success(t`Workspace deleted successfully`)
+      message.success(t`Workspace deleted. Its data is kept for at least 30 days.`)
       onDeleteSuccess()
     } catch (error) {
       console.error('Failed to delete workspace', error)
@@ -42,11 +42,11 @@ export function DeleteWorkspaceSection({
 
   return (
     <>
-      <SettingsSectionHeader title={t`Danger Zone`} description={t`This action cannot be undone.`} />
+      <SettingsSectionHeader title={t`Danger Zone`} description={t`The workspace closes and stops sending. Its data is kept for at least 30 days and can be restored on request.`} />
 
       <div>
         <p style={{ marginTop: 16 }}>
-          {t`This will permanently delete the workspace "${workspace.name}" and all of its data. To confirm, please enter the workspace ID:`} <Text code>{workspace.id}</Text>
+          {t`This closes the workspace "${workspace.name}" for everyone: it leaves your list, its campaigns and sequences stop, and its mailboxes are no longer read. Nothing is erased for at least 30 days. To confirm, please enter the workspace ID:`} <Text code>{workspace.id}</Text>
         </p>
 
         <Input

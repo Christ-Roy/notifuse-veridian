@@ -14633,6 +14633,10 @@ msgstr "Der Arbeitsbereich (gemeinsames Postfach oder Tool)"
 msgid "The workspace (shared)"
 msgstr "Der Arbeitsbereich (gemeinsam)"
 
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "The workspace closes and stops sending. Its data is kept for at least 30 days and can be restored on request."
+msgstr ""
+
 #: src/components/file_manager/buttonSettings.tsx
 msgid "The workspace settings have been updated!"
 msgstr "Die Arbeitsbereich-Einstellungen wurden aktualisiert!"
@@ -14711,7 +14715,6 @@ msgstr ""
 
 #: src/components/automations/AutomationCard.tsx
 #: src/components/contacts/DeleteContactModal.tsx
-#: src/components/settings/DeleteWorkspace.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -14748,6 +14751,11 @@ msgstr "Dies erscheint in Browser-Tabs beim Anzeigen der E-Mail in einem Webbrow
 #: src/pages/TransactionalNotificationsPage.tsx
 msgid "This cannot be undone."
 msgstr "Dies kann nicht rückgängig gemacht werden."
+
+#. placeholder {0}: workspace.name
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "This closes the workspace \"{0}\" for everyone: it leaves your list, its campaigns and sequences stop, and its mailboxes are no longer read. Nothing is erased for at least 30 days. To confirm, please enter the workspace ID:"
+msgstr ""
 
 #. placeholder {0}: Math.round(installExpiresInSeconds / 60)
 #: src/components/settings/ApiAgentsSettings.tsx
@@ -14940,10 +14948,9 @@ msgstr ""
 msgid "This will invalidate the current secret. You'll need to update your webhook receiver."
 msgstr "Dies macht das aktuelle Geheimnis ungültig. Sie müssen Ihren Webhook-Empfänger aktualisieren."
 
-#. placeholder {0}: workspace.name
 #: src/components/settings/DeleteWorkspace.tsx
-msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
-msgstr "Dies löscht den Arbeitsbereich \\\"{0}\\\" und alle seine Daten dauerhaft. Zur Bestätigung geben Sie bitte die Arbeitsbereich-ID ein:"
+#~ msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
+#~ msgstr "Dies löscht den Arbeitsbereich \\\"{0}\\\" und alle seine Daten dauerhaft. Zur Bestätigung geben Sie bitte die Arbeitsbereich-ID ein:"
 
 #: src/components/contacts/DeleteContactModal.tsx
 msgid "This will permanently remove the contact and their subscriptions."
@@ -16393,8 +16400,12 @@ msgid "Workspace defaults"
 msgstr ""
 
 #: src/components/settings/DeleteWorkspace.tsx
-msgid "Workspace deleted successfully"
-msgstr "Arbeitsbereich erfolgreich gelöscht"
+#~ msgid "Workspace deleted successfully"
+#~ msgstr "Arbeitsbereich erfolgreich gelöscht"
+
+#: src/components/settings/DeleteWorkspace.tsx
+msgid "Workspace deleted. Its data is kept for at least 30 days."
+msgstr ""
 
 #: src/pages/CreateWorkspacePage.tsx
 msgid "Workspace ID"
