@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
 )
 
 // fakeAccounts : base de comptes en mémoire, avec la trace de chaque écriture.
@@ -388,5 +389,32 @@ func TestCallbackTolereUneOrganisationSansRole(t *testing.T) {
 				t.Fatalf("mints=%v liens=%v", e.mints, e.acc.linked)
 			}
 		})
+	}
+}
+
+// Deux onglets, première connexion : l'autre pose le lien après notre lecture par identifiant et avant notre lecture par adresse. C'est la même
+// personne, elle entre. Le compte d'une autre reste refusé, et un compte supprimé aussi (CI rouge une fois, le 02/01/2027).
+func TestResolve_LinkedByAnotherTabBetweenTheTwoReads(t *testing.T) {
+	const moi = "11111111-1111-4111-8111-11111111aaaa"
+	for nom, c := range map[string]struct {
+		compte Account
+		refus  string
+	}{
+		"la même personne":              {Account{UserID: "u1", HubUserID: moi}, ""},
+		"même identifiant, autre casse": {Account{UserID: "u1", HubUserID: strings.ToUpper(moi)}, ""},
+		"une autre personne":            {Account{UserID: "u1", HubUserID: "22222222-2222-4222-8222-222222222222"}, ReasonOtherPerson},
+		"supprimé entre-temps":          {Account{UserID: "u1", HubUserID: moi, Closed: true}, ReasonDeleted},
+	} {
+		f := &fakeAccounts{byHub: map[string]Account{}, byEmail: map[string]Account{"a@x.test": c.compte}}
+		acc, err := (&Handlers{Accounts: f}).resolve(context.Background(), &IDClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: moi}, Email: "a@x.test", EmailVerified: true})
+		if c.refus == "" {
+			require.NoError(t, err, nom)
+			require.Equal(t, "u1", acc.UserID, nom)
+		} else {
+			var r *Refusal
+			require.ErrorAs(t, err, &r, nom)
+			require.Equal(t, c.refus, r.Reason, nom)
+		}
+		require.Empty(t, f.linked, nom)
 	}
 }

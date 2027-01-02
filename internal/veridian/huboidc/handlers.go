@@ -201,6 +201,8 @@ func (h *Handlers) resolve(ctx context.Context, c *IDClaims) (Account, error) {
 		return Account{}, err
 	case local.Closed:
 		return Account{}, &Refusal{Reason: ReasonDeleted, UserIDs: []string{local.UserID}}
+	case strings.EqualFold(local.HubUserID, c.Subject): // un autre onglet vient de poser NOTRE lien, entre les deux lectures : la personne entre
+		return local, nil
 	case local.HubUserID != "": // relié à une autre personne du Hub : un lien ne se remplace jamais
 		return Account{}, &Refusal{Reason: ReasonOtherPerson, UserIDs: []string{local.UserID}}
 	}
