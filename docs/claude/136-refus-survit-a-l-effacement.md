@@ -35,3 +35,5 @@ personnes répondent depuis un outil qui l'ajoute.
 **Ce que l'effacement ne touche pas** : les messages de la boîte (la correspondance du client), le journal d'envoi, le passage dans une séquence.
 
 **Preuves** : `internal/veridian/refus/refus_test.go` (neuf motifs, trois voies), `scripts/e2e/opposition.py` étape 6 (vrais départs, témoin).
+
+**En production** : `scripts/e2e/refus-prod.py`, sur un espace d'essai seulement (désinscrite effacée puis réimportée, témoin, ménage compris).
