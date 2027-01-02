@@ -6,6 +6,12 @@ skip-and-reschedule à la prochaine ouverture (`NextOpening`), MÊME contrat que
 gates throttle/cap : `SetNextRetry` SANS incrément d'attempts, délai borné à 24h.
 Aucune fenêtre = envoi 24/7 (non-régression). Spec : ticket Lot WINDOWS.
 
+**Une boîte ne devient plus commerciale sans heures d'envoi** (02/01/2027 : un client avait 1 159 mails sur 2 778 partis entre 20 h et 7 h en un mois,
+aucun écran ne le disait ; seul « Lancer » posait une fenêtre). Quand une boîte entre en prospection, par `setUsage`, par les réglages de l'espace ou par
+« Lancer », et que ni elle ni son espace n'ont de fenêtre, elle reçoit lundi à vendredi, 9 h à 18 h (`veridian_default_window.go`), à l'heure de l'espace, ou de
+Paris s'il est resté en UTC. Écrite sur la boîte, donc visible et modifiable ; effacée par son propriétaire, elle ne revient pas. Jour et nuit voulu :
+`always_open`, CLI `--jour-et-nuit`. Jamais rétroactif. Les épreuves qui envoient à toute heure passent `always_open`.
+
 - **Fichiers veridian** : `internal/domain/veridian_sending_window.go`
   (`VeridianSendingWindow` : `IsValid`/`IsWithinWindow`/`NextOpening` ; plage
   croissante stricte, pas de wrap minuit = pas de fenêtre ; parsing

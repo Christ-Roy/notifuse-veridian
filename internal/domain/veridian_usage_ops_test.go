@@ -200,3 +200,18 @@ func TestProfileInService_UnassignedIsOutOfServiceOnlyInAVeridianConfig(t *testi
 	var nilWS *Workspace
 	assert.True(t, nilWS.VeridianProfileInService("a"))
 }
+
+// « Jour et nuit » se demande : la requête porte le choix jusqu'au profil, et rien d'autre ne l'accorde.
+func TestVeridianSetUsageRequest_AlwaysOpen(t *testing.T) {
+	for _, toujours := range []bool{true, false} {
+		w := espaceDeuxBoites()
+		req := &VeridianSetUsageRequest{WorkspaceID: "ws", IntegrationID: "a", Usage: VeridianUsageRequestCommercial, AlwaysOpen: toujours}
+		r, err := w.VeridianApplyUsage(req.IntegrationID, req.Usage, req.Confirm())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if posee := w.Integrations[0].EmailProvider.VeridianSendingWindow.IsValid(); posee == toujours || (r.DefaultSendingWindow != nil) != posee {
+			t.Fatalf("always_open=%v : fenêtre posée %v, réponse %v", toujours, posee, r.DefaultSendingWindow)
+		}
+	}
+}

@@ -87,11 +87,13 @@ type VeridianSetUsageRequest struct {
 	ReplaceTransactional bool `json:"replace_transactional,omitempty"`
 	ReplaceDefault       bool `json:"replace_default,omitempty"`
 	Resume               bool `json:"resume,omitempty"`
+	// AlwaysOpen : cette boîte commerciale envoie jour et nuit, c'est voulu (aucune fenêtre par défaut, fiche 23).
+	AlwaysOpen bool `json:"always_open,omitempty"`
 }
 
 // Confirm regroupe les confirmations d'un set-usage (même sens que les champs JSON).
 func (r *VeridianSetUsageRequest) Confirm() VeridianUsageConfirm {
-	return VeridianUsageConfirm{ReplaceTransactional: r.ReplaceTransactional, ReplaceDefault: r.ReplaceDefault, Resume: r.Resume}
+	return VeridianUsageConfirm{ReplaceTransactional: r.ReplaceTransactional, ReplaceDefault: r.ReplaceDefault, Resume: r.Resume, AlwaysOpen: r.AlwaysOpen}
 }
 
 func (r *VeridianSetUsageRequest) Validate() error {
@@ -111,11 +113,13 @@ func (r *VeridianSetUsageRequest) Validate() error {
 // VeridianUsageConfirm : ce que l'opérateur accepte explicitement de déplacer.
 //   - ReplaceTransactional : le profil prend le rôle transactionnel tenu par un AUTRE profil (qui sort) ;
 //   - ReplaceDefault : le profil marketing par défaut (singleton) passe à un autre membre de la rotation ;
-//   - Resume : la pause du profil est levée parce qu'il devient transactionnel.
+//   - Resume : la pause du profil est levée parce qu'il devient transactionnel ;
+//   - AlwaysOpen : le profil devient commercial sans heures d'envoi, jour et nuit.
 type VeridianUsageConfirm struct {
 	ReplaceTransactional bool
 	ReplaceDefault       bool
 	Resume               bool
+	AlwaysOpen           bool
 }
 
 // VeridianSetUsageResult : l'état du profil et du workspace après l'opération.
@@ -126,6 +130,8 @@ type VeridianSetUsageResult struct {
 	Paused                     bool     `json:"paused"`
 	Rotation                   []string `json:"rotation"`
 	TransactionalIntegrationID string   `json:"transactional_integration_id"`
+	// DefaultSendingWindow : les heures d'envoi posées d'office, faute d'en trouver (fiche 23). Absent : rien n'a été posé.
+	DefaultSendingWindow *VeridianSendingWindow `json:"default_sending_window,omitempty"`
 	// PreviousTransactionalIntegrationID : l'ancien profil transactionnel, devenu
 	// hors service quand un autre prend la place (vide sinon).
 	PreviousTransactionalIntegrationID string `json:"previous_transactional_integration_id,omitempty"`
@@ -219,6 +225,7 @@ func (w *Workspace) VeridianApplyUsage(integrationID, usage string, confirms ...
 	result := &VeridianSetUsageResult{IntegrationID: integrationID}
 
 	effectiveBefore := w.VeridianMarketingEmailProfiles()
+	commerciauxAvant := w.veridianCommercialIDs()
 	wasCommercial := false
 	for _, p := range effectiveBefore {
 		if p.IntegrationID == integrationID {
@@ -325,6 +332,14 @@ func (w *Workspace) VeridianApplyUsage(integrationID, usage string, confirms ...
 	}
 	if err := w.ValidateVeridianUsageExclusivity(); err != nil {
 		return nil, err
+	}
+
+	if !confirm.AlwaysOpen {
+		for _, id := range w.veridianFillDefaultWindows(commerciauxAvant) {
+			if id == integrationID {
+				result.DefaultSendingWindow = w.VeridianDefaultSendingWindow()
+			}
+		}
 	}
 
 	result.Usage = w.VeridianProfileUsageOf(integrationID)

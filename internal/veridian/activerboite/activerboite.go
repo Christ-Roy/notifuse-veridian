@@ -237,7 +237,7 @@ func heures(espace *domain.Workspace, boite string) (f Fenetre, posee bool) {
 		case espace.Settings.VeridianSendingWindow.IsValid():
 			w = espace.Settings.VeridianSendingWindow
 		default:
-			p.VeridianSendingWindow = &domain.VeridianSendingWindow{Days: []int{1, 2, 3, 4, 5}, StartHour: 9, EndHour: 18}
+			p.VeridianSendingWindow = espace.VeridianDefaultSendingWindow()
 			posee = true
 		}
 		if w == nil {

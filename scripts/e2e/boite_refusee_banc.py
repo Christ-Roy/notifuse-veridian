@@ -40,7 +40,7 @@ def reglage(secret, par_minute=600):
 
 
 def usage(boite, valeur):
-    ap.api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": ap.WS, "integration_id": boite, "usage": valeur})
+    ap.api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": ap.WS, "integration_id": boite, "usage": valeur, "always_open": True})
 
 
 def verifier(boite):

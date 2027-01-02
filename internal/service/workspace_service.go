@@ -372,6 +372,7 @@ func (s *WorkspaceService) UpdateWorkspace(ctx context.Context, id string, name 
 	policyChanged := veridianWorkspaceSendingPolicyChanged(existingWorkspace.Settings, settings)
 	poolBefore := append([]string(nil), existingWorkspace.Settings.VeridianMarketingEmailProviderIDs...)
 	transactionalBefore := existingWorkspace.Settings.TransactionalEmailProviderID
+	existingWorkspace.VeridianFillDefaultWindowsFor(settings) // fiche 23 : jamais jour et nuit sans l'avoir choisi
 
 	existingWorkspace.Name = name
 	existingWorkspace.Settings.WebsiteURL = settings.WebsiteURL

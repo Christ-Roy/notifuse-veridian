@@ -185,7 +185,7 @@ def prepare():
     if hosts != {"127.0.0.1"}:
         raise NonAbouti(f"un profil ne vise pas le puits local ({hosts}) : rien n'est envoyé")
     cli("integrations:verify", WS, "--id", integ, "--to", "essai@example.com")  # l'usage commercial exige un transport vérifié
-    api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": WS, "integration_id": integ, "usage": "commercial"})
+    api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": WS, "integration_id": integ, "usage": "commercial", "always_open": True})
     api("POST", "/api/lists.create", {"workspace_id": WS, "id": "sequence", "name": "sequence", "is_double_optin": False, "is_public": False})
     tree = {"id": "root", "type": "mjml", "attributes": {"version": "4.0.0"}, "children": [{"id": "b", "type": "mj-body", "children": [
         {"id": "s", "type": "mj-section", "children": [{"id": "c", "type": "mj-column", "children": [{"id": "t", "type": "mj-text", "content": "Essai fiche 117"}]}]}]}]}

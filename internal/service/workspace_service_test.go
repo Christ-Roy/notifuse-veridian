@@ -4638,6 +4638,28 @@ func TestWorkspaceService_UpdateWorkspace_AllowsDisjointUsages(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Les réglages de l'espace mettent aussi une boîte en prospection : celle qui le devient reçoit des heures d'envoi, celle qui l'était garde les siennes
+// (aucune). Une boîte transactionnelle n'en reçoit pas. Vu en production le 02/01/2027 : un client envoyait à une heure du matin.
+func TestWorkspaceService_UpdateWorkspace_NewCommercialProfileGetsSendingHours(t *testing.T) {
+	ctx := context.Background()
+	service, repo, auth := newLot2WorkspaceService(t)
+	verified := time.Now().Add(-time.Hour)
+	a, b, c := lot2SMTPIntegration("a"), lot2SMTPIntegration("b"), lot2SMTPIntegration("c")
+	a.EmailProvider.VeridianTransportVerifiedAt, b.EmailProvider.VeridianTransportVerifiedAt, c.EmailProvider.VeridianTransportVerifiedAt = &verified, &verified, &verified
+	existing := &domain.Workspace{ID: "ws", Name: "W", Settings: lot2Settings("", "a"), Integrations: []domain.Integration{a, b, c}}
+
+	lot2ExpectOwner(ctx, repo, auth, "ws")
+	repo.EXPECT().GetByID(ctx, "ws").Return(existing, nil)
+	repo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, w *domain.Workspace) error {
+		require.Nil(t, w.Integrations[0].EmailProvider.VeridianSendingWindow, "déjà en prospection : inchangée")
+		require.True(t, w.Integrations[1].EmailProvider.VeridianSendingWindow.IsValid())
+		require.Nil(t, w.Integrations[2].EmailProvider.VeridianSendingWindow, "transactionnelle")
+		return nil
+	})
+	_, err := service.UpdateWorkspace(ctx, "ws", "W", lot2Settings("c", "a", "b"))
+	require.NoError(t, err)
+}
+
 func TestWorkspaceService_UpdateWorkspace_ExistingViolationDoesNotBlockUnrelatedChanges(t *testing.T) {
 	ctx := context.Background()
 	service, repo, auth := newLot2WorkspaceService(t)

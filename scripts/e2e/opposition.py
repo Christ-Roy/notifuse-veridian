@@ -322,7 +322,7 @@ def preparer(compte):
     profils_au_puits()
     accepter()
     cli("integrations:verify", WS, "--id", boite, "--to", "essai@example.com")
-    api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": WS, "integration_id": boite, "usage": "commercial"})
+    api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": WS, "integration_id": boite, "usage": "commercial", "always_open": True})
     for tid, objet in (("un", "premier mail"), ("deux", "second mail"), ("camp", "campagne"), ("neuve", "nouvelle sequence")):
         modele(tid, objet)
     code, d = http("GET", "/api/veridian/contacts.opposition", params={"workspace_id": WS, "email": A})

@@ -58,7 +58,7 @@ def prepare(ws, cap, usage):
     verdict(f"{ws} profil plafonné", vu.get("veridian_profile_daily_cap") == cap, vu.get("veridian_profile_daily_cap"))
     if usage:  # l'usage commercial exige un transport vérifié : le mail d'essai part dans le puits local
         cli("integrations:verify", ws, "--id", integ, "--to", "essai@example.com")
-        api(ws, "POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": ws, "integration_id": integ, "usage": usage})
+        api(ws, "POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": ws, "integration_id": integ, "usage": usage, "always_open": True})
     w = api(ws, "GET", "/api/workspaces.get", id=ws)["workspace"]
     if not usage:
         w["settings"]["marketing_email_provider_id"] = w["settings"]["transactional_email_provider_id"] = integ
