@@ -81,6 +81,8 @@ func TestNettoyerResiduExigeLaNouvelleCopie(t *testing.T) {
 
 	// L'espace vit : son client supprime des données après la bascule, il reste moins de lignes qu'au retour.
 	neuve := ouvrirBase(t, canon)
+	_, err = neuve.Exec(`INSERT INTO contacts (email) VALUES ('reste@x.test')`)
+	require.NoError(t, err)
 	avant, err := comptesToutes(ctx, neuve)
 	require.NoError(t, err)
 	_, err = neuve.Exec(`DELETE FROM veridian_mail_message`)

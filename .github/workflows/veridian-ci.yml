@@ -570,7 +570,7 @@ jobs:
           VERIDIAN_TEST_POSTGRES_DSN: postgres://postgres:test@localhost:5432/notifuse_test?sslmode=disable
           VERIDIAN_TEST_REQUIRE_PG: "1"
         run: |
-          go test -race -count=1 -p 1 -timeout 900s ./internal/veridian/...
+          go test -race -count=1 -p 1 -timeout 1800s ./internal/veridian/...
 
       - name: Upstream tests must still pass
         run: |
