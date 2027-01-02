@@ -13,6 +13,7 @@ import (
 //   - Message-ID du moteur Mailinblack (mib-daemon-engine) ;
 //   - objet « Vérification de l'expéditeur » ;
 //   - Xefi : expéditeur xefi et mention antispam dans l'expéditeur ou l'objet (aucun exemplaire réel encore relevé).
+//
 // finalVerdict décide le kind après le rattachement : un challenge anti-spam est reply_auto, relié ou non (sans cela, un
 // challenge sans In-Reply-To tombait en « other » et restait visible). Un rebond garde son verdict. Un mail non relié n'est
 // jamais une réponse. Hors challenge, Classify décide.

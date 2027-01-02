@@ -114,9 +114,9 @@ func TestFinalVerdict_NonLieSansChallengeEstOther(t *testing.T) {
 // Un contact connu envoie sa lettre d'information ou sa facture : ce n'est pas une réponse. S'il écrit lui-même, c'en est une.
 func TestFinalVerdict_ContactConnuSansCiter(t *testing.T) {
 	for corps, veut := range map[string]Kind{
-		"Subject: Facture 12\r\n\r\nVotre facture est jointe.":                       KindReplyAuto,
+		"Subject: Facture 12\r\n\r\nVotre facture est jointe.":                        KindReplyAuto,
 		"Subject: Nos offres\r\nList-Unsubscribe: <https://x.fr/u>\r\n\r\nDécouvrez.": KindReplyAuto,
-		"Subject: Bonjour\r\n\r\nRappelez-moi svp.":                                  KindReplyHuman,
+		"Subject: Bonjour\r\n\r\nRappelez-moi svp.":                                   KindReplyHuman,
 	} {
 		raw := []byte("From: jean@exemple.fr\r\n" + corps)
 		p, err := ParseRaw(raw)
