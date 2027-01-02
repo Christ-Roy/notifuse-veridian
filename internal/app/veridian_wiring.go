@@ -22,6 +22,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
 	"github.com/Notifuse/notifuse/internal/veridian/activite"
+	"github.com/Notifuse/notifuse/internal/veridian/birth"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
@@ -29,6 +30,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/hubmail"
 	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
+	"github.com/Notifuse/notifuse/internal/veridian/hubusers"
 	"github.com/Notifuse/notifuse/internal/veridian/iafils"
 	"github.com/Notifuse/notifuse/internal/veridian/leader"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
@@ -678,6 +680,24 @@ func (a *App) veridianInitHandlers() error {
 			}
 			return deleted, err
 		})
+	}
+	// Réinscription avec l'adresse d'un compte supprimé au Hub : l'ancienne fiche la rend, et rien d'autre (fiche 89).
+	if again, ok := a.veridianService.(interface {
+		ConfigureFreeAddress(func(ctx context.Context, hubUserID, email string) error)
+	}); ok && a.db != nil {
+		again.ConfigureFreeAddress(func(ctx context.Context, hubUserID, email string) error {
+			old, err := (&hubusers.SQLStore{DB: a.db}).FreeDeletedAddress(ctx, hubUserID, email)
+			if old != "" {
+				a.logger.WithFields(map[string]interface{}{"audit": "adresse_rendue", "old_user_id": old, "hub_user_id": hubUserID}).Info("compte supprimé au Hub : adresse rendue à la nouvelle personne")
+			}
+			return err
+		})
+	}
+	// Espace neuf : les relances partent dans le fil du premier mail (fiche 65).
+	if born, ok := a.veridianService.(interface {
+		ConfigureBirthDefaults(func(ctx context.Context, workspaceID string) error)
+	}); ok && a.db != nil {
+		born.ConfigureBirthDefaults(func(ctx context.Context, workspaceID string) error { return birth.Defaults(ctx, a.db, workspaceID) })
 	}
 	// Accès de boîte (IMAP, SMTP) d'un membre retiré ou gelé : fermés, connexions ouvertes comprises (fiche 91).
 	if cut, ok := a.veridianService.(interface {

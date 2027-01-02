@@ -56,6 +56,14 @@ func TestExecuter_Usage(t *testing.T) {
 	require.ErrorContains(t, executer([]string{"inconnue", "ws"}), "commande inconnue")
 }
 
+func TestSurBase(t *testing.T) {
+	d, err := surBase("postgres://notifuse_deplace:m%25p@pg:5432/commune?sslmode=verify-full", "notifuse_retour_a")
+	require.NoError(t, err)
+	require.Equal(t, "postgres://notifuse_deplace:m%25p@pg:5432/notifuse_retour_a?sslmode=verify-full", d)
+	_, err = surBase("", "x")
+	require.Error(t, err)
+}
+
 func TestFermeEnProduction(t *testing.T) {
 	for _, cmd := range []string{"deplacer", "ramener", "restaurer", "nettoyer", "degeler", "droits", "inconnue"} {
 		require.ErrorContains(t, fermeEnProduction(cmd, "prod", "production"), "fermé en production", cmd)

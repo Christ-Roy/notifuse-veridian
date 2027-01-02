@@ -45,3 +45,10 @@ restore, freeze, unfreeze), avec la fusion admise, avec le lien de connexion sur
 ## Rebond sans espace demandé (25/11/2026)
 Une personne de plusieurs espaces arrive sur `/console?rebond=1` : le dernier espace ouvert dans ce navigateur s'il est encore à elle, sinon le choix.
 Avant, le lien ouvrait l'espace dont le RÔLE avait changé en dernier : ajoutée chez un client, elle y atterrissait. Mesures : `scripts/e2e/console_espace.py`.
+
+## Réinscription après une suppression (02/01/2027)
+Supprimée au Hub puis réinscrite avec la même adresse, une personne restait dehors : l'ancienne fiche (`hub_deleted_at`) gardait l'adresse, l'ouverture de son
+espace neuf répondait 409. Désormais, si le Hub atteste l'adresse, l'ancienne fiche la rend (`hubusers.FreeDeletedAddress`, adresse en
+`@compte-supprime.invalid`) et garde tout le reste : identité, espaces, délai de purge. La personne reçoit une fiche neuve, jamais ses anciens espaces
+(règle de la parente, 01/01/2027). Un compte vivant, un compte local jamais relié ou une adresse non attestée : 409, comme avant. `attach-owner`, geste
+d'opérateur sans attestation, ne rend jamais une adresse.

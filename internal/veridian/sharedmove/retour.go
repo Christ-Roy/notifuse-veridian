@@ -83,11 +83,19 @@ type Retour struct {
 	Cluster *sql.DB
 	// Creer : base vide par le chemin normal, ouverte.
 	Creer func(ctx context.Context, nom string) (*sql.DB, error)
+	// Ecrire ouvre la base neuve avec le rôle de DÉPLACEMENT, seul à pouvoir suspendre les déclencheurs pendant la copie. Le propriétaire de
+	// production ne le peut pas (vu en préproduction le 02/01/2027). Nil : Creer rend déjà une connexion qui le peut (essais).
+	Ecrire func(ctx context.Context, nom string) (*sql.DB, error)
 	// Archive : fichier d'export, 0600, chemin obligatoire.
 	Archive string
 	Duree   time.Duration
 	etape   func(nom string) bool // essais : true = outil mort à cette étape (aucun nettoyage)
+
+	roleEcriture string // essais : le rôle de déplacement du banc (vide : RoleDeplacement)
 }
+
+// RoleDeplacement : le compte qui écrit les copies. Ni propriétaire, ni superutilisateur, ni BYPASSRLS ; jamais celui qui sert les clients.
+const RoleDeplacement = "notifuse_deplace"
 
 // ResultatRetour : ce que l'outil rend à la fin.
 type ResultatRetour struct {
@@ -473,7 +481,10 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	_, rerr := Restaurer(ctx, dst, r.Ws, in, Options{Version: version, Dediee: true})
+	rerr := ecrireDansLaNeuve(ctx, r, dst, func(ecriture *sql.DB) error {
+		_, e := Restaurer(ctx, dst, r.Ws, in, Options{Version: version, Dediee: true, Ecriture: ecriture})
+		return e
+	})
 	_ = in.Close()
 	if rerr != nil {
 		return 0, fmt.Errorf("restauration : %w", rerr)
@@ -497,6 +508,48 @@ func verifierCopie(ctx context.Context, r Retour, dst *sql.DB) (int64, error) {
 		return 0, fmt.Errorf("comparaison %s", rep.Verdict)
 	}
 	return man.Lignes, nil
+}
+
+// ecrireDansLaNeuve ouvre au rôle de déplacement la seule base temporaire du retour, le temps de f, puis lui retire tout. Les droits sont posés par
+// le propriétaire de cette base. Jamais une autre base : le nom réel de la connexion est relu avant le premier GRANT.
+func ecrireDansLaNeuve(ctx context.Context, r Retour, dst *sql.DB, f func(ecriture *sql.DB) error) (err error) {
+	if r.Ecrire == nil {
+		return f(nil)
+	}
+	temp, err := NomRetour(r.Ws)
+	if err != nil {
+		return err
+	}
+	if nom, err := nomBase(ctx, dst); err != nil || nom != temp {
+		return fmt.Errorf("droits refusés sur la base %q, attendu %q (%v)", nom, temp, err)
+	}
+	ecriture, err := r.Ecrire(ctx, temp)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ecriture.Close() }()
+	role := pq.QuoteIdentifier(RoleDeplacement)
+	if r.roleEcriture != "" {
+		role = pq.QuoteIdentifier(r.roleEcriture)
+	}
+	base := pq.QuoteIdentifier(temp)
+	defer func() {
+		// La base livrée ne garde aucun droit pour ce rôle, échec compris.
+		propre := context.WithoutCancel(ctx)
+		for _, q := range []string{`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM `, `REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM `, `REVOKE ALL ON SCHEMA public FROM `,
+			`REVOKE ALL ON DATABASE ` + base + ` FROM `} {
+			if _, e := dst.ExecContext(propre, q+role); e != nil {
+				err = errors.Join(err, fmt.Errorf("retrait des droits de copie : %w", e))
+			}
+		}
+	}()
+	for _, q := range []string{`GRANT CONNECT ON DATABASE ` + base + ` TO `, `GRANT USAGE ON SCHEMA public TO `, `GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO `,
+		`GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO `} {
+		if _, e := dst.ExecContext(ctx, q+role); e != nil {
+			return fmt.Errorf("droits de copie : %w", e)
+		}
+	}
+	return f(ecriture)
 }
 
 // archiver : décide d'après les bases. Canonique absente : rien (déjà archivée, ou espace né dans la partagée).

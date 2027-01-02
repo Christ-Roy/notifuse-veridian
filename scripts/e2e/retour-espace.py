@@ -110,8 +110,9 @@ def jouer():
             api(ws, "POST", "/api/contacts.import", {"workspace_id": ws, "contacts": [
                 {"email": f"p{j}@exemple.fr", "first_name": f"Prénom {j} de {ws[-1]}"} for j in range(i, min(i + 100, a.contacts))]})
     avant, voisin = vue(PARTANT), vue(VOISIN)
-    if len(avant["contacts"]) != a.contacts:
-        raise NonAbouti(f"{len(avant['contacts'])} contacts lus sur {a.contacts}")
+    absents = [j for j in range(a.contacts) if f"p{j}@exemple.fr" not in avant["contacts"]]
+    if absents:  # un espace neuf porte déjà un contact à lui : on cherche les nôtres par clé, on ne compte pas
+        raise NonAbouti(f"{len(absents)} contacts importés introuvables")
     lignes, lignes_voisin = lignes_partagees(PARTANT), lignes_partagees(VOISIN)
 
     code, dit = espace("droits", "-")
@@ -131,7 +132,7 @@ def jouer():
     case(lu == "1" and lignes_partagees(PARTANT) == lignes, "une écriture d'après va dans sa base, pas dans l'ancienne copie", f"lignes restées : {lignes}")
     code, dit = espace("nettoyer", PARTANT)
     case(code == 0 and lignes_partagees(PARTANT) == 0, "ses anciennes lignes sont retirées", dit)
-    case(len(vue(PARTANT)["contacts"]) == a.contacts + 1, "il lit toujours ses contacts")
+    case(vue(PARTANT)["contacts"] == {**avant["contacts"], "apres@exemple.fr": "Après"}, "il lit toujours ses contacts, et le nouveau")
     case(vue(VOISIN) == voisin and lignes_partagees(VOISIN) == lignes_voisin, "le voisin n'a pas bougé", f"{lignes_voisin} lignes")
     role = admin("postgres", "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'notifuse_deplace'")
     case(role == "f", "le rôle de déplacement est refermé")

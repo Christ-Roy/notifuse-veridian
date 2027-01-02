@@ -6,10 +6,12 @@ import (
 	"io"
 	"net/url"
 	"strings"
+
+	"github.com/Notifuse/notifuse/internal/veridian/sharedmove"
 )
 
 // roleDeplacement : le compte qui écrit une copie dans la base partagée (fiche 128). Ses droits ne sont jamais donnés à l'application.
-const roleDeplacement = "notifuse_deplace"
+const roleDeplacement = sharedmove.RoleDeplacement
 
 // completer remplit les variables ESPACE_* manquantes depuis les réglages de l'application : dans un de ses conteneurs, l'outil n'a besoin que
 // de l'identifiant de l'espace. Une variable déjà posée n'est jamais remplacée. Hors de l'application (pas de DB_HOST), rien ne change.
@@ -57,6 +59,16 @@ func completer(ws string, lire func(string) string, poser func(string, string) e
 		}
 	}
 	return nil
+}
+
+// surBase : la même connexion, sur une autre base du même serveur.
+func surBase(dsn, base string) (string, error) {
+	u, err := url.Parse(dsn)
+	if err != nil || u.Host == "" {
+		return "", errors.New("connexion du rôle de déplacement illisible")
+	}
+	u.Path = "/" + base
+	return u.String(), nil
 }
 
 // fermeEnProduction : tant que le retour d'un espace n'a pas réussi pour de vrai en préproduction avec les comptes de production, l'outil ne lit que

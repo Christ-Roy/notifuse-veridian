@@ -237,6 +237,8 @@ internal/veridian/sharedmove/restaurer.go | `GRANT SET ON PARAMETER session_repl
 internal/veridian/sharedmove/restaurer.go | `SELECT COUNT(*) FROM ` | quoteTable(t.Name)
 internal/veridian/sharedmove/retour.go | `ALTER DATABASE ` | pq.QuoteIdentifier(de)
 internal/veridian/sharedmove/retour.go | `DROP DATABASE IF EXISTS ` | pq.QuoteIdentifier(temp)
+internal/veridian/sharedmove/retour.go | `GRANT CONNECT ON DATABASE ` | base
+internal/veridian/sharedmove/retour.go | `REVOKE ALL ON DATABASE ` | base
 internal/veridian/sharedmove/retour.go | `SELECT COUNT(*) FROM ` | quoteTable(t.Name)).Scan(
 internal/veridian/sharedmove/retour.go | `SELECT COUNT(*) FROM ` | sharedschema.GelTable
 internal/veridian/sharedmove/retour.go | `SELECT EXISTS (SELECT 1 FROM ` | sharedschema.GelTable
