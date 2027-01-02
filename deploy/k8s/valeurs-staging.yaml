@@ -5,7 +5,7 @@ app: notifuse-staging
 environnement: staging
 image:
   # Plancher : jamais une image plus ancienne que ad1ffe2ba (fiche 119, scripts/ci/check-plancher-version.py).
-  tag: "v62.0-veridian.f9c4ac77"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
+  tag: "v62.0-veridian.9efee544"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
 
 composants:
   notifuse:
