@@ -380,3 +380,20 @@ func TestVeridianSendPipeline_PreRunsRetenueIllisible(t *testing.T) {
 	assert.Equal(t, domain.VeridianReasonReplyBoxUnreadable, env.journal.rows[0].Reason)
 	assert.Empty(t, env.exits)
 }
+
+// La suspension de l'espace passe avant toute autre porte, y compris celle des mails de service, qui part par un chemin à part (fiche 138).
+// Un espace repris suit la chaîne habituelle : la porte suivante est bien consultée.
+func TestSendPipeline_SuspensionComesFirst(t *testing.T) {
+	c := &plafondFactice{today: VeridianSequenceCap{Applies: true, Used: 30, Cap: 30}}
+	w, repo, ws, e := bancPlafond(t, c)
+	t.Cleanup(func() { SetVeridianSuspensionReader(nil) })
+	repo.EXPECT().SetNextRetry(gomock.Any(), "ws", "e", gomock.Any()).Return(nil).Times(2)
+
+	SetVeridianSuspensionReader(suspensionFactice{suspendu: true})
+	require.False(t, (&veridianSendPipeline{w: w}).Pre(&SendContext{Workspace: ws, Entry: e}))
+	require.Empty(t, c.appels, "aucune autre porte n'est consultée pendant la suspension")
+
+	SetVeridianSuspensionReader(suspensionFactice{})
+	require.False(t, (&veridianSendPipeline{w: w}).Pre(&SendContext{Workspace: ws, Entry: e}))
+	require.NotEmpty(t, c.appels, "espace repris : le plafond de séquence est de nouveau lu")
+}
