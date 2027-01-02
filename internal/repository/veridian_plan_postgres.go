@@ -443,7 +443,7 @@ func (r *veridianPlanRepository) Restore(ctx context.Context, workspaceID, reaso
 	// TIME ZONE — drift V34 vs schema legacy upstream Notifuse).
 	const q = `
 		UPDATE veridian_plan
-		SET status = 'active',
+		SET status = CASE WHEN suspended_at IS NULL THEN 'active' ELSE 'suspended' END, -- l'état d'avant (contrat §5.8.7)
 		    deleted_at = NULL,
 		    purge_eligible_at = NULL,
 		    restored_at = $2,

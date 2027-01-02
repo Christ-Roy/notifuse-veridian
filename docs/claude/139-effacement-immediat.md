@@ -1,0 +1,23 @@
+# 139. Effacement immédiat ou récupérable (contrat Hub §5.8.7)
+
+`DELETE /api/tenants/<espace>` signé, corps `{cause, effacement, hub_user_id}`. Corps vide : comme avant (fiche 135).
+
+| Couple | Effet | Réponse |
+|---|---|---|
+| `compte_efface` ou `compte_epreuve` + `immediat` | fermé, effacé, relu | 200 `deleted: true`, `efface_le` |
+| `espace_supprime` + `differe` | marqué, gardé 30 jours au moins ; rejoué, garde la première date | 200 `deleted: true`, `purge_eligible_at` |
+| tout autre, ou corps illisible | rien n'est écrit | 400 `cause_effacement_inconnu` |
+
+Refus 409, rien n'est écrit : `espace_partage` (un autre membre vivant, gelé compris ; nos comptes d'office ne comptent pas), `compte_reel`
+(`compte_epreuve` sur une adresse qui n'est pas d'essai), `espace_protege` (témoins et espaces de la maison). 404 : plus rien.
+
+- **« Effacé » n'est dit qu'après relecture** : base disparue, aucune ligne dans une table système qui porte un espace. Les tables sont lues dans le
+  catalogue, pas dans une liste : une table neuve est couverte. Un reste rend 500 `effacement_incomplet`, le Hub rappelle.
+- **La ligne de plan part en dernier** : c'est elle qui permet de reprendre un effacement arrêté en route.
+- **Base partagée** : 202 `effacement_en_cours` tant que le balai n'a pas fini (quelques minutes), puis 404 au rappel.
+- **Personne** : `users/sync` avec `deleted` et `cause: compte_efface` efface ses fils Mon IA, les clés qu'elle a fait créer, ses accès nommés, sa fiche.
+  409 `encore_membre` si elle est membre d'un espace vivant.
+- Un espace suspendu puis supprimé revient suspendu. Une purge sautée ou ratée n'est plus annoncée faite.
+
+**Code** : `internal/veridian/effacement` (règles, traces, preuve), `internal/service/veridian_effacement.go` (ordre), `internal/http/veridian_effacement.go`.
+**Preuves** : `sharedspace/boot/effacement_immediat_test.go` (vraies bases, arrêt en route, voisin), `effacement_test.go`.

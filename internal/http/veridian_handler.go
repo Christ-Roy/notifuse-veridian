@@ -523,6 +523,9 @@ func (h *VeridianHandler) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.signalEffacement(w, r, tenantID) { // contrat §5.8.7, fiche 139 ; corps vide : la suite d'avant
+		return
+	}
 	resp, err := h.service.SoftDelete(r.Context(), domain.SoftDeleteInput{TenantID: tenantID})
 	if err != nil {
 		h.logError("soft_delete", err, map[string]interface{}{"tenant_id": tenantID})

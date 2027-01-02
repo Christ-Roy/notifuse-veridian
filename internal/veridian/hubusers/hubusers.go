@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
+	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 	"github.com/google/uuid"
 )
 
@@ -141,6 +142,8 @@ type Handler struct {
 	Store Store
 	// Local : accès local d'un compte non relié (local.go). Nil : la route répond 503.
 	Local LocalStore
+	// Effaceur : suppression de compte par la personne. Nil : 503, jamais un faux « effacé ».
+	Effaceur Effaceur
 	// Audit : une ligne par décision d'accès local (adresse, état demandé, changement effectif, motif).
 	Audit func(email string, enabled, changed bool, reason string)
 }
@@ -193,6 +196,13 @@ type syncRequest struct {
 	// RevokeSessions : coupe les sessions sans toucher au compte (« se déconnecter partout »,
 	// changement de mot de passe, CONTRAT-HUB §3.8).
 	RevokeSessions bool `json:"revoke_sessions"`
+	// Cause : `compte_efface` avec deleted, la personne supprime son compte : ce qui n'est qu'à elle est effacé, pas seulement fermé (fiche 139).
+	Cause string `json:"cause"`
+}
+
+// Effaceur efface une personne. effacement.ErrEncoreMembre : rien n'est fait.
+type Effaceur interface {
+	Personne(ctx context.Context, userID, hubUserID string) error
 }
 
 // Sync : POST /api/hub/users/sync.
@@ -242,6 +252,11 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.Deleted && req.Cause == effacement.CompteEfface {
+		h.effacerPersonne(w, r, acct)
+		return
+	}
+
 	// Un compte supprimé ne reprend pas vie : nom ou email poussés après coup = compte absent.
 	if acct.Deleted && (setName || email != nil) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user_not_in_app"})
@@ -285,6 +300,28 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"updated": updated})
+}
+
+func (h *Handler) effacerPersonne(w http.ResponseWriter, r *http.Request, acct *Account) {
+	if h.Effaceur == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "effacement_indisponible"})
+		return
+	}
+	// Fermé d'abord : si la suite échoue, la personne n'entre déjà plus.
+	if !acct.Deleted {
+		if err := h.Store.Revoke(r.Context(), acct.ID); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+			return
+		}
+	}
+	switch err := h.Effaceur.Personne(r.Context(), acct.ID, acct.HubUserID); {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]bool{"updated": true, "deleted": true})
+	case errors.Is(err, effacement.ErrEncoreMembre):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "encore_membre"})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "effacement_incomplet"})
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {

@@ -539,6 +539,31 @@ func TestVeridianService_Restore_OK(t *testing.T) {
 	assert.False(t, resp.RestoredAt.IsZero())
 }
 
+// Un espace suspendu puis supprimé revient suspendu : ses envois ne repartent pas parce qu'on l'a restauré.
+func TestVeridianService_Restore_SuspenduLeReste(t *testing.T) {
+	svc, m := newVeridianService(t)
+	ctx, avant := context.Background(), time.Now().UTC().Add(-time.Hour)
+	m.planRepo.EXPECT().Get(ctx, "ws-1").Return(&domain.VeridianPlan{WorkspaceID: "ws-1", DeletedAt: &avant, SuspendedAt: &avant}, nil)
+	m.planRepo.EXPECT().Restore(ctx, "ws-1", "").Return(nil)
+	m.emitter.EXPECT().Emit(ctx, domain.EventTenantRestored, "ws-1", gomock.Any())
+	resp, err := svc.Restore(ctx, domain.RestoreInput{TenantID: "ws-1"})
+	require.NoError(t, err)
+	assert.Equal(t, "suspended", resp.Status)
+}
+
+// Un espace que l'effacement a sauté ou raté n'est pas « purgé » : ni réponse, ni évènement au Hub.
+func TestVeridianService_Purge_NonFaiteNestPasAnnoncee(t *testing.T) {
+	svc, m := newVeridianService(t)
+	ctx, hier := context.Background(), time.Now().UTC().Add(-24*time.Hour)
+	m.planRepo.EXPECT().Get(ctx, "canarypro").Return(&domain.VeridianPlan{WorkspaceID: "canarypro", DeletedAt: &hier, PurgeEligibleAt: &hier}, nil)
+	m.userRepo.EXPECT().GetUserByEmail(gomock.Any(), "root@veridian.site").Return(&domain.User{ID: "root-id", Email: "root@veridian.site", Type: domain.UserTypeUser}, nil).AnyTimes()
+	m.userRepo.EXPECT().CreateSession(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	m.userRepo.EXPECT().DeleteSession(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	resp, err := svc.Purge(ctx, domain.PurgeInput{TenantID: "canarypro", Reason: "essai", Confirm: "PURGE"})
+	assert.Nil(t, resp)
+	assert.ErrorContains(t, err, "not wiped")
+}
+
 func TestVeridianService_Restore_RejectsIfNotSoftDeleted(t *testing.T) {
 	// Garde-fou : on ne restore que ce qui est soft-deleted.
 	svc, m := newVeridianService(t)

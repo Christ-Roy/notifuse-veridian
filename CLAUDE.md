@@ -117,7 +117,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `81` capacité base : connexions, incident du 07/11
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
 - `91` **ce qui dure après un retrait** : accès de boîte, flux, gel (`standing`)
-- `114` `135` espaces supprimés, restaurer · `136` **refus gardés** · `137` corbeille · `138` suspendu
+- `114` `135` supprimer, restaurer · `136` **refus gardés** · `137` corbeille · `138` suspendu · `139` effacement
 - `89` **une personne du Hub = son `hub_user_id`, jamais son adresse**
 - `88` organisation poussée par le Hub, lien espace → tenant, abonnement aux réponses
 - `87` actions d'une autre app (jeton `act`), « Envoyer vers Mail »

@@ -50,6 +50,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -163,6 +164,9 @@ type veridianService struct {
 	// DROP upstream sans FORCE + le cas record-absent/base-restante). Vide =
 	// rattrapage désactivé (non-régression : comportement upstream seul).
 	dbPrefix string
+
+	// effacement : effacement immédiat demandé par le Hub (fiche 139). nil : la route refuse, et l'effacement garde ses anciennes traces.
+	effacement *effacement.Registre
 
 	// === Veridian patch — 2026-10-30 — co-owner par defaut ===
 	// defaultCoOwnerEmail : email du user (Robert) qui doit etre owner de chaque
@@ -993,9 +997,13 @@ func (s *veridianService) Restore(ctx context.Context, input domain.RestoreInput
 	// Marquer le sync Hub réussi (best-effort).
 	s.touchHubSync(ctx, input.TenantID)
 
+	statut := domain.PlanStatusActive
+	if existing.SuspendedAt != nil { // rendu dans l'état d'avant : suspendu, il le reste (contrat §5.8.7)
+		statut = domain.PlanStatusSuspended
+	}
 	return &domain.RestoreResponse{
 		TenantID:   input.TenantID,
-		Status:     string(domain.PlanStatusActive),
+		Status:     string(statut),
 		RestoredAt: now,
 	}, nil
 }
@@ -1040,10 +1048,15 @@ func (s *veridianService) Purge(ctx context.Context, input domain.PurgeInput) (*
 	// Hard delete via le helper WipeTestTenants existant qui sait deja faire
 	// (1) DROP DB workspace, (2) DELETE veridian_plan row, (3) DELETE user
 	// owner si veridian-managed. C'est exactement la sequence Purge contrat.
-	if _, err := s.WipeTestTenants(ctx, domain.WipeTestTenantsInput{
+	wiped, err := s.WipeTestTenants(ctx, domain.WipeTestTenantsInput{
 		TenantIDs: []string{input.TenantID},
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, fmt.Errorf("hard delete tenant: %w", err)
+	}
+	// 02/01/2027 : l'échec d'un espace est rendu dans la réponse, pas en erreur. Non lu, il passait pour une purge faite.
+	if len(wiped.Wiped) != 1 {
+		return nil, fmt.Errorf("hard delete tenant: %s not wiped (errors: %v, skipped: %v)", input.TenantID, wiped.Errors, wiped.Skipped)
 	}
 
 	now := time.Now().UTC()
@@ -1535,6 +1548,17 @@ func (s *veridianService) wipeOneTenant(ctx, rootCtx context.Context, tid string
 
 	if err := s.dropLeftBases(ctx, tid); err != nil {
 		return err
+	}
+
+	// Ce que la base système garde de l'espace part avant la ligne de plan, et la base de l'espace doit avoir disparu : sinon la ligne de plan reste,
+	// et l'effacement se rejoue (fiche 139).
+	if s.effacement != nil {
+		if err := s.baseEffacee(ctx, tid); err != nil {
+			return err
+		}
+		if err := s.effacement.Traces(ctx, tid); err != nil {
+			return fmt.Errorf("traces : %w", err)
+		}
 	}
 
 	// 3. HardDelete → DELETE veridian_plan row.

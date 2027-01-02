@@ -764,7 +764,7 @@ func TestVeridianPlanRepository_Restore(t *testing.T) {
 	// renvoyait HTTP 500 "inconsistent types deduced for parameter $2".
 	const restoreSQL = `
 		UPDATE veridian_plan
-		SET status = 'active',
+		SET status = CASE WHEN suspended_at IS NULL THEN 'active' ELSE 'suspended' END, -- l'état d'avant (contrat §5.8.7)
 		    deleted_at = NULL,
 		    purge_eligible_at = NULL,
 		    restored_at = $2,

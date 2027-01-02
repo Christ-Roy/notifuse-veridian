@@ -565,6 +565,17 @@ func TestVeridianHandleDelete_OK(t *testing.T) {
 	assert.NotNil(t, resp["purge_eligible_at"], "purge_eligible_at maintenant inclus dans response legacy DELETE")
 }
 
+// Un effacement demandé à un service qui ne sait pas effacer est refusé. Il ne devient jamais une suppression ordinaire : le Hub la prendrait pour
+// un effacement fait. Le service factice refuse tout appel.
+func TestVeridianHandleDelete_SignalSansEffaceur(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h := newHandlerWithService(mocks.NewMockVeridianService(ctrl))
+	rec := postWithPathValue(t, h.handleDelete, http.MethodDelete, "/api/tenants/ws-1", "ws-1", `{"cause":"compte_efface","effacement":"immediat","hub_user_id":null}`)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "deleted")
+}
+
 func TestVeridianHandleDelete_MissingID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

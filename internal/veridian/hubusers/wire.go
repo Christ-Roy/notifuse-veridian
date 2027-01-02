@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Notifuse/notifuse/internal/http/middleware"
+	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 )
@@ -23,7 +24,7 @@ func init() {
 			}
 			store := &SQLStore{DB: h.DB()}
 			log := h.Logger()
-			Mount(h.Mux(), &Handler{Store: store, Local: store, Audit: func(email string, enabled, changed bool, reason string) {
+			Mount(h.Mux(), &Handler{Store: store, Local: store, Effaceur: &effacement.Registre{DB: h.DB()}, Audit: func(email string, enabled, changed bool, reason string) {
 				log.WithFields(map[string]interface{}{"audit": "acces_local", "email": email, "enabled": enabled,
 					"changed": changed, "reason": reason}).Info("hubusers : accès local d'un compte non relié")
 			}}, h.Config().HubAPISecret)

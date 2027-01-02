@@ -18,6 +18,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 )
 
 const (
@@ -387,4 +389,43 @@ func TestSQLStore_CountDeletedStillOpen(t *testing.T) {
 	n, err := (&SQLStore{DB: db}).CountDeletedStillOpen(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
+}
+
+type effaceur struct {
+	err error
+	vus []string
+}
+
+func (e *effaceur) Personne(_ context.Context, id, hub string) error {
+	e.vus = append(e.vus, id+" "+hub)
+	return e.err
+}
+
+// La personne supprime son compte : fermée, puis effacée. `deleted: true` n'est dit que si c'est fait.
+func TestSync_CompteEfface(t *testing.T) {
+	corps := `{"hub_user_id":"` + hubID + `","deleted":true,"cause":"compte_efface"}`
+	for _, c := range []struct {
+		err  error
+		code int
+		dit  string
+	}{{nil, 200, `"deleted":true`}, {effacement.ErrEncoreMembre, 409, "encore_membre"}, {errors.New("base"), 500, "effacement_incomplet"}} {
+		f, e := &fakeStore{found: &Account{ID: "u1", HubUserID: hubID}}, &effaceur{err: c.err}
+		rec := httptest.NewRecorder()
+		(&Handler{Store: f, Effaceur: e}).Sync(rec, httptest.NewRequest("POST", "/api/hub/users/sync", bytes.NewBufferString(corps)))
+		assert.Equal(t, c.code, rec.Code, c.dit)
+		assert.Contains(t, rec.Body.String(), c.dit)
+		assert.Equal(t, []string{"u1"}, f.revoked, "fermée d'abord")
+		assert.Equal(t, []string{"u1 " + hubID}, e.vus)
+	}
+	f := &fakeStore{found: &Account{ID: "u1", HubUserID: hubID}}
+	rec := httptest.NewRecorder()
+	(&Handler{Store: f}).Sync(rec, httptest.NewRequest("POST", "/api/hub/users/sync", bytes.NewBufferString(corps)))
+	assert.Equal(t, 503, rec.Code, "sans effaceur, jamais un faux « effacé »")
+
+	// Sans cette cause, rien ne change : fermée, pas effacée.
+	e := &effaceur{}
+	rec = httptest.NewRecorder()
+	(&Handler{Store: f, Effaceur: e}).Sync(rec, httptest.NewRequest("POST", "/api/hub/users/sync", bytes.NewBufferString(`{"hub_user_id":"`+hubID+`","deleted":true}`)))
+	assert.Equal(t, 200, rec.Code)
+	assert.Empty(t, e.vus)
 }

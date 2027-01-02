@@ -663,6 +663,10 @@ func (a *App) veridianInitHandlers() error {
 	if coOwner, ok := a.veridianService.(interface{ ConfigureDefaultCoOwner(string) }); ok {
 		coOwner.ConfigureDefaultCoOwner(a.config.VeridianDefaultCoOwnerEmail)
 	}
+	// Effacement immédiat demandé par le Hub (fiche 139), après le co-propriétaire d'office : il n'est pas un « autre membre ».
+	if e, ok := a.veridianService.(interface{ ConfigureEffacement(*sql.DB) }); ok && a.db != nil {
+		e.ConfigureEffacement(a.db)
+	}
 	// Statut d'essai du Hub (CONTRAT-BILLING v2 §3, V72) : stocke et rendu dans la decouverte, jamais applique.
 	if trialed, ok := a.veridianService.(interface{ ConfigureTrialStore(domain.TrialStore) }); ok && a.db != nil {
 		trialed.ConfigureTrialStore(&veridiantrial.Store{DB: a.db})
