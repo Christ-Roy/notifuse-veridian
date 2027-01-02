@@ -175,8 +175,10 @@ def jouer():
     api(PARTANT, "POST", "/api/contacts.upsert", {"workspace_id": PARTANT, "contact": {"email": "apres@exemple.fr", "first_name": "Après"}})
     lu = base_espace._lancer(f"notifuse_ws_{PARTANT}", "SELECT count(*) FROM contacts WHERE email = 'apres@exemple.fr'", 60).stdout.strip()
     case(lu == "1", "une écriture d'après va dans sa base", f"{lu} ligne")
+    # Une seule ligne s'ajoute : le gel posé par l'outil, qui interdit justement d'écrire dans l'ancienne copie.
     change = ecarts(copie, empreinte(PARTANT))
-    case(not change, "et l'ancienne copie ne bouge plus, table par table", change or f"{sum(n for n, _ in copie.values())} lignes")
+    gel = change.pop("veridian_espace_gel", "absent")
+    case(not change and gel == "0 -> 1 ligne(s)", "et l'ancienne copie est gelée, sans rien d'autre de changé, table par table", change or f"{sum(n for n, _ in copie.values())} lignes, gel {gel}")
     code, dit = espace("nettoyer", PARTANT)
     case(code == 0 and lignes_partagees(PARTANT) == 0, "ses anciennes lignes sont retirées", dit)
     case(vue(PARTANT)["contacts"] == {**avant["contacts"], "apres@exemple.fr": "Après"}, "il lit toujours ses contacts, et le nouveau")
