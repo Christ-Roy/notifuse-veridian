@@ -670,6 +670,9 @@ type ResumeInput struct {
 type SoftDeleteInput struct {
 	TenantID string `json:"tenant_id"`
 	Reason   string `json:"reason,omitempty"`
+	// Origin et HubUserID : une suppression demandée DANS Mail dit au Hub d'où elle vient et qui l'a demandée (fiche 135). Jamais lus du corps d'un appel.
+	Origin    string `json:"-"`
+	HubUserID string `json:"-"`
 }
 
 // SoftDeleteResponse — audit trail post-soft-delete.

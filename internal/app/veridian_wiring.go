@@ -27,6 +27,7 @@ import (
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
 	"github.com/Notifuse/notifuse/internal/veridian/dbpool"
+	"github.com/Notifuse/notifuse/internal/veridian/espacesuppr"
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/hubmail"
 	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
@@ -767,6 +768,10 @@ func (a *App) veridianInitHandlers() error {
 	// project_mail_sending_standalone_decision.
 
 	veridianHandler.RegisterRoutes(a.mux, a.config.HubAPISecret)
+	// Supprimer un espace depuis Mail marque, et se restaure (fiche 135).
+	if svc, ok := a.veridianService.(espacesuppr.Suppression); ok {
+		(&espacesuppr.Handler{Auth: a.authService, Svc: svc, Log: a.logger}).Mount(a.mux, middleware.NewAuthMiddleware(getJWTSecret).RequireAuth())
+	}
 	// Rapports de violation CSP des navigateurs (VER-265), journal csp_violation. Cf. internal/http/veridian_csp_report.go.
 	(&httpHandler.VeridianCSPReportHandler{Logger: a.logger}).RegisterRoutes(a.mux)
 
