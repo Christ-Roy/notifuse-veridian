@@ -158,7 +158,7 @@ def jouer():
     # Chacun au repos d'abord : sans cela, le travail de l'app passe pour un effet du retour (02/01/2027, 401 lignes de calcul de segments).
     calme(PARTANT)
     empreinte_voisin = calme(VOISIN)
-    lignes = lignes_partagees(PARTANT)
+    copie = empreinte(PARTANT)
 
     code, dit = espace("droits", "-")
     if code:
@@ -174,7 +174,9 @@ def jouer():
     case(apres == avant, "l'API montre la même chose, par clé", f"{len(avant['contacts'])} contacts, listes {avant['listes']}, modèles {avant['modèles']}")
     api(PARTANT, "POST", "/api/contacts.upsert", {"workspace_id": PARTANT, "contact": {"email": "apres@exemple.fr", "first_name": "Après"}})
     lu = base_espace._lancer(f"notifuse_ws_{PARTANT}", "SELECT count(*) FROM contacts WHERE email = 'apres@exemple.fr'", 60).stdout.strip()
-    case(lu == "1" and lignes_partagees(PARTANT) == lignes, "une écriture d'après va dans sa base, pas dans l'ancienne copie", f"lignes restées : {lignes}")
+    case(lu == "1", "une écriture d'après va dans sa base", f"{lu} ligne")
+    change = ecarts(copie, empreinte(PARTANT))
+    case(not change, "et l'ancienne copie ne bouge plus, table par table", change or f"{sum(n for n, _ in copie.values())} lignes")
     code, dit = espace("nettoyer", PARTANT)
     case(code == 0 and lignes_partagees(PARTANT) == 0, "ses anciennes lignes sont retirées", dit)
     case(vue(PARTANT)["contacts"] == {**avant["contacts"], "apres@exemple.fr": "Après"}, "il lit toujours ses contacts, et le nouveau")
