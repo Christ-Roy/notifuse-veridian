@@ -235,3 +235,29 @@ func TestVeridianPacer_MailTheStalePlanDidNotCount(t *testing.T) {
 	require.True(t, take(p, ws, prov, e, "nord"))
 	assert.False(t, p.verdict(ws, prov, e, "nord").Blocked())
 }
+
+// Les dernières minutes (mesuré en prod) : chaque classe tombe sous un envoi possible, le plan annonce zéro, et les mails partaient à dix secondes
+// d'écart. Le dernier rythme tient jusqu'à la fermeture. Éteint, l'ancien calcul ne change pas.
+func TestVeridianPacer_LastMinutesKeepThePace(t *testing.T) {
+	for nom, c := range map[string]struct {
+		relecture string
+		bloque    bool
+	}{"ouvert": {"on", true}, "éteint": {"", false}} {
+		t.Run(nom, func(t *testing.T) {
+			t.Setenv(veridianPacedRereadEnv, c.relecture)
+			plan := &fakePacingPlanner{plan: map[string]VeridianPaceInput{"nord": {Remaining: 9, Known: true, MinutesLeft: 30}}}
+			p, clock := pacingFixture(plan)
+			ws, prov := &domain.Workspace{ID: "ws-1"}, &domain.EmailProvider{VeridianSendingWindow: pacingWindowAllDay()}
+			require.True(t, take(p, ws, prov, pacingCommercialEntry(), "nord"))
+			plan.plan = map[string]VeridianPaceInput{"nord": {Remaining: 0, Known: true, MinutesLeft: 20}}
+			*clock = clock.Add(veridianPacingPlanTTL + time.Second) // le plan se relit, et annonce zéro
+			require.True(t, take(p, ws, prov, pacingCommercialEntry(), "nord") || c.bloque)
+			*clock = clock.Add(10 * time.Second)
+			v := p.verdict(ws, prov, pacingCommercialEntry(), "nord")
+			require.Equal(t, c.bloque, v.Blocked(), "%+v", v)
+			*clock = clock.Add(4 * time.Minute)
+			v = p.verdict(ws, prov, pacingCommercialEntry(), "nord")
+			require.False(t, v.Blocked(), "le rythme espace, il ne retient pas")
+		})
+	}
+}

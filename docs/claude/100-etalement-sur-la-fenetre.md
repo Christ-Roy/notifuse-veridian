@@ -33,6 +33,10 @@ raccourcit l'attente.
   « 1 restant », jamais « pas d'étalement ». **Éteint sans `VERIDIAN_PACING_RELECTURE`** : `on` pour tous, ou une liste
   d'identifiants exacts (pas de préfixe : un client nomme son espace).
 
+- **Dernières minutes** (02/01/2027, mesuré en prod du 16/12 au 01/01 : les derniers mails à dix secondes d'écart, parfois une). Quand débit × minutes
+  restantes passe sous 1 pour chaque classe, le plan annonce zéro envoi utile et l'étalement s'effaçait. Le dernier rythme tient désormais jusqu'à la
+  fermeture. Même réglage que la relecture de près. Simulé sur des réglages réels (`veridian_pacing_journee_test.go`) : rien de perdu, 41 s au moins.
+
 - **Place dans la cascade** : porte `pacing`, la dernière, dans l'évaluation de chaque candidat du pool
   (`veridianEvaluateCandidate`). Elle est LUE avec les portes sans effet de bord ; le jeton de débit de classe n'est
   pris que si le créneau est libre, et le créneau n'est réservé que si la classe passe aussi. Un profil qui vient

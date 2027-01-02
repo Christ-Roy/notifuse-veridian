@@ -16,7 +16,7 @@ import (
 // Veridian fork : ÉTALEMENT des envois commerciaux d'un profil sur sa fenêtre d'envoi (27/11/2026).
 //
 // Demande de Robert : « on devrait prendre la fenêtre de temps pour espacer le plus possible les mails ». Mesuré le
-// même jour sur l'espace de prospection greenbeamcraft : 87 envois entre 07:00 et 10:41 UTC, écart médian 70 s, 42
+// même jour sur l'espace de prospection un espace client : 87 envois entre 07:00 et 10:41 UTC, écart médian 70 s, 42
 // envois à moins d'une minute du précédent, pour une fenêtre de 8 h à 19 h. Cause : les débits sont posés PAR CLASSE
 // de fournisseur destinataire ; vingt-cinq classes qui avancent chacune à son rythme font, additionnées, plus d'un envoi
 // par minute pour le profil, et le plafond du jour se vide le matin. Aucune porte ne répartissait le reste du jour.
@@ -71,7 +71,8 @@ type veridianPacingPlan struct {
 
 type veridianPacingSlot struct {
 	last   time.Time
-	factor float64 // dispersion tirée au dernier envoi, gardée jusqu'au suivant (pas de retirage à chaque examen)
+	factor float64       // dispersion tirée au dernier envoi, gardée jusqu'au suivant (pas de retirage à chaque examen)
+	iv     time.Duration // intervalle en vigueur à cet envoi, repris en fin de fenêtre
 }
 
 type veridianPacer struct {
@@ -152,7 +153,13 @@ func (p *veridianPacer) interval(workspaceID, integrationID string, now time.Tim
 		remaining = 1 // une entrée est là, devant nous : le plan, vieux de deux minutes au plus, ne l'a pas comptée
 	}
 	minutes := in.MinutesLeft - now.Sub(pl.at).Minutes()
-	return veridianPacingInterval(remaining, minutes), remaining, minutes
+	iv := veridianPacingInterval(remaining, minutes)
+	if iv <= 0 && minutes > 0 && veridianPacedRereadOn(workspaceID) {
+		// Fin de fenêtre (mesuré en prod du 16/12 au 01/01) : débit × minutes restantes passe sous 1 pour chaque classe, le plan annonce zéro envoi
+		// utile, et les derniers mails partaient à dix secondes d'écart. L'entrée présente prouve le contraire : le dernier rythme tient.
+		iv = p.slots[veridianPacingKey(workspaceID, integrationID)].iv
+	}
+	return iv, remaining, minutes
 }
 
 // veridianPacingInterval : minutes restantes / (envois restants + 1), borné. PUR.
@@ -229,7 +236,7 @@ func (p *veridianPacer) take(workspace *domain.Workspace, provider *domain.Email
 	if pct := veridianResolveJitterPct(workspace, provider, entry); pct > 0 && p.rng != nil {
 		factor = 1 + (p.rng()*2-1)*pct
 	}
-	mine := veridianPacingSlot{last: now, factor: factor}
+	mine := veridianPacingSlot{last: now, factor: factor, iv: iv}
 	p.slots[key] = mine
 	p.sincePlan[key]++
 	return true, func() {
