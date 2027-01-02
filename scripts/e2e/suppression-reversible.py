@@ -125,8 +125,13 @@ def jouer(prefixe, partage):
         r = reussi(api(jeton, "GET", "/api/workspaces.list"), "espaces")
         listes = [w["id"] for w in (r if isinstance(r, list) else r.get("workspaces") or [])]
         case(ws not in listes, "il n'apparaît plus dans la liste de la personne")
-        r = api(jeton, "POST", "/api/contacts.upsert", {"workspace_id": ws, "contact": {"email": "apres@exemple.fr"}})
-        case(r[0] in (402, 403, 404, 410, 423), "plus rien ne s'y écrit, donc plus rien n'en part", f"HTTP {r[0]}")
+        # Chaque copie de Mail garde l'état d'un espace 60 s au plus. L'écriture visée ne crée rien : elle réécrit p0 à l'identique.
+        debut, fermes = time.time(), 0
+        while time.time() - debut < 80 and fermes < 6:
+            r = api(jeton, "POST", "/api/contacts.upsert", {"workspace_id": ws, "contact": {"email": "p0@exemple.fr", "first_name": "Prénom 0"}})
+            fermes = fermes + 1 if r[0] in (402, 403, 404, 410, 423) else 0
+            time.sleep(1)
+        case(fermes >= 6, "plus rien ne s'y écrit, six refus de suite, en moins de 80 s", f"HTTP {r[0]} après {time.time() - debut:.0f} s")
         time.sleep(100)  # plus long qu'un passage du balayage de la base partagée
 
         try:

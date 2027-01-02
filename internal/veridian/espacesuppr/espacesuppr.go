@@ -37,6 +37,8 @@ type Handler struct {
 	Auth Auth
 	Svc  Suppression
 	Log  logger.Logger
+	// Oublier vide ce que cette copie garde en mémoire de l'espace (60 s) : il se ferme tout de suite ici, au plus une minute ailleurs.
+	Oublier func(workspaceID string)
 }
 
 // Mount branche le gestionnaire derrière l'authentification ordinaire.
@@ -78,6 +80,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, http.StatusInternalServerError, map[string]any{"error": "Failed to delete workspace"})
 		return
+	}
+	if h.Oublier != nil {
+		h.Oublier(req.ID)
 	}
 	if h.Log != nil {
 		h.Log.WithFields(map[string]interface{}{"audit": "espace_supprime", "workspace_id": req.ID, "user_id": user.ID}).Info("espace supprimé depuis Mail, restaurable")

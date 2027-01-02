@@ -59,12 +59,14 @@ func TestSuppression(t *testing.T) {
 		t.Run(c.nom, func(t *testing.T) {
 			svc, mux, amont := &service{err: c.err}, http.NewServeMux(), 0
 			mux.HandleFunc(Route, func(http.ResponseWriter, *http.Request) { amont++ }) // la route amont
-			(&Handler{Auth: c.porte, Svc: svc}).Mount(mux, func(n http.Handler) http.Handler { return n })
+			var oublies []string
+			(&Handler{Auth: c.porte, Svc: svc, Oublier: func(ws string) { oublies = append(oublies, ws) }}).Mount(mux, func(n http.Handler) http.Handler { return n })
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Route, strings.NewReader(c.corps)))
 			require.Equal(t, c.statut, rec.Code, rec.Body.String())
 			require.Equal(t, c.appels, svc.appels)
 			require.Zero(t, amont, "la route amont n'est jamais atteinte par POST")
+			require.Equal(t, c.statut == 200, len(oublies) == 1, "l'espace se ferme tout de suite, et seulement s'il est supprimé")
 			if c.statut == 200 {
 				var got map[string]any
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
