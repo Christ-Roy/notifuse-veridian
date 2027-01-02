@@ -40,11 +40,11 @@ func (r *recordingContactRepo) BulkUpsertContacts(_ context.Context, _ string, c
 func TestVeridianContactEmailGuard_DirectWritesAreCanonicalOrRefused(t *testing.T) {
 	inner := &recordingContactRepo{}
 	g := NewVeridianContactEmailGuard(inner)
-	c := &domain.Contact{Email: "%20legi@legiavocats.eu"}
+	c := &domain.Contact{Email: "%20legi@avocats-essai.example"}
 	_, err := g.UpsertContact(context.Background(), "ws", c)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"legi@legiavocats.eu"}, inner.upserted)
-	assert.Equal(t, "legi@legiavocats.eu", c.Email, "l'appelant voit l'adresse rangée (même pointeur)")
+	assert.Equal(t, []string{"legi@avocats-essai.example"}, inner.upserted)
+	assert.Equal(t, "legi@avocats-essai.example", c.Email, "l'appelant voit l'adresse rangée (même pointeur)")
 
 	_, err = g.UpsertContact(context.Background(), "ws", &domain.Contact{Email: "a%20b@example.fr"})
 	assert.Error(t, err)
@@ -55,10 +55,10 @@ func TestVeridianContactEmailGuard_BulkIsAllOrNothing(t *testing.T) {
 	inner := &recordingContactRepo{}
 	g := NewVeridianContactEmailGuard(inner)
 	_, err := g.BulkUpsertContacts(context.Background(), "ws", []*domain.Contact{
-		{Email: "06%0d%0aemail%3ahotel.des.lacs@netcourrier.com"}, {Email: "ok@example.fr"},
+		{Email: "06%0d%0aemail%3ahotel.essai.un@courrier-essai.example"}, {Email: "ok@example.fr"},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, [][]string{{"hotel.des.lacs@netcourrier.com", "ok@example.fr"}}, inner.bulk)
+	assert.Equal(t, [][]string{{"hotel.essai.un@courrier-essai.example", "ok@example.fr"}}, inner.bulk)
 
 	_, err = g.BulkUpsertContacts(context.Background(), "ws", []*domain.Contact{{Email: "ok@example.fr"}, {Email: "un@x.fr\r\ndeux@x.fr"}})
 	assert.Error(t, err)
@@ -70,8 +70,8 @@ func TestVeridianContactEmailGuard_BulkIsAllOrNothing(t *testing.T) {
 func TestNewVeridianContactEmailGuard_ReadsPassThroughUntouched(t *testing.T) {
 	inner := &recordingContactRepo{}
 	g := NewVeridianContactEmailGuard(inner)
-	c, err := g.GetContactByEmail(context.Background(), "ws", "%20legi@legiavocats.eu")
+	c, err := g.GetContactByEmail(context.Background(), "ws", "%20legi@avocats-essai.example")
 	require.NoError(t, err)
-	assert.Equal(t, "%20legi@legiavocats.eu", c.Email)
-	assert.Equal(t, []string{"%20legi@legiavocats.eu"}, inner.read)
+	assert.Equal(t, "%20legi@avocats-essai.example", c.Email)
+	assert.Equal(t, []string{"%20legi@avocats-essai.example"}, inner.read)
 }

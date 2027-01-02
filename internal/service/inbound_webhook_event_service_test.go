@@ -3298,7 +3298,7 @@ func TestProcessWebhook_SMTP_PolicyRefusal_5_7_133_NotSuppressedButRecorded(t *t
 
 	workspaceRepo.EXPECT().GetByID(gomock.Any(), smtpWS).Return(smtpWorkspace(), nil)
 	repo.EXPECT().StoreEvents(gomock.Any(), smtpWS, gomock.Any()).Return(nil)
-	messageHistoryRepo.EXPECT().ResolveBounceTargetMessageID(gomock.Any(), smtpWS, raw, "info@gizeh.com").Return(stored, true, nil)
+	messageHistoryRepo.EXPECT().ResolveBounceTargetMessageID(gomock.Any(), smtpWS, raw, "info@voyages-essai.example").Return(stored, true, nil)
 	messageHistoryRepo.EXPECT().SetStatusesIfNotSet(gomock.Any(), smtpWS, gomock.Any()).
 		DoAndReturn(func(_ context.Context, _ string, updates []domain.MessageEventUpdate) error {
 			require.Len(t, updates, 1)
@@ -3311,7 +3311,7 @@ func TestProcessWebhook_SMTP_PolicyRefusal_5_7_133_NotSuppressedButRecorded(t *t
 	// Ni CountConsecutiveSoftBounces ni MarkEmailsAsBounced : aucun EXPECT, gomock echoue
 	// des qu'un des deux est appele (le contact n'est PAS supprime).
 
-	payload := smtpBouncePayload(t, raw, "info@gizeh.com", "5.7.133", "smtp; 550 5.7.133 RESOLVER.RST.SenderNotAuthenticatedForGroup")
+	payload := smtpBouncePayload(t, raw, "info@voyages-essai.example", "5.7.133", "smtp; 550 5.7.133 RESOLVER.RST.SenderNotAuthenticatedForGroup")
 	require.NoError(t, service.ProcessWebhook(context.Background(), smtpWS, smtpInt, payload, internalAuth()))
 }
 
@@ -3342,11 +3342,11 @@ func TestProcessWebhook_SMTP_Routing_5_4_14_SoftEscalatesOnlyAtThreshold(t *test
 	repo.EXPECT().StoreEvents(gomock.Any(), smtpWS, gomock.Any()).Return(nil)
 	messageHistoryRepo.EXPECT().SetStatusesIfNotSet(gomock.Any(), smtpWS, gomock.Any()).Return(nil)
 	// Message-ID vide dans le NDR (cas dallmayr) : le classement n'en depend pas.
-	repo.EXPECT().CountConsecutiveSoftBounces(gomock.Any(), smtpWS, []string{"a@dallmayr.com"}).
-		Return(map[string]int{"a@dallmayr.com": domain.DefaultSoftBounceThreshold}, nil)
-	contactRepo.EXPECT().MarkEmailsAsBounced(gomock.Any(), smtpWS, []string{"a@dallmayr.com"}, gomock.Any()).Return(nil)
+	repo.EXPECT().CountConsecutiveSoftBounces(gomock.Any(), smtpWS, []string{"a@cafe-essai.example"}).
+		Return(map[string]int{"a@cafe-essai.example": domain.DefaultSoftBounceThreshold}, nil)
+	contactRepo.EXPECT().MarkEmailsAsBounced(gomock.Any(), smtpWS, []string{"a@cafe-essai.example"}, gomock.Any()).Return(nil)
 
-	payload := smtpBouncePayload(t, "", "a@dallmayr.com", "5.4.14", "smtp; 554 5.4.14 Hop count exceeded")
+	payload := smtpBouncePayload(t, "", "a@cafe-essai.example", "5.4.14", "smtp; 554 5.4.14 Hop count exceeded")
 	require.NoError(t, service.ProcessWebhook(context.Background(), smtpWS, smtpInt, payload, internalAuth()))
 }
 

@@ -43,7 +43,7 @@ C'est la « liste blanche des domaines des campagnes », par message. Un lien fo
 que la campagne visait déjà. Une base injoignable vaut refus (403), journalisé `lien de suivi refusé`.
 
 Mesure de couverture (prod, 21/12) : un seul espace a des clics récents (`nkierikillian`, 112 en 90 jours) ; ses
-modèles ne portent que des hôtes en dur (`k-success.fr`, `k-success-maquette.netlify.app`, `wa.me`) et
+modèles ne portent que des hôtes en dur (le site du client, sa maquette, `wa.me`) et
 `{{ unsubscribe_url }}` (chez nous). Limite connue : un lien dont l'HÔTE est construit par Liquid à partir d'une
 donnée du contact (`href="{{ contact.site }}"`) n'est pas toléré sans sceau. Aucun cas mesuré.
 

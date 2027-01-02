@@ -188,8 +188,8 @@ func (s *VeridianReplyService) DetectReply(ctx context.Context, msg *domain.Veri
 		// Correctif 2026-10-06 : un Message-ID cite qui correspond a NOTRE envoi vaut
 		// reponse du contact de cet envoi, meme si le From differe (collegue qui
 		// repond depuis une autre adresse, alias, secretariat). L'ancien `continue`
-		// ratait de vraies reponses (ph.levy@ pour acamas@, msauel@hotmail pour ag@
-		// rayonsvertsbio) et laissait la cadence relancer le prospect.
+		// ratait de vraies reponses (une autre adresse de la même société, ou une
+		// adresse personnelle) et laissait la cadence relancer le prospect.
 		matchedContact := domain.VeridianNormalizeEmail(contactEmail)
 		return domain.VeridianReplyDetection{
 			IsReply:          true,

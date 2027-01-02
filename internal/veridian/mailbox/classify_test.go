@@ -36,7 +36,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassify_BounceDecoded(t *testing.T) {
-	raw := bounce550("orig123@animalservicedistribution.fr")
+	raw := bounce550("orig123@distribution-essai.example")
 	v := Classify(parse(t, raw), raw, false)
 	if v.DSN == nil || v.DSN.Code != "5.1.1" || v.Recipient != "mort@gmail.com" {
 		t.Fatalf("%+v %+v", v, v.DSN)
@@ -55,10 +55,10 @@ func TestClassify_BounceDecoded(t *testing.T) {
 }
 
 func TestThreadIDs(t *testing.T) {
-	root := "<j0uuid@animalservicedistribution.fr>"
+	root := "<j0uuid@distribution-essai.example>"
 	j0 := DeterministicThreadID(root, "", nil, "marie@x.fr", "Présentation ASD")
-	relance := DeterministicThreadID("<r1@animalservicedistribution.fr>", root, []string{root}, "marie@x.fr", "Re: Présentation ASD")
-	reply := DeterministicThreadID("<rep@x.fr>", "<r1@animalservicedistribution.fr>", []string{root, "<r1@animalservicedistribution.fr>"}, "marie@x.fr", "Re: Re: Présentation ASD")
+	relance := DeterministicThreadID("<r1@distribution-essai.example>", root, []string{root}, "marie@x.fr", "Re: Présentation ASD")
+	reply := DeterministicThreadID("<rep@x.fr>", "<r1@distribution-essai.example>", []string{root, "<r1@distribution-essai.example>"}, "marie@x.fr", "Re: Re: Présentation ASD")
 	if j0 != relance || relance != reply {
 		t.Fatalf("la chaîne J0, relance, réponse doit partager un fil: %s %s %s", j0, relance, reply)
 	}

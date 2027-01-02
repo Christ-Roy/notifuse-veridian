@@ -198,7 +198,7 @@ func TestMXClassifier_SuffixKnownNoLookup(t *testing.T) {
 func TestMXClassifier_CustomDomainResolvedByMX(t *testing.T) {
 	res := &fakeMXResolver{byDomain: map[string][]string{
 		"cabinet-dupont.fr": {"veridian.mail.protection.outlook.com"}, // M365
-		"udevweb.co":        {"aspmx.l.google.com"},                   // Google Workspace
+		"agence-essai.example":        {"aspmx.l.google.com"},                   // Google Workspace
 		"agence-immo.fr":    {"mx1.mail.ovh.net"},                     // OVH
 		"startup.io":        {"mx00.ionos.fr"},                        // IONOS
 		"protected-corp.fr": {"mx.vadesecure.com"},                    // gateway
@@ -211,7 +211,7 @@ func TestMXClassifier_CustomDomainResolvedByMX(t *testing.T) {
 		want  string
 	}{
 		{"contact@cabinet-dupont.fr", ProviderClassMicrosoft},
-		{"hello@udevweb.co", ProviderClassGoogle},
+		{"hello@agence-essai.example", ProviderClassGoogle},
 		{"info@agence-immo.fr", ProviderClassOVH},
 		{"ceo@startup.io", ProviderClassIonos},
 		{"rh@protected-corp.fr", ProviderClassSecurityGateway},

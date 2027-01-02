@@ -32,7 +32,7 @@ func TestSend_ManualMailBuildsAPriorityEntry(t *testing.T) {
 		t.Fatalf("%+v", en)
 	}
 	p := en.Payload
-	if p.FromAddress != "hugo.bourdat@animalservicedistribution.fr" || p.FromName != "Hugo Bourdat" || p.Subject != "Une question" ||
+	if p.FromAddress != "paul.durand@distribution-essai.example" || p.FromName != "Paul Durand" || p.Subject != "Une question" ||
 		!p.PlainTextOnly || p.TextContent != "Bonjour Paul,\nvoir https://asd.fr" || !strings.Contains(p.HTMLContent, `href="https://asd.fr"`) {
 		t.Fatalf("%+v", p)
 	}

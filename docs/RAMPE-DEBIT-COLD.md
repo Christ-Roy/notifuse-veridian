@@ -122,8 +122,8 @@ WHERE sent_at > now() - interval '3 days';
 
 - `message_history` du workspace `coldtunnel` : **261 envois, `bounced_at` = 0**.
 - La boîte de retour du relai nord contient pourtant **2 avis de non-remise durs
-  bien réels** (13/08, `550 5.1.1 Recipient address` pour `contact@spinnaker-one.fr`
-  et `contact@proxiferm.com`).
+  bien réels** (13/08, `550 5.1.1 Recipient address` pour `contact@voile-essai.example`
+  et `contact@ferme-essai.example`).
 
 Autrement dit : **le compteur de bounces de Notifuse ne peut pas devenir non nul.**
 C'est le pire visage d'un indicateur — il est au vert parce qu'il n'a pas de

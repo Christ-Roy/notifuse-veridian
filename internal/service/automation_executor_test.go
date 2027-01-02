@@ -2606,7 +2606,7 @@ func TestAutomationExecutor_HandleEmailFailed_ExitsOnPermanentRejection(t *testi
 	ca := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  automationID,
-		ContactEmail:  "paris13@epiceriedemadagascar.com",
+		ContactEmail:  "paris13@epicerie-deux.example",
 		CurrentNodeID: &emailNodeID,
 		Status:        domain.ContactAutomationStatusSending,
 	}
@@ -2619,7 +2619,7 @@ func TestAutomationExecutor_HandleEmailFailed_ExitsOnPermanentRejection(t *testi
 
 	executor := &AutomationExecutor{automationRepo: mockAutomationRepo, timelineRepo: mockTimelineRepo, logger: mockLogger}
 
-	mockAutomationRepo.EXPECT().GetContactAutomationByEmail(gomock.Any(), workspaceID, automationID, "paris13@epiceriedemadagascar.com").Return(ca, nil)
+	mockAutomationRepo.EXPECT().GetContactAutomationByEmail(gomock.Any(), workspaceID, automationID, "paris13@epicerie-deux.example").Return(ca, nil)
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, automationID).Return(automation, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).
 		DoAndReturn(func(ctx context.Context, wsID string, entry *domain.NodeExecution) error {
@@ -2642,7 +2642,7 @@ func TestAutomationExecutor_HandleEmailFailed_ExitsOnPermanentRejection(t *testi
 
 	executor.HandleEmailFailed(
 		workspaceID, domain.EmailQueueSourceAutomation, automationID,
-		"paris13@epiceriedemadagascar.com", "msg1",
+		"paris13@epicerie-deux.example", "msg1",
 		fmt.Errorf("excluded_provider_class:ionos"), true,
 	)
 }

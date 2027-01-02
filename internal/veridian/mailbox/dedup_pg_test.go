@@ -17,7 +17,7 @@ import (
 func dedupsqlStatements() []string { return dedupsql.Statements }
 
 // Déduplication de la boîte unifiée (L1c, 01/11/2026). Cas réel : le filtre Sieve d'un relais
-// copie chaque vraie réponse vers la boîte de Hugo (communication@animalsd.fr), que Notifuse lit
+// copie chaque vraie réponse vers la boîte de Hugo (communication@boutique-essai.example), que Notifuse lit
 // aussi. La copie porte le même Message-ID que l'original. Le contrat testé ici :
 //   - une seule ligne visible par message, quel que soit l'ordre d'arrivée ;
 //   - c'est l'ORIGINAL (boîte du relais) qui reste visible ;
@@ -25,7 +25,7 @@ func dedupsqlStatements() []string { return dedupsql.Statements }
 //   - deux vrais messages distincts ne fusionnent jamais.
 
 // box2 : la boîte Infomaniak de Hugo, destinataire des copies.
-var box2 = BoxInfo{IntegrationID: "imap2", Address: "communication@animalsd.fr", ProfileID: "prof2", Folder: "INBOX"}
+var box2 = BoxInfo{IntegrationID: "imap2", Address: "communication@boutique-essai.example", ProfileID: "prof2", Folder: "INBOX"}
 
 func ref2(uid uint32) MailboxRef {
 	return MailboxRef{IntegrationID: "imap2", Folder: "INBOX", UIDValidity: 9, UID: uid}
@@ -44,7 +44,7 @@ type mailOpts struct {
 
 func (o mailOpts) raw() []byte {
 	if o.from == "" {
-		o.from = "Juliette <contact@animessence.fr>"
+		o.from = "Juliette <contact@essence-essai.example>"
 	}
 	if o.subject == "" {
 		o.subject = "Re: Alimentation pro chiens et chats : on en parle ?"
@@ -56,7 +56,7 @@ func (o mailOpts) raw() []byte {
 		o.body = "Bonjour, oui, envoyez-moi vos tarifs."
 	}
 	if o.to == "" {
-		o.to = "hugo.bourdat@contact.animal-services-distribution.fr"
+		o.to = "paul.durand@contact.distribution-essai.example"
 	}
 	var b strings.Builder
 	for _, h := range o.extraHdrs {
@@ -72,22 +72,22 @@ func (o mailOpts) raw() []byte {
 
 // original : tel que livré dans la boîte du relais.
 func original(msgID string) mailOpts {
-	return mailOpts{msgID: msgID, extraHdrs: []string{"Delivered-To: hugo.bourdat@contact.animal-services-distribution.fr"}}
+	return mailOpts{msgID: msgID, extraHdrs: []string{"Delivered-To: paul.durand@contact.distribution-essai.example"}}
 }
 
 // siveCopy : la copie du filtre Sieve (en-tête posé par la redirection).
 func siveCopy(msgID string) mailOpts {
 	return mailOpts{msgID: msgID, extraHdrs: []string{
-		"X-Sieve-Redirected-From: hugo.bourdat@contact.animal-services-distribution.fr",
-		"Delivered-To: communication@animalsd.fr",
-		"Delivered-To: hugo.bourdat@contact.animal-services-distribution.fr",
+		"X-Sieve-Redirected-From: paul.durand@contact.distribution-essai.example",
+		"Delivered-To: communication@boutique-essai.example",
+		"Delivered-To: paul.durand@contact.distribution-essai.example",
 	}}
 }
 
 // aliasCopy : l'ancienne copie par alias Postfix (avant le 29/10), sans en-tête Sieve ; seule
 // la livraison au nom de la boîte de Hugo, qui n'est pas destinataire du mail, la trahit.
 func aliasCopy(msgID string) mailOpts {
-	return mailOpts{msgID: msgID, extraHdrs: []string{"Delivered-To: communication@animalsd.fr"}}
+	return mailOpts{msgID: msgID, extraHdrs: []string{"Delivered-To: communication@boutique-essai.example"}}
 }
 
 func inbound(t *testing.T, s *Store) []Summary {
@@ -208,10 +208,10 @@ func TestDedup_BounceCopiedByAlias(t *testing.T) {
 	s, db := testStore(t)
 	g := testIngestor(s)
 	addSent(t, db, j0uuid, "mort@gmail.com")
-	bnc := bounce550(j0uuid + "@animalservicedistribution.fr")
+	bnc := bounce550(j0uuid + "@distribution-essai.example")
 	now := time.Now()
-	orig := mustIngest(t, g, box1, ref(1), append([]byte("Delivered-To: hugo.bourdat@animalservicedistribution.fr\r\n"), bnc...), now)
-	mustIngest(t, g, box2, ref2(1), append([]byte("Delivered-To: communication@animalsd.fr\r\n"), bnc...), now.Add(time.Second))
+	orig := mustIngest(t, g, box1, ref(1), append([]byte("Delivered-To: paul.durand@distribution-essai.example\r\n"), bnc...), now)
+	mustIngest(t, g, box2, ref2(1), append([]byte("Delivered-To: communication@boutique-essai.example\r\n"), bnc...), now.Add(time.Second))
 
 	got, _, _ := s.List(context.Background(), "ws1", Filter{Kinds: []Kind{KindBounceHard}})
 	if len(got) != 1 || got[0].ID != orig.ID {
@@ -326,11 +326,11 @@ func TestDedup_CountersThreadsAndContactViewsIgnoreCopy(t *testing.T) {
 	if err != nil || len(msgs) != 1 || msgs[0].ID != orig.ID {
 		t.Fatalf("le fil montre le message une fois: %v %d", err, len(msgs))
 	}
-	ths, err := s.ThreadsOfContact(ctx, "ws1", "contact@animessence.fr", 10)
+	ths, err := s.ThreadsOfContact(ctx, "ws1", "contact@essence-essai.example", 10)
 	if err != nil || len(ths) != 1 || ths[0].Count != 1 {
 		t.Fatalf("les fils du contact comptent une fois: %v %+v", err, ths)
 	}
-	byContact, _, _ := s.List(ctx, "ws1", Filter{ContactEmail: "contact@animessence.fr"})
+	byContact, _, _ := s.List(ctx, "ws1", Filter{ContactEmail: "contact@essence-essai.example"})
 	if len(byContact) != 1 {
 		t.Fatalf("liste filtrée par contact: %d", len(byContact))
 	}
@@ -517,13 +517,13 @@ func insertLegacy(t *testing.T, db interface {
 func TestDedupMigration_BackfillMarksExistingDuplicates(t *testing.T) {
 	s, db := testStoreWith(t, SchemaStatements) // schéma d'avant V68
 	t0 := time.Date(2026, 10, 25, 10, 0, 0, 0, time.UTC)
-	rcpt := []string{"hugo.bourdat@contact.animal-services-distribution.fr"}
-	sieve := `{"X-Sieve-Redirected-From":["hugo.bourdat@contact.animal-services-distribution.fr"]}`
-	insertLegacy(t, db, "o1", "in", "reply_human", "<a@x.fr>", "c@x.fr", "Re: Offre", `{"Delivered-To":["hugo.bourdat@contact.animal-services-distribution.fr"]}`, rcpt, t0, false)
+	rcpt := []string{"paul.durand@contact.distribution-essai.example"}
+	sieve := `{"X-Sieve-Redirected-From":["paul.durand@contact.distribution-essai.example"]}`
+	insertLegacy(t, db, "o1", "in", "reply_human", "<a@x.fr>", "c@x.fr", "Re: Offre", `{"Delivered-To":["paul.durand@contact.distribution-essai.example"]}`, rcpt, t0, false)
 	insertLegacy(t, db, "c1", "in", "reply_human", "<a@x.fr>", "c@x.fr", "Re: Offre", sieve, rcpt, t0.Add(time.Second), true) // copie traitée
 	// alias sans en-tête Sieve, la copie arrivée la première
-	insertLegacy(t, db, "c2", "in", "bounce_hard", "<B@X.fr>", "d@x.fr", "Undelivered", `{"Delivered-To":["communication@animalsd.fr"]}`, rcpt, t0, false)
-	insertLegacy(t, db, "o2", "in", "bounce_hard", "<b@x.fr>", "d@x.fr", "Undelivered", `{"Delivered-To":["hugo.bourdat@contact.animal-services-distribution.fr"]}`, rcpt, t0.Add(time.Second), false)
+	insertLegacy(t, db, "c2", "in", "bounce_hard", "<B@X.fr>", "d@x.fr", "Undelivered", `{"Delivered-To":["communication@boutique-essai.example"]}`, rcpt, t0, false)
+	insertLegacy(t, db, "o2", "in", "bounce_hard", "<b@x.fr>", "d@x.fr", "Undelivered", `{"Delivered-To":["paul.durand@contact.distribution-essai.example"]}`, rcpt, t0.Add(time.Second), false)
 	// deux messages distincts de même objet
 	insertLegacy(t, db, "d1", "in", "other", "<n1@x.fr>", "e@x.fr", "Notification", `{}`, rcpt, t0, false)
 	insertLegacy(t, db, "d2", "in", "other", "<n2@x.fr>", "e@x.fr", "Notification", `{}`, rcpt, t0.Add(time.Hour), false)
@@ -591,8 +591,8 @@ func TestDedupMigration_BackfillMarksExistingDuplicates(t *testing.T) {
 func TestDedup_SettleCatchesUnmarkedRows(t *testing.T) {
 	s, db := testStore(t)
 	t0 := time.Date(2026, 10, 25, 10, 0, 0, 0, time.UTC)
-	rcpt := []string{"hugo.bourdat@contact.animal-services-distribution.fr"}
-	insertLegacy(t, db, "o1", "in", "reply_human", "<a@x.fr>", "c@x.fr", "Re: Offre", `{"Delivered-To":["hugo.bourdat@contact.animal-services-distribution.fr"]}`, rcpt, t0, false)
+	rcpt := []string{"paul.durand@contact.distribution-essai.example"}
+	insertLegacy(t, db, "o1", "in", "reply_human", "<a@x.fr>", "c@x.fr", "Re: Offre", `{"Delivered-To":["paul.durand@contact.distribution-essai.example"]}`, rcpt, t0, false)
 	insertLegacy(t, db, "c1", "in", "reply_human", "<a@x.fr>", "c@x.fr", "Re: Offre", `{"X-Sieve-Redirected-From":["x"]}`, rcpt, t0.Add(time.Second), false)
 	if vis := inbound(t, s); len(vis) != 2 {
 		t.Fatalf("avant rattrapage: %d visibles", len(vis))

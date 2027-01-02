@@ -93,27 +93,27 @@ func TestVeridianReply_Detect_MatchByReferences(t *testing.T) {
 
 // Correctif 06/10/2026 : un Message-ID cité qui correspond à notre envoi vaut réponse
 // du contact de CET envoi, même si le From diffère (collègue, alias, secrétariat).
-// Cas réels manqués : ph.levy@acamas.fr pour acamas@acamas.fr, msauel@hotmail.com pour
-// ag@rayonsvertsbio.fr.
+// Cas réels manqués : p.martin@atelier-essai.example pour atelier@atelier-essai.example, essai.m@hotmail.com pour
+// ag@epicerie-essai.example.
 func TestVeridianReply_Detect_MessageIDOursButDifferentSender_IsReplyOfTheSentContact(t *testing.T) {
 	m, ctrl := newReplyTestMocks(t)
 	defer ctrl.Finish()
 
 	msg := &domain.VeridianIMAPMessage{
 		WorkspaceID: replyWS,
-		From:        "Philippe Levy <ph.levy@acamas.fr>",
-		Subject:     "Re: question sur acamas.fr",
+		From:        "Paul Martin <p.martin@atelier-essai.example>",
+		Subject:     "Re: question sur atelier-essai.example",
 		InReplyTo:   "<sent-uuid-3@send.veridian.site>",
 	}
 	m.messageRepo.EXPECT().
 		FindContactEmailByMessageID(gomock.Any(), replyWS, "sent-uuid-3").
-		Return("acamas@acamas.fr", true, nil)
+		Return("atelier@atelier-essai.example", true, nil)
 
 	det, err := m.svc.DetectReply(context.Background(), msg)
 	require.NoError(t, err)
 	assert.True(t, det.IsReply)
 	assert.Equal(t, domain.VeridianReplyMatchMessageID, det.MatchType)
-	assert.Equal(t, "acamas@acamas.fr", det.ContactEmail, "le signal se pose sur le contact de l'envoi, pas sur l'expéditeur")
+	assert.Equal(t, "atelier@atelier-essai.example", det.ContactEmail, "le signal se pose sur le contact de l'envoi, pas sur l'expéditeur")
 	assert.Equal(t, domain.VeridianReplyTypeHuman, det.ReplyType)
 }
 
@@ -142,17 +142,17 @@ func TestVeridianReply_Detect_AutoReplyIsTypedAuto(t *testing.T) {
 	m, ctrl := newReplyTestMocks(t)
 	defer ctrl.Finish()
 
-	raw := []byte("From: a.messian@technicaps.fr\r\nAuto-Submitted: auto-generated\r\nSubject: Réponse automatique : question\r\n\r\nabsent")
+	raw := []byte("From: a.martin@technique-essai.example\r\nAuto-Submitted: auto-generated\r\nSubject: Réponse automatique : question\r\n\r\nabsent")
 	msg := &domain.VeridianIMAPMessage{
 		WorkspaceID: replyWS,
-		From:        "a.messian@technicaps.fr",
+		From:        "a.martin@technique-essai.example",
 		Subject:     "Réponse automatique : question",
 		InReplyTo:   "<sent-uuid-4@send.veridian.site>",
 		RawBody:     raw,
 	}
 	m.messageRepo.EXPECT().
 		FindContactEmailByMessageID(gomock.Any(), replyWS, "sent-uuid-4").
-		Return("a.messian@technicaps.fr", true, nil)
+		Return("a.martin@technique-essai.example", true, nil)
 
 	det, err := m.svc.DetectReply(context.Background(), msg)
 	require.NoError(t, err)
@@ -166,15 +166,15 @@ func TestVeridianReply_Process_AutoReply_RecordedButCadenceNotStopped(t *testing
 	m, ctrl := newReplyTestMocks(t)
 	defer ctrl.Finish()
 
-	raw := []byte("From: a@technicaps.fr\r\nAuto-Submitted: auto-replied\r\nSubject: Absence\r\n\r\nabsent")
+	raw := []byte("From: a@technique-essai.example\r\nAuto-Submitted: auto-replied\r\nSubject: Absence\r\n\r\nabsent")
 	msg := &domain.VeridianIMAPMessage{
-		WorkspaceID: replyWS, From: "a@technicaps.fr", Subject: "Absence",
+		WorkspaceID: replyWS, From: "a@technique-essai.example", Subject: "Absence",
 		InReplyTo: "<sent-uuid-5@send.veridian.site>", RawBody: raw,
 	}
 	m.messageRepo.EXPECT().
 		FindContactEmailByMessageID(gomock.Any(), replyWS, "sent-uuid-5").
-		Return("a@technicaps.fr", true, nil)
-	m.replyRepo.EXPECT().HasReplied(gomock.Any(), replyWS, "a@technicaps.fr").Return(false, nil)
+		Return("a@technique-essai.example", true, nil)
+	m.replyRepo.EXPECT().HasReplied(gomock.Any(), replyWS, "a@technique-essai.example").Return(false, nil)
 	m.replyRepo.EXPECT().
 		MarkReplied(gomock.Any(), replyWS, gomock.Any()).
 		DoAndReturn(func(_ context.Context, _ string, r *domain.VeridianContactReply) error {

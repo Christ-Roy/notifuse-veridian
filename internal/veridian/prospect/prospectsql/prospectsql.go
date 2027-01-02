@@ -38,22 +38,40 @@ var WebmailDomains = []string{
 // OwnDomains : domaines d'adresses d'envoi Veridian (une réponse qui leur est adressée répond à un de nos mails).
 var OwnDomains = []string{"veridian.site", "agences-veridian.fr", "agence-veridian.fr", "veridian.fr", "messagerie-nord-776.fr"}
 
-// CampaignIdentities : amorce du rattrapage historique V94 seulement (une migration SQL n'a pas accès au registre).
+// CampaignIdentities (empreintes) : amorce du rattrapage historique V94 seulement (une migration SQL n'a pas accès au registre).
 // La règle à l'ingestion reçoit les identités du registre (mailbox.IdentityRegistry : intégrations de tous les
 // espaces) en paramètre ; cette liste n'y entre jamais. Une nouvelle identité d'envoi n'a donc pas besoin d'ajout ici.
-var CampaignIdentities = []string{"jean-claude.benard@messagerie-nord-776.fr"}
+var CampaignIdentities = []string{
+	"eb10803f1abdb99e445a3e84142b7a74c0562ad61190840add2130959981d983",
+}
 
-// IdentitesCommerciales : amorce du reclassement V96 (02/12/2026) : adresses d'envoi des profils d'usage commercial de
+// IdentitesCommerciales (empreintes) : amorce du reclassement V96 (02/12/2026) : adresses d'envoi des profils d'usage commercial de
 // tous les espaces à cette date (relevé prod : profiles:overview + integrations:list). Le logistique « Logistique ASD »
 // n'y figure plus (usage transactionnel). Le registre à l'ingestion reste la source : une nouvelle identité commerciale
 // n'a pas besoin d'ajout ici.
 var IdentitesCommerciales = []string{
-	"arnaud.capitaine07@gmail.com", "arthur.herve@gmail.com", "arthur@contacto.ilumphotos.es", "arthur@ilumphotos.es",
-	"commerciale@animalsd.fr", "communication@animalsd.fr", "guilhem.jacquet@lamaisondelaplomberie.com",
-	"hugo.bourdat@animalservicedistribution.fr", "hugo.bourdat@contact.animal-services-distribution.fr",
-	"jean-claude.benard@messagerie-nord-776.fr", "killian@k-success.fr", "nkierikillian@gmail.com",
-	"r.brunon@agence-veridian.fr", "r.brunon@messagerie-nord-776.fr", "robert.brunon@messagerie-nord-776.fr",
-	"robert@agences-veridian.fr",
+	"12183f6232f08b9ccaad24de7b2e22ccc7a71b15b7b04a79d89ba61fa7dc774c",
+	"13d02773452a412de3c82664fc57ffd6ff86040fc306e42ab34111f2c99c46d8",
+	"255db164c7070d505b9d385cd1a8a6edec1eb8946ae028d9b42d46f1c5aee886",
+	"2a17db46ba4020920d025db6719df45456a17d9dbed81e6b4921456beecffa1b",
+	"45d0f09cb0957b9d0695d4d8377e911fc939f22f9092a270f7c045ad46a03486",
+	"4f5f9bd4c0d2b67e28942883549277034c10e387443c61ef5fa349c7f2779f30",
+	"562e83be4e62e1ab2ac0bc75325fa2837d7eaceeac08ea4d5e11b12b40f9be52",
+	"6352ed448afd0523ad2daf6ead6191850c72786573aa73d4b7fc4a19ff424f01",
+	"6ea6d88c25d3a607024dd5fedbe01c204f0927aec95d4d06c382a38cf17beb31",
+	"8c81aa3a6e6351644ebb81f1c656ed0405b47ca4f8bfcdf7b9c07244e1255b40",
+	"a0197bb37e8676d0098b7cb6ed22df63d910a208acaaa40c5ee08a62a50b3d20",
+	"b0c0422b1f85fbe13cc6a376f755a9928f3e22d7779d0b4305ab869ab8812d6c",
+	"cfb0fd4240ec9da21655345d16479a7325a5c75d873fd153820b911b77b374b8",
+	"e70473478d1eed84ff28d53334e845f1e244f9cf063ffffdcb51653f7b3ee1fa",
+	"eb10803f1abdb99e445a3e84142b7a74c0562ad61190840add2130959981d983",
+	"f11cd6c14cccdfc4ff9b243ed70d3c8547b54d20fa71dd839c0c6becddbfea85",
+}
+
+// Reconnues rend, parmi des destinataires, ceux dont l'empreinte est dans la liste : le paramètre identities de RuleSQL, pour une liste d'empreintes
+// (adressesmortes.Empreinte). Même résultat qu'une liste d'adresses, que le code n'a pas à porter.
+func Reconnues(to string, empreintes []string) string {
+	return `ARRAY(SELECT lower(b) FROM unnest(` + to + `) b WHERE encode(sha256(convert_to(lower(b), 'UTF8')), 'hex') = ANY (ARRAY[` + sqlList(empreintes) + `]::text[]))`
 }
 
 // lienCommercial : vrai si le lien (colonne JSON) pointe un envoi campagne ou automation. Le lien d'un entrant recopie
@@ -98,12 +116,12 @@ var Functions = []string{
 // Rattrapage (V94, 02/12/2026) : recrée les fonctions et ne fait que promouvoir. Un entrant déjà marqué prospect
 // ne redevient jamais hors prospection ici : aucun faux négatif introduit par le rattrapage.
 var Rattrapage = append(append([]string{}, Functions...), `UPDATE veridian_mail_message m SET prospect = TRUE
-		WHERE m.direction = 'in' AND m.prospect IS NOT TRUE AND `+RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", "ARRAY["+sqlList(CampaignIdentities)+"]::text[]"))
+		WHERE m.direction = 'in' AND m.prospect IS NOT TRUE AND `+RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", Reconnues("(m.to_addrs || m.cc_addrs)", CampaignIdentities)))
 
 // Reclassement (V96, 02/12/2026) : recalcule TOUS les entrants, dans les deux sens. Un entrant qui n'était prospect que
 // par un envoi manuel, transactionnel ou logistique (ou par une identité désormais non commerciale) sort ; le reste
 // reste. Identités : amorce IdentitesCommerciales (le registre prend le relais à l'ingestion).
-var Reclassement = append(append([]string{}, Functions...), `UPDATE veridian_mail_message m SET prospect = `+RuleSQL("m.contact_email", "m.subject", lienCommercial("m.link"), "(m.to_addrs || m.cc_addrs)", "ARRAY["+sqlList(IdentitesCommerciales)+"]::text[]")+`
+var Reclassement = append(append([]string{}, Functions...), `UPDATE veridian_mail_message m SET prospect = `+RuleSQL("m.contact_email", "m.subject", lienCommercial("m.link"), "(m.to_addrs || m.cc_addrs)", Reconnues("(m.to_addrs || m.cc_addrs)", IdentitesCommerciales))+`
 		WHERE m.direction = 'in'`)
 
 // adressePersonnelle : l'identité d'envoi `a` est le Gmail (ou équivalent) d'une personne. Tout son courrier y arrive : une publicité

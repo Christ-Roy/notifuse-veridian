@@ -10,7 +10,7 @@ func crlf(s string) []byte { return []byte(strings.ReplaceAll(s, "\n", "\r\n")) 
 // replyHuman : réponse humaine d'un prospect à un envoi Notifuse (id nu abc... dans In-Reply-To).
 func replyHuman(inReplyTo, refs string) []byte {
 	return crlf(`From: Marie Dupont <marie@exemple-animaux.fr>
-To: hugo.bourdat@animalservicedistribution.fr
+To: paul.durand@distribution-essai.example
 Subject: Re: Présentation ASD
 Date: Thu, 29 Oct 2026 10:15:00 +0100
 Message-ID: <rep1@exemple-animaux.fr>
@@ -36,11 +36,11 @@ Content-Type: text/html; charset=utf-8
 
 // bounce550 : NDR Postfix, adresse inexistante chez Gmail.
 func bounce550(origID string) []byte {
-	return crlf(`From: MAILER-DAEMON@relais.animalservicedistribution.fr (Mail Delivery System)
-To: hugo.bourdat@animalservicedistribution.fr
+	return crlf(`From: MAILER-DAEMON@relais.distribution-essai.example (Mail Delivery System)
+To: paul.durand@distribution-essai.example
 Subject: Undelivered Mail Returned to Sender
 Date: Thu, 29 Oct 2026 10:20:00 +0100
-Message-ID: <bnc1@relais.animalservicedistribution.fr>
+Message-ID: <bnc1@relais.distribution-essai.example>
 MIME-Version: 1.0
 Content-Type: multipart/report; report-type=delivery-status; boundary="bb"
 
@@ -53,7 +53,7 @@ I'm sorry to have to inform you that your message could not be delivered.
 --bb
 Content-Type: message/delivery-status
 
-Reporting-MTA: dns; relais.animalservicedistribution.fr
+Reporting-MTA: dns; relais.distribution-essai.example
 
 Final-Recipient: rfc822; mort@gmail.com
 Original-Recipient: rfc822;mort@gmail.com
@@ -66,7 +66,7 @@ Diagnostic-Code: smtp; 550-5.1.1 The email account that you tried to reach does 
 Content-Type: message/rfc822
 
 Message-ID: <` + origID + `>
-From: hugo.bourdat@animalservicedistribution.fr
+From: paul.durand@distribution-essai.example
 To: mort@gmail.com
 Subject: Présentation ASD
 
@@ -77,11 +77,11 @@ contenu d'origine
 
 // bounceSoft : boîte pleine, 4.2.2.
 func bounceSoft(origID string) []byte {
-	return crlf(`From: MAILER-DAEMON@relais.animalservicedistribution.fr
-To: hugo.bourdat@animalservicedistribution.fr
+	return crlf(`From: MAILER-DAEMON@relais.distribution-essai.example
+To: paul.durand@distribution-essai.example
 Subject: Delivery Status Notification (Delay)
 Date: Thu, 29 Oct 2026 10:21:00 +0100
-Message-ID: <bnc2@relais.animalservicedistribution.fr>
+Message-ID: <bnc2@relais.distribution-essai.example>
 MIME-Version: 1.0
 Content-Type: multipart/report; report-type=delivery-status; boundary="bb"
 
@@ -93,7 +93,7 @@ delayed
 --bb
 Content-Type: message/delivery-status
 
-Reporting-MTA: dns; relais.animalservicedistribution.fr
+Reporting-MTA: dns; relais.distribution-essai.example
 
 Final-Recipient: rfc822; plein@orange.fr
 Action: failed
@@ -114,7 +114,7 @@ x
 
 func autoReply(inReplyTo string) []byte {
 	return crlf(`From: contact@societe.fr
-To: hugo.bourdat@animalservicedistribution.fr
+To: paul.durand@distribution-essai.example
 Subject: Réponse automatique : Présentation ASD
 Date: Thu, 29 Oct 2026 11:00:00 +0100
 Message-ID: <auto1@societe.fr>
@@ -130,7 +130,7 @@ func withAttachment(inReplyTo string) []byte {
 	pdf := base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 fake pdf content"))
 	png := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\nfakepng"))
 	return crlf(`From: Paul <paul@cabinet.fr>
-To: hugo.bourdat@animalservicedistribution.fr
+To: paul.durand@distribution-essai.example
 Subject: Re: Présentation ASD
 Date: Thu, 29 Oct 2026 12:00:00 +0100
 Message-ID: <att1@cabinet.fr>

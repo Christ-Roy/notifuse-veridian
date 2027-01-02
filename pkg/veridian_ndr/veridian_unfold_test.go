@@ -25,12 +25,12 @@ const foldedRelayDeniedNDR = "From: MAILER-DAEMON@relais.agences-veridian.fr (Ma
 	"\r\n" +
 	"Reporting-MTA: dns; relais.agences-veridian.fr\r\n" +
 	"\r\n" +
-	"Final-Recipient: rfc822; contact.redaction@association-protection-animaux-du-sud.fr\r\n" +
+	"Final-Recipient: rfc822; contact.redaction@association-essai.example\r\n" +
 	"Action: failed\r\n" +
 	"Status: 5.7.1\r\n" +
-	"Remote-MTA: dns; mx.association-protection-animaux-du-sud.fr\r\n" +
+	"Remote-MTA: dns; mx.association-essai.example\r\n" +
 	"Diagnostic-Code: smtp; 554 5.7.1\r\n" +
-	"    <contact.redaction@association-protection-animaux-du-sud.fr>: Relay access\r\n" +
+	"    <contact.redaction@association-essai.example>: Relay access\r\n" +
 	"    denied\r\n" +
 	"\r\n" +
 	"--FOLD1--\r\n"
@@ -39,7 +39,7 @@ func TestDiagnosticField_FoldedLinesAreJoined(t *testing.T) {
 	res := Parse([]byte(foldedRelayDeniedNDR), "MAILER-DAEMON@relais.agences-veridian.fr", "Undelivered Mail Returned to Sender")
 	require.True(t, res.IsNDR)
 	assert.Equal(t, "5.7.1", res.DSNCode)
-	assert.Equal(t, "smtp; 554 5.7.1 <contact.redaction@association-protection-animaux-du-sud.fr>: Relay access denied", res.DiagnosticCode)
+	assert.Equal(t, "smtp; 554 5.7.1 <contact.redaction@association-essai.example>: Relay access denied", res.DiagnosticCode)
 }
 
 func TestDiagnosticField(t *testing.T) {

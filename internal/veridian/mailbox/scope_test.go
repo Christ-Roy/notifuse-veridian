@@ -48,7 +48,7 @@ func TestIngest_PorteeReplies(t *testing.T) {
 	boite.Scope = "replies"
 
 	// 1. réponse reliée à notre envoi : gardée
-	m, inserted, err := g.IngestRaw(ctx, "ws1", boite, ref(1), replyHuman("<"+j0uuid+"@animalservicedistribution.fr>", "<"+j0uuid+"@animalservicedistribution.fr>"), time.Now(), false)
+	m, inserted, err := g.IngestRaw(ctx, "ws1", boite, ref(1), replyHuman("<"+j0uuid+"@distribution-essai.example>", "<"+j0uuid+"@distribution-essai.example>"), time.Now(), false)
 	if err != nil || !inserted || m == nil || m.Kind != KindReplyHuman || m.Link == nil || m.Link.MatchType != "message_id" {
 		t.Fatalf("la réponse à un envoi doit être rangée: %v %v %+v", err, inserted, m)
 	}
@@ -74,7 +74,7 @@ func TestIngest_PorteeReplies(t *testing.T) {
 		t.Fatalf("un rebond sans envoi d'origine ne doit pas être rangé: %v %v %+v", err, inserted, m4)
 	}
 	addSent(t, db, "22222222-2222-4222-8222-222222222222", "inconnu999@x.fr")
-	m5, inserted, err := g.IngestRaw(ctx, "ws1", boite, ref(5), bounce550("22222222-2222-4222-8222-222222222222@animalservicedistribution.fr"), time.Now(), false)
+	m5, inserted, err := g.IngestRaw(ctx, "ws1", boite, ref(5), bounce550("22222222-2222-4222-8222-222222222222@distribution-essai.example"), time.Now(), false)
 	if err != nil || !inserted || m5 == nil || m5.Kind != KindBounceHard {
 		t.Fatalf("le rebond d'un de nos envois doit être rangé: %v %v %+v", err, inserted, m5)
 	}
@@ -100,7 +100,7 @@ func TestPurgeOutOfScope(t *testing.T) {
 	ctx := context.Background()
 	addSent(t, db, j0uuid, "marie@exemple-animaux.fr")
 
-	reply := replyHuman("<"+j0uuid+"@animalservicedistribution.fr>", "<"+j0uuid+"@animalservicedistribution.fr>")
+	reply := replyHuman("<"+j0uuid+"@distribution-essai.example>", "<"+j0uuid+"@distribution-essai.example>")
 	if _, ins, err := g.IngestRaw(ctx, "ws1", box1, ref(1), reply, time.Now(), false); err != nil || !ins {
 		t.Fatalf("réponse: %v %v", err, ins)
 	}

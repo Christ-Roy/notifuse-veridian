@@ -29,14 +29,14 @@ func TestIdentityOwnersOf_ProfilCommercialSeulement(t *testing.T) {
 	w := &domain.Workspace{ID: "animalsd",
 		Settings: domain.WorkspaceSettings{VeridianMarketingEmailProviderIDs: []string{"int-commercial"}},
 		Integrations: domain.Integrations{
-			{ID: "int-commercial", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "commerciale@animalsd.fr"}}}},
-			{ID: "int-logistique", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "logistique@animalsd.fr"}}}},
+			{ID: "int-commercial", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "commerciale@boutique-essai.example"}}}},
+			{ID: "int-logistique", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "logistique@boutique-essai.example"}}}},
 		}}
 	got := IdentityOwnersOf([]*domain.Workspace{w})
-	if _, ok := got["commerciale@animalsd.fr"]; !ok {
+	if _, ok := got["commerciale@boutique-essai.example"]; !ok {
 		t.Errorf("l'adresse du profil commercial doit être une identité : %v", got)
 	}
-	if _, ok := got["logistique@animalsd.fr"]; ok {
+	if _, ok := got["logistique@boutique-essai.example"]; ok {
 		t.Errorf("l'adresse d'un profil non commercial ne doit pas être une identité : %v", got)
 	}
 }

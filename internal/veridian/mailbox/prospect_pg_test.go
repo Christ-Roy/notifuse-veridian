@@ -48,7 +48,7 @@ func seedHistorique(t *testing.T, db *sql.DB) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at)
-		VALUES ('env-2', 'out', 'sent', 't-env2', 'manuel@zeta.fr', 'logistique@animalsd.fr', 'Devis manuel', NOW())`); err != nil {
+		VALUES ('env-2', 'out', 'sent', 't-env2', 'manuel@zeta.fr', 'logistique@boutique-essai.example', 'Devis manuel', NOW())`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -83,25 +83,25 @@ func TestProspect_Regle(t *testing.T) {
 		{"collegue d'un domaine contacte", "martin@acme.fr", "Devis", false, true, nil},
 		{"webmail : pas un collegue de jean@gmail.com", "marie@gmail.com", "Salut", false, false, nil},
 		{"webmail deja ecrit lui-meme (sa propre adresse)", "jean@gmail.com", "Salut", false, true, nil},
-		{"Re: reprenant notre objet", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, nil},
-		{"sans Re: meme objet : hors prospection", "pfdelolivier@laposte.net", "Gravure laser pour Pompes Funebres", false, false, nil},
+		{"Re: reprenant notre objet", "essai.olivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, nil},
+		{"sans Re: meme objet : hors prospection", "essai.olivier@laposte.net", "Gravure laser pour Pompes Funebres", false, false, nil},
 		{"envoi manuel sans campagne : son destinataire repond, hors prospection", "manuel@zeta.fr", "Re: Devis manuel", false, false, nil},
 		{"journal sans campagne (transactionnel) : son expediteur n'est pas un prospect", "manuel@zeta.fr", "Bonjour", false, false, nil},
-		{"fournisseur qui repond a notre logistique (identite non commerciale) : hors prospection", "adv@petfood-concept.com", "RE: CDE 026 ASD- CONFIRMATION DE COMMANDE", false, false, []string{"logistique@animalsd.fr"}},
+		{"fournisseur qui repond a notre logistique (identite non commerciale) : hors prospection", "adv@fournisseur-essai.example", "RE: CDE 026 ASD- CONFIRMATION DE COMMANDE", false, false, []string{"logistique@boutique-essai.example"}},
 		{"Instagram", "no-reply@mail.instagram.com", "Bienvenue", false, false, nil},
 		{"Google", "no-reply@accounts.google.com", "Alerte de securite", false, false, nil},
 		{"newsletter", "news@newsletter-bouygues.fr", "Offres du mois", false, false, nil},
 		{"adresse vide", "", "Re: x", false, false, nil},
-		{"Re: adresse a notre domaine, envoi fait depuis un autre espace (Gravure)", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"Re: adresse a notre domaine, envoi fait depuis un autre espace (Gravure)", "essai.olivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
 		{"Re: adresse a un tiers : pas de signal", "x@laposte.net", "Re: Bonjour", false, false, []string{"quelquun@exemple.org"}},
-		{"Re avec espace insecable devant les deux-points (Outlook FR), adresse a notre domaine", "info@vin-saintchinian.com", "Re\u00a0: Re: Cave de Saint Chinian : un graveur laser", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
-		{"Re insecable, sans identite : seule la marque de reponse prouve la reponse (adresse a notre domaine)", "info@vin-saintchinian.com", "Re\u00a0: Cave de Saint Chinian", false, true, []string{"robert@veridian.site"}},
+		{"Re avec espace insecable devant les deux-points (Outlook FR), adresse a notre domaine", "info@vin-essai.example", "Re\u00a0: Re: Cave de Saint Chinian : un graveur laser", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"Re insecable, sans identite : seule la marque de reponse prouve la reponse (adresse a notre domaine)", "info@vin-essai.example", "Re\u00a0: Cave de Saint Chinian", false, true, []string{"robert@veridian.site"}},
 		{"RE : avec espace fine insecable, sans destinataire reconnu", "x@laposte.net", "RE\u202f: Cave", false, false, []string{"quelquun@exemple.org"}},
-		{"sans objet, expediteur ecrit depuis une identite de campagne d'un autre espace", "contact@domaineericgelly.fr", "", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
+		{"sans objet, expediteur ecrit depuis une identite de campagne d'un autre espace", "contact@domaine-essai.example", "", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
 		{"reponse automatique a une identite de campagne", "hotel-labrador@exemple.fr", "Réponse automatique : Hotel", false, true, []string{"jean-claude.benard@messagerie-nord-776.fr"}},
 		{"DMARC a l'adresse de Robert : pas une identite de campagne", "dmarc@microsoft.com", "Report Domain: messagerie-nord-776.fr", false, false, []string{"robert.brunon@messagerie-nord-776.fr"}},
 		{"Fwd: d'un prospect a notre adresse", "takai@free.fr", "Fwd: Takai Karate : un graveur laser", false, true, []string{"robert.brunon@veridian.site"}},
-		{"reponse automatique a notre adresse", "mediateur@mediateur-mobilians.fr", "Réponse automatique : Speedy : un graveur laser", false, true, []string{"r.brunon@agence-veridian.fr"}},
+		{"reponse automatique a notre adresse", "mediateur@mediateur-essai.example", "Réponse automatique : Speedy : un graveur laser", false, true, []string{"r.brunon@agence-veridian.fr"}},
 		{"newsletter a notre adresse sans prefixe de reponse", "news@newsletter-x.fr", "Offres du mois", false, false, []string{"robert.brunon@veridian.site"}},
 		{"publicite au Gmail personnel d'un client : pas une reponse (744 chez arnaudcapitaine07)", "promo@eu.temuemail.com", "Votre colis gratuit", false, false, []string{"client.perso@gmail.com"}},
 		{"reponse sans reference, au Gmail personnel : la marque de reponse suffit", "pdg@inconnu.fr", "Re: candidature", false, true, []string{"client.perso@gmail.com"}},
@@ -126,7 +126,7 @@ func TestProspect_Rattrapage(t *testing.T) {
 	entrant(t, db, "r-auto", "reply_auto", "client@acme.fr", "Absence", "")
 	entrant(t, db, "r-insta", "other", "no-reply@mail.instagram.com", "Bienvenue", "")
 	entrant(t, db, "r-lie", "reply_human", "inconnu@x.fr", "Devis", "env-1")
-	entrant(t, db, "r-gravure", "other", "pfdelolivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", "")
+	entrant(t, db, "r-gravure", "other", "essai.olivier@laposte.net", "Re: Gravure laser pour Pompes Funebres", "")
 	if _, err := db.Exec(`UPDATE veridian_mail_message SET to_addrs = '{"jean-claude.benard@messagerie-nord-776.fr"}' WHERE id = 'r-gravure'`); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestProspect_Rattrapage(t *testing.T) {
 		t.Fatalf("rattrapage: %v", err)
 	}
 	// V94 : une ligne hors prospection que la règle élargie reconnaît (identité de campagne) est promue, jamais l'inverse.
-	entrant(t, db, "r-identite", "other", "contact@domaineericgelly.fr", "", "")
+	entrant(t, db, "r-identite", "other", "contact@domaine-essai.example", "", "")
 	if _, err := db.Exec(`UPDATE veridian_mail_message SET to_addrs = '{"jean-claude.benard@messagerie-nord-776.fr"}', prospect = FALSE WHERE id = 'r-identite'`); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestProspect_OrigineIdentite(t *testing.T) {
 	s.SetIdentities(identitesTest)
 	seedHistorique(t, db)
 	ctx := context.Background()
-	entrant(t, db, "i-gbc", "other", "contact@domaineericgelly.fr", "", "")
+	entrant(t, db, "i-gbc", "other", "contact@domaine-essai.example", "", "")
 	if _, err := db.Exec(`UPDATE veridian_mail_message SET to_addrs = '{"jean-claude.benard@messagerie-nord-776.fr"}', prospect = TRUE WHERE id = 'i-gbc'`); err != nil {
 		t.Fatal(err)
 	}
@@ -313,12 +313,12 @@ func TestProspect_OrigineParReference(t *testing.T) {
 	s.SetIdentities(identitesTest)
 	ctx := context.Background()
 	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, message_id)
-		VALUES ('envoi-vin', 'out', 'sent', 't-vin', 'info@vin-saintchinian.com', 'jean-claude.benard@messagerie-nord-776.fr',
+		VALUES ('envoi-vin', 'out', 'sent', 't-vin', 'info@vin-essai.example', 'jean-claude.benard@messagerie-nord-776.fr',
 		'Gravure laser pour Cave de Saint Chinian', '2026-11-20T10:00:00Z', 'greenbeamcraft_3f1c2a9e-7b4d-4e8f-9a1b-2c3d4e5f6a7b')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, to_addrs, in_reply_to, prospect)
-		VALUES ('reponse-vin', 'in', 'other', 't-vin', 'info@vin-saintchinian.com', 'info@vin-saintchinian.com', 'Re : Gravure laser pour Cave de Saint Chinian',
+		VALUES ('reponse-vin', 'in', 'other', 't-vin', 'info@vin-essai.example', 'info@vin-essai.example', 'Re : Gravure laser pour Cave de Saint Chinian',
 		NOW(), '{"jean-claude.benard@messagerie-nord-776.fr"}', '<3f1c2a9e-7b4d-4e8f-9a1b-2c3d4e5f6a7b@messagerie-nord-776.fr>', TRUE)`); err != nil {
 		t.Fatal(err)
 	}
@@ -349,12 +349,12 @@ func TestProspect_OrigineIdentiteDansDeuxEspaces(t *testing.T) {
 	sA, dbA := testStore(t) // espace qui reçoit (robertbrunon)
 	_, dbB := testStore(t)  // espace qui a envoyé (greenbeamcraft)
 	if _, err := dbB.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, message_id, link)
-		VALUES ('68099f93-envoi', 'out', 'sent', 't-vin', 'info@vin-saintchinian.com', 'jean-claude.benard@messagerie-nord-776.fr',
+		VALUES ('68099f93-envoi', 'out', 'sent', 't-vin', 'info@vin-essai.example', 'jean-claude.benard@messagerie-nord-776.fr',
 		'Re: Cave de Saint Chinian : un graveur laser à Sèvres ?', '2026-11-19T13:26:40Z', '<c4569e27-accd-4e73-8028-8ebfb1b3e382@messagerie-nord-776.fr>', '{"automation_id":"ailleurs"}')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := dbA.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, subject, occurred_at, to_addrs, in_reply_to, prospect)
-		VALUES ('reponse-vin-2', 'in', 'other', 't-vin', 'info@vin-saintchinian.com', 'info@vin-saintchinian.com', 'Re : Cave de Saint Chinian : un graveur laser à Sèvres ?',
+		VALUES ('reponse-vin-2', 'in', 'other', 't-vin', 'info@vin-essai.example', 'info@vin-essai.example', 'Re : Cave de Saint Chinian : un graveur laser à Sèvres ?',
 		NOW(), '{"jean-claude.benard@messagerie-nord-776.fr"}', '<c4569e27-accd-4e73-8028-8ebfb1b3e382@messagerie-nord-776.fr>', TRUE)`); err != nil {
 		t.Fatal(err)
 	}
@@ -385,9 +385,9 @@ func TestProspect_Reclassement(t *testing.T) {
 	_, db := testStore(t)
 	seedHistorique(t, db)
 	lignes := []struct{ id, from, subject, to, link string }{
-		{"r-fournisseur", "adv@petfood-concept.com", "RE: CDE 026 ASD- CONFIRMATION DE COMMANDE", "logistique@animalsd.fr", `{"sent_message_id":"env-2"}`},
+		{"r-fournisseur", "adv@fournisseur-essai.example", "RE: CDE 026 ASD- CONFIRMATION DE COMMANDE", "logistique@boutique-essai.example", `{"sent_message_id":"env-2"}`},
 		{"r-vrai", "vrai@client.fr", "Re: Gravure laser pour Pompes Funebres", "nous@veridian.site", `{"automation_id":"auto-test"}`},
-		{"r-campagne", "info@vin-saintchinian.com", "Re : Re: Cave de Saint Chinian", "jean-claude.benard@messagerie-nord-776.fr", ""},
+		{"r-campagne", "info@vin-essai.example", "Re : Re: Cave de Saint Chinian", "jean-claude.benard@messagerie-nord-776.fr", ""},
 	}
 	for _, l := range lignes {
 		var link any
@@ -429,7 +429,7 @@ func TestProspect_PublicitesHorsProspection(t *testing.T) {
 		{"re", "other", "pdg@inconnu.fr", "Re: candidature", perso, true},
 		{"contact", "other", "client@acme.fr", "Votre proposition", perso, true},
 		{"collegue", "other", "martin@acme.fr", "Devis", perso, true},
-		{"identite-pro", "other", "contact@domaineericgelly.fr", "Bonjour", pro, true},
+		{"identite-pro", "other", "contact@domaine-essai.example", "Bonjour", pro, true},
 		{"reponse", "reply_human", "autre@inconnu.fr", "Merci", perso, true},
 	} {
 		if _, err := db.Exec(`INSERT INTO veridian_mail_message (id, direction, kind, thread_id, contact_email, from_addr, to_addrs, subject, occurred_at, prospect)

@@ -12,7 +12,7 @@ import (
 // Mailinblack, objet « Re: Re: … » (une réponse liée à un envoi), corps HTML seul avec un bloc <style>.
 func challengeMailinblack() *Parsed {
 	return &Parsed{
-		From:      "ap_corporate_gecitech@invitations.mailinblack.com",
+		From:      "ap_essai_deux@invitations.mailinblack.com",
 		Subject:   "Re: Re: Eurobinox et la vente en ligne",
 		MessageID: "<2113032163.24189.1796130417357@mib-daemon-engine-54c5f64c84-nhp5j>",
 		HTML:      `<html><head><style>Invitation body{width:100% !important;-webkit-text-size-adjust:100%}</style></head><body><p>Vérification de l'expéditeur : merci de confirmer.</p></body></html>`,
@@ -27,7 +27,7 @@ func TestIsAntispam_MailinblackReel(t *testing.T) {
 
 // Motif isolé : l'expéditeur sous invitations.mailinblack.com suffit, sans le Message-ID du moteur.
 func TestIsAntispam_MailinblackParExpediteurSeul(t *testing.T) {
-	p := &Parsed{From: "ap_corporate_gecitech@invitations.mailinblack.com", Subject: "Re: devis", MessageID: "<x@exemple.fr>"}
+	p := &Parsed{From: "ap_essai_deux@invitations.mailinblack.com", Subject: "Re: devis", MessageID: "<x@exemple.fr>"}
 	if !IsAntispamChallenge(p) {
 		t.Fatal("expéditeur Mailinblack seul non reconnu")
 	}

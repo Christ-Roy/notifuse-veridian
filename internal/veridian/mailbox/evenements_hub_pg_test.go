@@ -20,8 +20,8 @@ const evHub = "hub"
 var evMaintenant = time.Now().UTC().Truncate(time.Second)
 
 var (
-	evIMAP = BoxInfo{IntegrationID: "imap1", Address: "hugo.bourdat@animalservicedistribution.fr", ProfileID: "prof1", Folder: "INBOX"}
-	evMX   = BoxInfo{IntegrationID: "mx:prof1", Address: "hugo.bourdat@animalservicedistribution.fr", ProfileID: "prof1", Folder: "MX"}
+	evIMAP = BoxInfo{IntegrationID: "imap1", Address: "paul.durand@distribution-essai.example", ProfileID: "prof1", Folder: "INBOX"}
+	evMX   = BoxInfo{IntegrationID: "mx:prof1", Address: "paul.durand@distribution-essai.example", ProfileID: "prof1", Folder: "MX"}
 )
 
 func evRefIMAP(uid uint32) MailboxRef {
@@ -43,7 +43,7 @@ func evMail(from, msgID, inReplyTo, auth string) []byte {
 	if auth != "" {
 		h += "Authentication-Results: " + auth + "\n"
 	}
-	h += "From: " + from + "\nTo: hugo.bourdat@animalservicedistribution.fr\nSubject: Question produit\n"
+	h += "From: " + from + "\nTo: paul.durand@distribution-essai.example\nSubject: Question produit\n"
 	h += "Date: Thu, 29 Oct 2026 10:15:00 +0100\nMessage-ID: " + msgID + "\n"
 	if inReplyTo != "" {
 		h += "In-Reply-To: " + inReplyTo + "\n"
@@ -117,7 +117,7 @@ func evOrigine(l evLivraison) map[string]any {
 func evEnvoi(t *testing.T, g *Ingestor, db *sql.DB, mh, contact string, at time.Time) (string, string) {
 	t.Helper()
 	ok, err := g.RecordSent(context.Background(), SentInput{WorkspaceID: "ws1", MessageHistoryID: mh, ContactEmail: contact,
-		FromAddress: "hugo.bourdat@animalservicedistribution.fr", Subject: "Présentation", SentAt: at, BodySource: BodyCaptured})
+		FromAddress: "paul.durand@distribution-essai.example", Subject: "Présentation", SentAt: at, BodySource: BodyCaptured})
 	if err != nil || !ok {
 		t.Fatalf("envoi %s : %v %v", mh, ok, err)
 	}

@@ -29,7 +29,7 @@ func (f *fakeVerification) Admit(_ context.Context, email string) (VeridianVerif
 func vgEntry(src domain.EmailQueueSourceType) *domain.EmailQueueEntry {
 	return &domain.EmailQueueEntry{
 		ID: "q-1", SourceType: src, SourceID: "blogsanimauxj0",
-		ContactEmail: " Contact@Blog-Animaux.FR ", MessageID: "ws-1_j0", IntegrationID: "int-1",
+		ContactEmail: " contact@blog-essai.example ", MessageID: "ws-1_j0", IntegrationID: "int-1",
 	}
 }
 
@@ -73,7 +73,7 @@ func TestSetVeridianVerificationChecker_FirstContactWithoutVerdictStaysQueued(t 
 			SetVeridianVerificationChecker(f)
 			t.Cleanup(func() { SetVeridianVerificationChecker(nil) })
 
-			env.history.EXPECT().GetByContact(gomock.Any(), "ws-1", gomock.Any(), " Contact@Blog-Animaux.FR ", gomock.Any(), 0).
+			env.history.EXPECT().GetByContact(gomock.Any(), "ws-1", gomock.Any(), " contact@blog-essai.example ", gomock.Any(), 0).
 				Return(c.history, len(c.history), c.historyErr)
 			var retryAt time.Time
 			if !c.wantSend {
@@ -94,7 +94,7 @@ func TestSetVeridianVerificationChecker_FirstContactWithoutVerdictStaysQueued(t 
 			assert.Equal(t, domain.VeridianOutcomeDeferred, env.journal.rows[0].Outcome)
 			assert.Equal(t, c.wantReason, env.journal.rows[0].Reason)
 			if c.historyErr == nil && len(c.history) == 0 {
-				assert.Equal(t, []string{"contact@blog-animaux.fr"}, f.asked, "l'adresse normalisée est interrogée")
+				assert.Equal(t, []string{"contact@blog-essai.example"}, f.asked, "l'adresse normalisée est interrogée")
 			}
 		})
 	}

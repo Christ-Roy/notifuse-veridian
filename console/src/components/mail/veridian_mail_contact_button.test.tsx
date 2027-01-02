@@ -38,13 +38,13 @@ describe('Voir le contact depuis un message', () => {
 
   it('ouvre la fiche du contact rattaché au message, avec ses coordonnées', async () => {
     vi.mocked(contactsApi.list).mockResolvedValue({
-      contacts: [{ email: 'info@lamasialescasotes.com', first_name: 'Núria', last_name: 'Puig', phone: '+34 600 000 000', contact_lists: [] }]
+      contacts: [{ email: 'info@auberge-essai.example', first_name: 'Anna', last_name: 'Exemple', phone: '+34 600 000 000', contact_lists: [] }]
     } as never)
-    renderMail(withWorkspace(<MailContactButton workspaceId={WS} email="info@lamasialescasotes.com" />))
+    renderMail(withWorkspace(<MailContactButton workspaceId={WS} email="info@auberge-essai.example" />))
     await user.click(screen.getByRole('button', { name: /View contact/ }))
-    await waitFor(() => expect(contactsApi.list).toHaveBeenCalledWith(expect.objectContaining({ workspace_id: WS, email: 'info@lamasialescasotes.com' })))
+    await waitFor(() => expect(contactsApi.list).toHaveBeenCalledWith(expect.objectContaining({ workspace_id: WS, email: 'info@auberge-essai.example' })))
     expect(await screen.findByText('+34 600 000 000')).toBeInTheDocument()
-    expect(screen.getAllByText(/info@lamasialescasotes\.com/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/info@auberge-essai\.example/).length).toBeGreaterThan(0)
   })
 
   it('une fiche de prospect : champs nommés en tête, champs vides repliés', async () => {

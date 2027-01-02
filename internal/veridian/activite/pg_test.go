@@ -151,7 +151,7 @@ func TestReadReady_EvenementCompletSansCorps(t *testing.T) {
 	sendMH(t, db, "ws1_6f1c2d3e-0000-4000-8000-000000000001", "Marie@X.fr")
 	exec(t, db, `INSERT INTO veridian_mail_message (id, direction, kind, message_id, thread_id, contact_email, from_addr, from_name, subject, occurred_at,
 		sent_ref, body_text, body_html_sanitized) VALUES ('o1', 'out', 'sent', '<6f1c2d3e-0000-4000-8000-000000000001@agence.fr>', 't_9', 'marie@x.fr',
-		'hugo@agence.fr', 'Hugo Bourdat', 'Présentation', NOW(), 'ws1_6f1c2d3e-0000-4000-8000-000000000001', 'CORPS SECRET', '<p>CORPS SECRET</p>')`)
+		'hugo@agence.fr', 'Paul Durand', 'Présentation', NOW(), 'ws1_6f1c2d3e-0000-4000-8000-000000000001', 'CORPS SECRET', '<p>CORPS SECRET</p>')`)
 	inMail(t, db, "r1", "reply_human", "<rep1@x.fr>", `{}`)
 	rows, orphans, err := ReadReady(context.Background(), db, 0, 10)
 	if err != nil || len(orphans) != 0 || len(rows) != 2 {
@@ -159,7 +159,7 @@ func TestReadReady_EvenementCompletSansCorps(t *testing.T) {
 	}
 	s, r := rows[0].Event, rows[1].Event
 	if s.Event != "message.sent" || s.RFCMessageID != "6f1c2d3e-0000-4000-8000-000000000001@agence.fr" || s.ThreadID != "t_9" ||
-		s.RecipientEmail != "marie@x.fr" || s.FromEmail != "hugo@agence.fr" || s.FromName != "Hugo Bourdat" || s.Subject != "Présentation" ||
+		s.RecipientEmail != "marie@x.fr" || s.FromEmail != "hugo@agence.fr" || s.FromName != "Paul Durand" || s.Subject != "Présentation" ||
 		s.Nature != NatureCampaign || s.BroadcastID != "bc1" || s.ListID != "l1" {
 		t.Fatalf("envoyé : %+v", s)
 	}

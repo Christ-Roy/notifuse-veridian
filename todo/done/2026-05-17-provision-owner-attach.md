@@ -62,7 +62,7 @@ SELECT w.id AS workspace,
 FROM workspaces w WHERE w.id IN ('raprogripacu2843','guilhemjacquet1','guilhemjacquet','rbrunon','robinixbox','ismailelmouaddab','zaleusseucroizi8925','antjacquet','darysisowath','brunon5robert','robertbrunon');
 ```
 
-renvoie **`brunon5robert@gmail.com` pour les 11 workspaces** — alors que les vrais owners côté Hub sont 11 emails différents (ant.jacquet@gmail.com, darysisowath@gmail.com, etc.).
+renvoie **`brunon5robert@gmail.com` pour les 11 workspaces** — alors que les vrais owners côté Hub sont 11 emails différents (proprietaire-a@client.example, proprietaire-b@client.example, etc.).
 
 → **Le handler `Provision` côté Notifuse ne crée jamais le user humain `owner_email` et ne l'attache jamais au workspace.** Il attache uniquement l'API key + un user "service" résiduel (probablement le tout premier user créé sur l'instance, devenu owner par accident).
 

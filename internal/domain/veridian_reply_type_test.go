@@ -68,19 +68,19 @@ func TestVeridianClassifyReplyType(t *testing.T) {
 		},
 		{
 			name: "anti-spam gateway sender (xefi)",
-			msg:  &VeridianIMAPMessage{From: "tfs_sait_france@antispam6.xefi.fr", Subject: "Re: La refonte"},
+			msg:  &VeridianIMAPMessage{From: "machine_essai@antispam6.xefi.fr", Subject: "Re: La refonte"},
 			want: VeridianReplyTypeChallenge,
 		},
 		{
 			name: "mailinblack invitation sender",
-			msg:  &VeridianIMAPMessage{From: "procop@invitations.mailinblack.com", Subject: "Re: La refonte"},
+			msg:  &VeridianIMAPMessage{From: "essai1@invitations.mailinblack.com", Subject: "Re: La refonte"},
 			want: VeridianReplyTypeChallenge,
 		},
 		{
 			name: "challenge detected in the body, no automatic header",
 			msg: &VeridianIMAPMessage{
-				From: "nfs@newfreshservice.fr", Subject: "Re: la vente en ligne",
-				RawBody: rawMsg("From: nfs@newfreshservice.fr", "Votre message est protege par un anti-spam, cliquez pour valider"),
+				From: "nfs@service-essai.example", Subject: "Re: la vente en ligne",
+				RawBody: rawMsg("From: nfs@service-essai.example", "Votre message est protege par un anti-spam, cliquez pour valider"),
 			},
 			want: VeridianReplyTypeChallenge,
 		},

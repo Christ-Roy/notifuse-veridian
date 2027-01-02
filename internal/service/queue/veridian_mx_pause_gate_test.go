@@ -24,7 +24,7 @@ func (f *fakeMXPause) PausedMX(_ context.Context, _, d string) (string, string, 
 func TestSetVeridianMXPauseChecker_VerdictDefersNeverDeletes(t *testing.T) {
 	w := &EmailQueueWorker{ctx: context.Background()}
 	ws := &domain.Workspace{ID: "ilumphotos"}
-	entry := &domain.EmailQueueEntry{ID: "e1", SourceType: domain.EmailQueueSourceAutomation, ContactEmail: " Info@Floristeria.ES "}
+	entry := &domain.EmailQueueEntry{ID: "e1", SourceType: domain.EmailQueueSourceAutomation, ContactEmail: " info@fleuriste-essai.example "}
 
 	if _, paused := w.veridianMXPauseVerdict(ws, entry); paused {
 		t.Fatal("sans vérificateur branché, rien n'est en pause")
@@ -37,7 +37,7 @@ func TestSetVeridianMXPauseChecker_VerdictDefersNeverDeletes(t *testing.T) {
 	if !paused || !v.Blocked() || v.Reason != domain.VeridianReasonMXPaused || v.Delay != veridianMXPauseRetry || v.Value != "mx.serviciodecorreo.es" {
 		t.Fatalf("pause attendue (report d'une heure, raison mx_paused) : %+v", v)
 	}
-	if len(f.asked) != 1 || f.asked[0] != "floristeria.es" {
+	if len(f.asked) != 1 || f.asked[0] != "fleuriste-essai.example" {
 		t.Fatalf("le domaine du destinataire, normalisé, est interrogé : %v", f.asked)
 	}
 

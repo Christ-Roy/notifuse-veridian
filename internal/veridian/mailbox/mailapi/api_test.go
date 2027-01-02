@@ -24,7 +24,7 @@ import (
 const (
 	ws    = "ws1"
 	j0id  = "11111111-1111-4111-8111-111111111111"
-	j0ref = "<" + j0id + "@animalservicedistribution.fr>"
+	j0ref = "<" + j0id + "@distribution-essai.example>"
 )
 
 // ---- doubles ----
@@ -95,10 +95,10 @@ func testWorkspace() *domain.Workspace {
 	return &domain.Workspace{ID: ws, Integrations: []domain.Integration{
 		{ID: "prof1", Name: "prospection-asd-2", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
 			Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 60, VeridianReturnIMAPIntegrationID: "imap1",
-			Senders: []domain.EmailSender{{ID: "s1", Email: "hugo.bourdat@animalservicedistribution.fr", Name: "Hugo Bourdat", IsDefault: true}}}},
+			Senders: []domain.EmailSender{{ID: "s1", Email: "paul.durand@distribution-essai.example", Name: "Paul Durand", IsDefault: true}}}},
 		{ID: "paused", Name: "en pause", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
 			Kind: domain.EmailProviderKindSMTP, VeridianPaused: true, Senders: []domain.EmailSender{{Email: "x@d.fr", IsDefault: true}}}},
-		{ID: "imap1", Name: "relais", Type: domain.IntegrationTypeIMAP, IMAPSettings: &domain.IMAPSettings{Host: "h", Port: 993, Username: "hugo.bourdat@animalservicedistribution.fr", Folder: "INBOX"}},
+		{ID: "imap1", Name: "relais", Type: domain.IntegrationTypeIMAP, IMAPSettings: &domain.IMAPSettings{Host: "h", Port: 993, Username: "paul.durand@distribution-essai.example", Folder: "INBOX"}},
 	}}
 }
 
@@ -127,7 +127,7 @@ func newEnv(t *testing.T) (*env, *Handler) {
 	t.Cleanup(srv.Close)
 	e := &env{srv: srv, svc: svc, store: store, ing: mailbox.NewIngestor(store, logger.NewLoggerWithLevel("disabled"), nil), auth: auth, queue: q, db: db}
 	_, _ = db.Exec(`INSERT INTO message_history (id, contact_email, automation_id, veridian_profile_id, veridian_sender_email, sent_at)
-		VALUES ('ws1_` + j0id + `', 'marie@exemple-animaux.fr', 'auto1', 'prof1', 'hugo.bourdat@animalservicedistribution.fr', NOW() - interval '2 days')`)
+		VALUES ('ws1_` + j0id + `', 'marie@exemple-animaux.fr', 'auto1', 'prof1', 'paul.durand@distribution-essai.example', NOW() - interval '2 days')`)
 	return e, h
 }
 
@@ -135,7 +135,7 @@ func crlf(s string) []byte { return []byte(strings.ReplaceAll(s, "\n", "\r\n")) 
 
 func replyEML(n int) []byte {
 	return crlf(`From: Marie Dupont <marie@exemple-animaux.fr>
-To: hugo.bourdat@animalservicedistribution.fr
+To: paul.durand@distribution-essai.example
 Subject: Re: Présentation ASD
 Date: Thu, 29 Oct 2026 10:15:00 +0100
 Message-ID: <rep` + string(rune('0'+n)) + `@exemple-animaux.fr>
@@ -160,8 +160,8 @@ Content-Transfer-Encoding: base64
 }
 
 func bounceEML() []byte {
-	return crlf(`From: MAILER-DAEMON@relais.animalservicedistribution.fr
-To: hugo.bourdat@animalservicedistribution.fr
+	return crlf(`From: MAILER-DAEMON@relais.distribution-essai.example
+To: paul.durand@distribution-essai.example
 Subject: Undelivered Mail Returned to Sender
 Date: Thu, 29 Oct 2026 10:20:00 +0100
 Message-ID: <bnc1@relais>
@@ -187,7 +187,7 @@ Diagnostic-Code: smtp; 550-5.1.1 The email account that you tried to reach does 
 --bb
 Content-Type: message/rfc822
 
-Message-ID: <` + j0id + `@animalservicedistribution.fr>
+Message-ID: <` + j0id + `@distribution-essai.example>
 Subject: x
 
 x
@@ -195,7 +195,7 @@ x
 `)
 }
 
-var box = mailbox.BoxInfo{IntegrationID: "imap1", Address: "hugo.bourdat@animalservicedistribution.fr", ProfileID: "prof1", Folder: "INBOX"}
+var box = mailbox.BoxInfo{IntegrationID: "imap1", Address: "paul.durand@distribution-essai.example", ProfileID: "prof1", Folder: "INBOX"}
 
 func (e *env) ingest(t *testing.T, uid uint32, raw []byte, at time.Time) *mailbox.Message {
 	t.Helper()
@@ -375,7 +375,7 @@ func TestMessagesRaw(t *testing.T) {
 	}
 	// mail envoyé : reconstitué, et le dit
 	if _, err := e.ing.RecordSent(context.Background(), mailbox.SentInput{WorkspaceID: ws, MessageHistoryID: "ws1_" + j0id, ContactEmail: "marie@exemple-animaux.fr",
-		FromAddress: "hugo.bourdat@animalservicedistribution.fr", Subject: "Présentation ASD", HTML: "<p>Bonjour Marie</p>", SentAt: time.Now().Add(-48 * time.Hour), BodySource: mailbox.BodyCaptured}); err != nil {
+		FromAddress: "paul.durand@distribution-essai.example", Subject: "Présentation ASD", HTML: "<p>Bonjour Marie</p>", SentAt: time.Now().Add(-48 * time.Hour), BodySource: mailbox.BodyCaptured}); err != nil {
 		t.Fatal(err)
 	}
 	_, out, _ := e.do(t, "GET", "/api/veridian/mail.messages.list?workspace_id=ws1&direction=out", nil)
@@ -453,7 +453,7 @@ func TestThreads(t *testing.T) {
 	e, _ := newEnv(t)
 	reply, bounce := seed(t, e)
 	if _, err := e.ing.RecordSent(context.Background(), mailbox.SentInput{WorkspaceID: ws, MessageHistoryID: "ws1_" + j0id, ContactEmail: "marie@exemple-animaux.fr",
-		FromAddress: "hugo.bourdat@animalservicedistribution.fr", Subject: "Présentation ASD", HTML: "<p>Bonjour Marie</p>", SentAt: time.Now().Add(-3 * time.Hour), BodySource: mailbox.BodyCaptured}); err != nil {
+		FromAddress: "paul.durand@distribution-essai.example", Subject: "Présentation ASD", HTML: "<p>Bonjour Marie</p>", SentAt: time.Now().Add(-3 * time.Hour), BodySource: mailbox.BodyCaptured}); err != nil {
 		t.Fatal(err)
 	}
 	if reply.ThreadID != bounce.ThreadID {
@@ -507,7 +507,7 @@ func TestMailboxesList(t *testing.T) {
 			prof = b.(map[string]any)
 		}
 	}
-	if prof == nil || prof["address"] != "hugo.bourdat@animalservicedistribution.fr" || prof["integration_id"] != "imap1" || prof["folder"] != "INBOX" {
+	if prof == nil || prof["address"] != "paul.durand@distribution-essai.example" || prof["integration_id"] != "imap1" || prof["folder"] != "INBOX" {
 		t.Fatalf("%v", boxes)
 	}
 	if prof["count_in"].(float64) != 2 || prof["count_unhandled"].(float64) != 1 {
@@ -666,8 +666,8 @@ func TestEvents_LimitPerWorkspace(t *testing.T) {
 func TestMessagesList_DuplicatesHiddenUnlessAsked(t *testing.T) {
 	e, _ := newEnv(t)
 	orig := e.ingest(t, 1, replyEML(1), time.Now().Add(-2*time.Hour))
-	box2 := mailbox.BoxInfo{IntegrationID: "imap2", Address: "communication@animalsd.fr", ProfileID: "prof2", Folder: "INBOX"}
-	copyRaw := append([]byte("X-Sieve-Redirected-From: hugo.bourdat@animalservicedistribution.fr\r\n"), replyEML(1)...)
+	box2 := mailbox.BoxInfo{IntegrationID: "imap2", Address: "communication@boutique-essai.example", ProfileID: "prof2", Folder: "INBOX"}
+	copyRaw := append([]byte("X-Sieve-Redirected-From: paul.durand@distribution-essai.example\r\n"), replyEML(1)...)
 	cp, ok, err := e.ing.IngestRaw(context.Background(), ws, box2, mailbox.MailboxRef{IntegrationID: "imap2", Folder: "INBOX", UIDValidity: 9, UID: 1},
 		copyRaw, time.Now().Add(-2*time.Hour+time.Second), false)
 	if err != nil || !ok {

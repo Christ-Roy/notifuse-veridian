@@ -31,7 +31,7 @@ func TestDraftCreate_ArrangeLeFilEtMarqueLIA(t *testing.T) {
 	if d["to"].([]any)[0] != "marie.reply@exemple-animaux.fr" {
 		t.Fatalf("le brouillon va au contact : %v", d["to"])
 	}
-	if !strings.Contains(d["from"].(string), "hugo.bourdat@animalservicedistribution.fr") {
+	if !strings.Contains(d["from"].(string), "paul.durand@distribution-essai.example") {
 		t.Fatalf("expéditeur = la boîte qui a reçu : %v", d["from"])
 	}
 	if d["subject"] != "Re: Présentation ASD" || d["in_reply_to"] != "<rep1@exemple-animaux.fr>" {

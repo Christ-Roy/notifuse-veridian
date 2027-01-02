@@ -16,7 +16,7 @@ describe('Gmail app-password email profiles', () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'sender-id' })
 
     const provider = buildGmailAppPasswordProvider({
-      email: ' AVSE.MONETIQUE@gmail.com ',
+      email: ' Essai.monetique@gmail.com ',
       senderName: ' AVSE Monétique ',
       appPassword: 'abcd efgh ijkl mnop'
     })
@@ -30,13 +30,13 @@ describe('Gmail app-password email profiles', () => {
         port: 587,
         use_tls: true,
         auth_type: 'basic',
-        username: 'avse.monetique@gmail.com',
+        username: 'essai.monetique@gmail.com',
         password: 'abcdefghijklmnop'
       },
       senders: [
         {
           id: 'sender-id',
-          email: 'avse.monetique@gmail.com',
+          email: 'essai.monetique@gmail.com',
           name: 'AVSE Monétique',
           is_default: true
         }
@@ -48,7 +48,7 @@ describe('Gmail app-password email profiles', () => {
 
   it('keeps the sender identity while an existing profile is edited', () => {
     const provider = buildGmailAppPasswordProvider({
-      email: 'avse.monetique@gmail.com',
+      email: 'essai.monetique@gmail.com',
       senderName: 'AVSE Monétique',
       existingProvider: {
         kind: 'smtp',
@@ -60,7 +60,7 @@ describe('Gmail app-password email profiles', () => {
         smtp: {
           host: 'smtp.gmail.com',
           port: 587,
-          username: 'avse.monetique@gmail.com',
+          username: 'essai.monetique@gmail.com',
           use_tls: true,
           has_password: true
         }
@@ -68,7 +68,7 @@ describe('Gmail app-password email profiles', () => {
       existingSenders: [
         {
           id: 'existing-sender-id',
-          email: 'avse.monetique@gmail.com',
+          email: 'essai.monetique@gmail.com',
           name: 'Old name',
           is_default: true
         }

@@ -68,14 +68,14 @@ génériques (noreply, news, info…), par domaine (SeLoger, LinkedIn, Google, I
 Aucun prospect identifié parmi elles. Cas douteux, laissés en « hors »,
 lisibles d'un filtre, à trancher par Robert :
 
-- `jacquesneyret4@gmail.com` « Laser » (greenbeamcraft et robertbrunon, 22 j) : un mot, pas de `Re:` ;
-- `edalphin@langues-coaching.com` « Notre collaboration » (29 j) : humain, partenaire ;
-- `rhf-ara@agefiph.asso.fr` « CF - Ressource Handicap Formation », « Suite échange… » : humain, organisme ;
-- `beriza.belaid@em.com` « Demande de solution de location professionnelle » (espace nkierikillian, 13 j) : demande entrante ;
-- `dt42347@sixt.com` « Devis Sixt » (27 j) ;
-- `m.bendris@regiepedrini.fr` « Réponse automatique : Rénovation et dépannage… » (guilhemjacquet, 22 j) : auto-réponse à un envoi
+- `essai.quatre4@gmail.com` « Laser » (greenbeamcraft et robertbrunon, 22 j) : un mot, pas de `Re:` ;
+- `contact@partenaire-essai.example` « Notre collaboration » (29 j) : humain, partenaire ;
+- `rh-essai@organisme-essai.example` « CF - Ressource Handicap Formation », « Suite échange… » : humain, organisme ;
+- `envoi.essai@em.example` « Demande de solution de location professionnelle » (espace nkierikillian, 13 j) : demande entrante ;
+- `dt12345@location-essai.example` « Devis Sixt » (27 j) ;
+- `m.martin@regie-essai.example` « Réponse automatique : Rénovation et dépannage… » (guilhemjacquet, 22 j) : auto-réponse à un envoi
   d'un autre espace (`reply_auto` hors liste de priorités) ;
-- `contact@bbox.fr` « Réponse automatique » (greenbeamcraft, 1 j), `ecrire@mairie-saintgenislaval.fr`, `rocassjhb87@gmx.fr` :
+- `contact@bbox.fr` « Réponse automatique » (greenbeamcraft, 1 j), `ecrire@mairie-essai.example`, `essai87@gmx.fr` :
   auto-réponses sans objet ni destinataire reconnu.
 
 ## Pièges relevés
@@ -118,7 +118,7 @@ Mesure prod, 30 jours depuis le 02/11, avant (fichiers du jour) / après (4ff02f
 - animalsd : prospect 721 → 701, hors 12 → 32. Sortis 31 : fournisseurs et logistique ASD (asd38, alpina-savoie, petfood-concept, rpinformatique). Entrés 11 : rebonds et désabonnements de campagne.
 - robertbrunon : prospect 311 → 313, hors 184 → 182. Sortis : une demande interne (identité `robert.brunon@veridian.site`, plus commerciale) et deux mails CRM internes.
 - greenbeamcraft : prospect 521 → 522, hors 0.
-- Preuves : « Gravure laser » (dont pfdelolivier, lamagnanerie04) et vin-saintchinian restent prospects.
+- Preuves : « Gravure laser » et les autres réponses aux envois commerciaux restent prospects.
 
 Bascule ASD Logistique (7d570cd3) : `profiles:set-usage --usage transactional` n'a pas seulement changé l'usage. Il a déplacé le rôle transactionnel de Brevo (9db409c1) vers Logistique et levé la pause. Brevo remis en transactionnel (`profiles:set-usage 9db409c1… --usage transactional`) ; état : Logistique `unassigned`, non en pause, pas de conflit. Retour à l'état d'origine (commercial, en pause) : `profiles:set-usage 7d570cd3… --usage commercial` puis `profiles:pause` (décision de main).
 

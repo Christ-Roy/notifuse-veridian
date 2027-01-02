@@ -78,7 +78,7 @@ func testIngestor(s *Store) *Ingestor {
 	return NewIngestor(s, logger.NewLoggerWithLevel("disabled"), nil)
 }
 
-var box1 = BoxInfo{IntegrationID: "imap1", Address: "hugo.bourdat@animalservicedistribution.fr", ProfileID: "prof1", Folder: "INBOX"}
+var box1 = BoxInfo{IntegrationID: "imap1", Address: "paul.durand@distribution-essai.example", ProfileID: "prof1", Folder: "INBOX"}
 
 func ref(uid uint32) MailboxRef {
 	return MailboxRef{IntegrationID: "imap1", Folder: "INBOX", UIDValidity: 7, UID: uid}
@@ -89,7 +89,7 @@ const j0uuid = "11111111-1111-4111-8111-111111111111"
 func addSent(t *testing.T, db *sql.DB, uuid, contact string) {
 	t.Helper()
 	if _, err := db.Exec(`INSERT INTO message_history (id, contact_email, automation_id, veridian_profile_id, veridian_sender_email, sent_at)
-		VALUES ($1,$2,'auto1','prof1','hugo.bourdat@animalservicedistribution.fr', NOW() - interval '2 days')`, "ws1_"+uuid, contact); err != nil {
+		VALUES ($1,$2,'auto1','prof1','paul.durand@distribution-essai.example', NOW() - interval '2 days')`, "ws1_"+uuid, contact); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -100,7 +100,7 @@ func TestIngest_ReplyLinkedToSent(t *testing.T) {
 	ctx := context.Background()
 	addSent(t, db, j0uuid, "marie@exemple-animaux.fr")
 
-	raw := replyHuman("<"+j0uuid+"@animalservicedistribution.fr>", "<"+j0uuid+"@animalservicedistribution.fr>")
+	raw := replyHuman("<"+j0uuid+"@distribution-essai.example>", "<"+j0uuid+"@distribution-essai.example>")
 	m, inserted, err := g.IngestRaw(ctx, "ws1", box1, ref(1), raw, time.Now(), false)
 	if err != nil || !inserted {
 		t.Fatalf("%v %v", err, inserted)
@@ -177,7 +177,7 @@ func TestIngest_BounceDecodedAndLinked(t *testing.T) {
 	g := testIngestor(s)
 	ctx := context.Background()
 	addSent(t, db, j0uuid, "mort@gmail.com")
-	m, _, err := g.IngestRaw(ctx, "ws1", box1, ref(2), bounce550(j0uuid+"@animalservicedistribution.fr"), time.Now(), false)
+	m, _, err := g.IngestRaw(ctx, "ws1", box1, ref(2), bounce550(j0uuid+"@distribution-essai.example"), time.Now(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +227,8 @@ func TestThreads_ChainAndOrderIndependence(t *testing.T) {
 	ctx := context.Background()
 	const r1uuid = "22222222-2222-4222-8222-222222222222"
 	addSent(t, db, j0uuid, "marie@exemple-animaux.fr")
-	j0 := "<" + j0uuid + "@animalservicedistribution.fr>"
-	r1 := "<" + r1uuid + "@animalservicedistribution.fr>"
+	j0 := "<" + j0uuid + "@distribution-essai.example>"
+	r1 := "<" + r1uuid + "@distribution-essai.example>"
 	base := time.Now().Add(-48 * time.Hour)
 
 	// la réponse arrive AVANT que J0 et la relance soient dans la boîte unifiée
@@ -238,11 +238,11 @@ func TestThreads_ChainAndOrderIndependence(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := g.RecordSent(ctx, SentInput{WorkspaceID: "ws1", MessageHistoryID: "ws1_" + j0uuid, ContactEmail: "marie@exemple-animaux.fr",
-		FromAddress: "hugo.bourdat@animalservicedistribution.fr", Subject: "Présentation ASD", HTML: "<p>Bonjour</p>", SentAt: base, BodySource: BodyCaptured, ProfileID: "prof1"}); err != nil {
+		FromAddress: "paul.durand@distribution-essai.example", Subject: "Présentation ASD", HTML: "<p>Bonjour</p>", SentAt: base, BodySource: BodyCaptured, ProfileID: "prof1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := g.RecordSent(ctx, SentInput{WorkspaceID: "ws1", MessageHistoryID: "ws1_" + r1uuid, ContactEmail: "marie@exemple-animaux.fr",
-		FromAddress: "hugo.bourdat@animalservicedistribution.fr", Subject: "Re: Présentation ASD", HTML: "<p>Relance</p>", SentAt: base.Add(24 * time.Hour),
+		FromAddress: "paul.durand@distribution-essai.example", Subject: "Re: Présentation ASD", HTML: "<p>Relance</p>", SentAt: base.Add(24 * time.Hour),
 		InReplyTo: j0, References: []string{j0}, BodySource: BodyCaptured, ProfileID: "prof1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -271,14 +271,14 @@ func TestThreads_RethreadWhenParentArrivesLate(t *testing.T) {
 	ctx := context.Background()
 	const r2uuid = "33333333-3333-4333-8333-333333333333"
 	addSent(t, db, j0uuid, "marie@exemple-animaux.fr")
-	j0 := "<" + j0uuid + "@animalservicedistribution.fr>"
-	r2 := "<" + r2uuid + "@animalservicedistribution.fr>"
+	j0 := "<" + j0uuid + "@distribution-essai.example>"
+	r2 := "<" + r2uuid + "@distribution-essai.example>"
 	// le client de Marie ne cite que la relance 2 (In-Reply-To seul)
 	reply := replyHuman(r2, "")
 	rm, _, _ := g.IngestRaw(ctx, "ws1", box1, ref(1), []byte(strings.Replace(string(reply), "References: \r\n", "", 1)), time.Now(), false)
 	before := rm.ThreadID
 	if _, err := g.RecordSent(ctx, SentInput{WorkspaceID: "ws1", MessageHistoryID: "ws1_" + r2uuid, ContactEmail: "marie@exemple-animaux.fr",
-		FromAddress: "hugo.bourdat@animalservicedistribution.fr", Subject: "Re: Présentation ASD", HTML: "<p>R2</p>", SentAt: time.Now().Add(-time.Hour),
+		FromAddress: "paul.durand@distribution-essai.example", Subject: "Re: Présentation ASD", HTML: "<p>R2</p>", SentAt: time.Now().Add(-time.Hour),
 		InReplyTo: j0, References: []string{j0}, BodySource: BodyCaptured}); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestList_FiltersCursorSearchUpdate(t *testing.T) {
 	g := testIngestor(s)
 	ctx := context.Background()
 	addSent(t, db, j0uuid, "marie@exemple-animaux.fr")
-	j0 := "<" + j0uuid + "@animalservicedistribution.fr>"
+	j0 := "<" + j0uuid + "@distribution-essai.example>"
 	for i := 1; i <= 5; i++ {
 		raw := strings.Replace(string(replyHuman(j0, j0)), "rep1@", fmt.Sprintf("rep%d@", i+10), 1)
 		if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(uint32(i)), []byte(raw), time.Now().Add(time.Duration(i)*time.Minute), false); err != nil {

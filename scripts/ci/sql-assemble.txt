@@ -194,6 +194,8 @@ internal/veridian/prospect/prospectsql/prospectsql.go | "o.direction = 'out' AND
 internal/veridian/prospect/prospectsql/prospectsql.go | `' AND NOT ` | RuleSQL(
 internal/veridian/prospect/prospectsql/prospectsql.go | `((%[3]s) OR EXISTS (SELECT 1 FROM message_history h WHERE lower(h.contact_email) = lower(%[1]s) AND %[10]s) OR EXISTS (SELECT 1 FROM veridian_mail_message o WHERE %[9]s AND lower(o.contact_email) = lower(%[1]s)) OR (%[2]s <> '' AND NOT veridian_webmail_domain(%[2]s) AND %[2]s IN (SELECT split_part(lower(h.contact_email), '@', 2) FROM message_history h WHERE %[10]s)) OR (lower(%[4]s) ~ '%[6]s' AND veridian_subject_key(%[4]s) <> '' AND veridian_subject_key(%[4]s) IN (SELECT veridian_subject_key(o.subject) FROM veridian_mail_message o WHERE %[9]s)) OR (lower(%[4]s) ~ '%[6]s' AND EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE veridian_own_domain(split_part(lower(a), '@', 2)))) OR (EXISTS (SELECT 1 FROM unnest(%[5]s) a WHERE lower(a) = ANY (%[7]s) AND (NOT ` | adressePersonnelle
 internal/veridian/prospect/prospectsql/prospectsql.go | `) AND lower(m.subject) !~ '` | reMarque
+internal/veridian/prospect/prospectsql/prospectsql.go | `) b WHERE encode(sha256(convert_to(lower(b), 'UTF8')), 'hex') = ANY (ARRAY[` | sqlList(empreintes)
+internal/veridian/prospect/prospectsql/prospectsql.go | `ARRAY(SELECT lower(b) FROM unnest(` | to
 internal/veridian/prospect/prospectsql/prospectsql.go | `CREATE OR REPLACE FUNCTION veridian_own_domain(d TEXT) RETURNS BOOLEAN LANGUAGE SQL IMMUTABLE AS $$ SELECT lower(COALESCE(d, '')) = ANY (ARRAY[` | sqlList(OwnDomains)
 internal/veridian/prospect/prospectsql/prospectsql.go | `CREATE OR REPLACE FUNCTION veridian_subject_key(s TEXT) RETURNS TEXT LANGUAGE SQL IMMUTABLE AS $$ SELECT lower(btrim(regexp_replace(translate(COALESCE(s, ''), '` | nbspChars
 internal/veridian/prospect/prospectsql/prospectsql.go | `CREATE OR REPLACE FUNCTION veridian_webmail_domain(d TEXT) RETURNS BOOLEAN LANGUAGE SQL IMMUTABLE AS $$ SELECT lower(COALESCE(d, '')) = ANY (ARRAY[` | sqlList(WebmailDomains)
@@ -233,6 +235,10 @@ internal/veridian/refus/refus.go | `INSERT INTO veridian_refus (empreinte, motif
 internal/veridian/refus/refus.go | `SELECT (SELECT motif FROM veridian_refus WHERE empreinte = ` | EmpreinteSQL(
 internal/veridian/refus/refus.go | `SELECT max(constate_le) FROM veridian_refus WHERE empreinte = ` | EmpreinteSQL(
 internal/veridian/refus/refus.go | `UPDATE veridian_contact_reply SET contact_email = ` | EmpreinteSQL(
+internal/veridian/refussociete/refussociete.go | `, 'opposition', unsubscribed_at FROM message_history WHERE unsubscribed_at IS NOT NULL UNION ALL SELECT ` | refus.EmpreinteSQL(
+internal/veridian/refussociete/refussociete.go | `, 'plainte', complained_at FROM message_history WHERE complained_at IS NOT NULL UNION ALL SELECT ` | refus.EmpreinteSQL(
+internal/veridian/refussociete/refussociete.go | `, CASE status WHEN 'complained' THEN 'plainte' ELSE 'opposition' END, updated_at FROM contact_lists WHERE status IN ('unsubscribed', 'complained') UNION ALL SELECT ` | refus.EmpreinteSQL(
+internal/veridian/refussociete/refussociete.go | `SELECT empreinte, motif, max(le) FROM ( SELECT empreinte, CASE motif WHEN 'plainte' THEN 'plainte' ELSE 'opposition' END AS motif, constate_le AS le FROM veridian_refus WHERE motif IN ('desinscrit', 'plainte', 'opposition') UNION ALL SELECT ` | refus.EmpreinteSQL(
 internal/veridian/reservoir/detach.go | ` AND NOT ` | inQueueSQL
 internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '` | KeptAbsent
 internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL

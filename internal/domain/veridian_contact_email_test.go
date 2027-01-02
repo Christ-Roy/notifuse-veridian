@@ -12,10 +12,10 @@ import (
 // ligne et « email: ») et 2 de robertbrunon (import CSV du 06/10, espace encodée en tête).
 func TestVeridianCanonicalContactEmail_RealDefects(t *testing.T) {
 	for in, want := range map[string]string{
-		"06%0d%0aemail%3ahotel.des.lacs@netcourrier.com": "hotel.des.lacs@netcourrier.com",
-		"33%0D%0Aemail%3Acontact@hotel-poste-63.com":     "contact@hotel-poste-63.com",
-		"%20legi@legiavocats.eu":                         "legi@legiavocats.eu",
-		"%20contact@groupe-vallier.com":                  "contact@groupe-vallier.com",
+		"06%0d%0aemail%3ahotel.essai.un@courrier-essai.example": "hotel.essai.un@courrier-essai.example",
+		"33%0D%0Aemail%3Acontact@hotel-essai-63.example":     "contact@hotel-essai-63.example",
+		"%20legi@avocats-essai.example":                         "legi@avocats-essai.example",
+		"%20contact@groupe-essai.example":                  "contact@groupe-essai.example",
 		"  Contact@Example.FR\u00a0":                     "contact@example.fr",
 		"\u200bcontact@example.fr\xef\xbb\xbf":           "contact@example.fr",
 		"mailto:contact@example.fr":                      "contact@example.fr",

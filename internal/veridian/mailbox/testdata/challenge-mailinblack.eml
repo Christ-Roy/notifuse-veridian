@@ -1,7 +1,7 @@
 Delivered-To: destinataire@exemple.fr
 Received: by 2002:a05:7000:b61a:b0:8e3:e95e:bdc9 with SMTP id cn26csp14394859mab;
         Tue, 1 Dec 2026 05:07:02 -0800 (PST)
-X-Forwarded-Encrypted: i=3; AL+hErFImou771k8jvESdtz21BmBkRvd39E8NByhvYIgGvoxEan6hALF6MXXGUVuhOh32JZmQC5R/nZhVLR2jbRh@gmail.com
+X-Forwarded-Encrypted: i=3; AL+hErFImou771k8jvESdtz21BmBkRvd39E8NByhvYIgGvoxEan6hALF6MXXGUVuhOh32JZmQC5R/essaisansnom9@gmail.com
 X-Received: by 2002:a05:6000:4b1c:b0:48e:5550:c64c with SMTP id ffacd0b85a97d-4abb0c5d67bmr73735087f8f.14.1796130422263;
         Tue, 01 Dec 2026 05:07:02 -0800 (PST)
 ARC-Seal: i=2; a=rsa-sha256; t=1796130422; cv=pass;
@@ -29,21 +29,21 @@ ARC-Authentication-Results: i=2; mx.google.com;
        dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1 header.b=H+nTbGKZ;
        dkim=pass header.i=@mailinblack.com header.s=invitations header.b=LGdLG+mA;
        arc=pass (i=1 spf=pass spfdomain=invitations.mailinblack.com dkim=pass dkdomain=mailinblack.com dmarc=pass fromdomain=invitations.mailinblack.com);
-       spf=pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr designates 104.30.8.104 as permitted sender) smtp.mailfrom="SRS0=oLm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr";
+       spf=pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_essai_deux@agence-veridian.fr designates 104.30.8.104 as permitted sender) smtp.mailfrom="SRS0=oLm3=uj=invitations.mailinblack.com=ap_essai_deux@agence-veridian.fr";
        dmarc=pass (p=QUARANTINE sp=NONE dis=NONE) header.from=invitations.mailinblack.com
-Return-Path: <SRS0=oLm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr>
+Return-Path: <SRS0=oLm3=uj=invitations.mailinblack.com=ap_essai_deux@agence-veridian.fr>
 Received: from i-bae.cloudflare-email.net (i-bae.cloudflare-email.net. [104.30.8.104])
         by mx.google.com with ESMTPS id ffacd0b85a97d-4ab728bddb7si70591871f8f.381.2026.12.01.05.07.00
         for <destinataire@exemple.fr>
         (version=TLS1_3 cipher=TLS_AES_128_GCM_SHA256 bits=128/128);
         Tue, 01 Dec 2026 05:07:02 -0800 (PST)
-Received-SPF: pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr designates 104.30.8.104 as permitted sender) client-ip=104.30.8.104;
+Received-SPF: pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_essai_deux@agence-veridian.fr designates 104.30.8.104 as permitted sender) client-ip=104.30.8.104;
 Authentication-Results: mx.google.com;
        dkim=pass header.i=@agence-veridian.fr header.s=cf2024-1 header.b="L/TAXFAm";
        dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1 header.b=H+nTbGKZ;
        dkim=pass header.i=@mailinblack.com header.s=invitations header.b=LGdLG+mA;
        arc=pass (i=1 spf=pass spfdomain=invitations.mailinblack.com dkim=pass dkdomain=mailinblack.com dmarc=pass fromdomain=invitations.mailinblack.com);
-       spf=pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr designates 104.30.8.104 as permitted sender) smtp.mailfrom="SRS0=oLm3=uj=invitations.mailinblack.com=ap_corporate_gecitech@agence-veridian.fr";
+       spf=pass (google.com: domain of srs0=olm3=uj=invitations.mailinblack.com=ap_essai_deux@agence-veridian.fr designates 104.30.8.104 as permitted sender) smtp.mailfrom="SRS0=oLm3=uj=invitations.mailinblack.com=ap_essai_deux@agence-veridian.fr";
        dmarc=pass (p=QUARANTINE sp=NONE dis=NONE) header.from=invitations.mailinblack.com
 DKIM-Signature: v=1; a=rsa-sha256; s=cf2024-1; d=agence-veridian.fr; c=relaxed/relaxed;
 	h=Subject:To:From:Date:Feedback-ID:from:reply-to:cc:resent-date
@@ -93,15 +93,15 @@ ARC-Authentication-Results: i=1; mx.cloudflare.net;
 	dkim=pass header.d=mailinblack.com header.s=invitations header.b=LGdLG+mA;
 	dmarc=pass header.from=invitations.mailinblack.com policy.dmarc=quarantine;
 	spf=none (mx.cloudflare.net: no SPF records found for postmaster@mibc-fr-01-da-06.mailinblack.com) smtp.helo=mibc-fr-01-da-06.mailinblack.com;
-	spf=pass (mx.cloudflare.net: domain of ap_corporate_gecitech@invitations.mailinblack.com designates 137.74.84.64 as permitted sender) smtp.mailfrom=ap_corporate_gecitech@invitations.mailinblack.com;
+	spf=pass (mx.cloudflare.net: domain of ap_essai_deux@invitations.mailinblack.com designates 137.74.84.64 as permitted sender) smtp.mailfrom=ap_essai_deux@invitations.mailinblack.com;
 	arc=none smtp.remote-ip=137.74.84.64
-Received-SPF: pass (mx.cloudflare.net: domain of ap_corporate_gecitech@invitations.mailinblack.com designates 137.74.84.64 as permitted sender)
-	receiver=mx.cloudflare.net; client-ip=137.74.84.64; envelope-from="ap_corporate_gecitech@invitations.mailinblack.com"; helo=mibc-fr-01-da-06.mailinblack.com;
+Received-SPF: pass (mx.cloudflare.net: domain of ap_essai_deux@invitations.mailinblack.com designates 137.74.84.64 as permitted sender)
+	receiver=mx.cloudflare.net; client-ip=137.74.84.64; envelope-from="ap_essai_deux@invitations.mailinblack.com"; helo=mibc-fr-01-da-06.mailinblack.com;
 Authentication-Results: mx.cloudflare.net;
 	dkim=pass header.d=mailinblack.com header.s=invitations header.b=LGdLG+mA;
 	dmarc=pass header.from=invitations.mailinblack.com policy.dmarc=quarantine;
 	spf=none (mx.cloudflare.net: no SPF records found for postmaster@mibc-fr-01-da-06.mailinblack.com) smtp.helo=mibc-fr-01-da-06.mailinblack.com;
-	spf=pass (mx.cloudflare.net: domain of ap_corporate_gecitech@invitations.mailinblack.com designates 137.74.84.64 as permitted sender) smtp.mailfrom=ap_corporate_gecitech@invitations.mailinblack.com;
+	spf=pass (mx.cloudflare.net: domain of ap_essai_deux@invitations.mailinblack.com designates 137.74.84.64 as permitted sender) smtp.mailfrom=ap_essai_deux@invitations.mailinblack.com;
 	arc=none smtp.remote-ip=137.74.84.64
 X-CF-SpamH-Score: 0
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=mailinblack.com;
@@ -115,7 +115,7 @@ Received: from mib-engine-internal-hostname (mibc-fr-01.mailinblack.com [52.143.
 	by mibc-fr-01-da-06.mailinblack.com (Postfix) with ESMTP id 5250620045
 	for <destinataire@exemple.fr>; Tue, 01 Dec 2026 14:06:57 +0100 (CET)
 Date: Tue, 1 Dec 2026 13:06:57 +0000 (UTC)
-From: ap_corporate_gecitech@invitations.mailinblack.com
+From: ap_essai_deux@invitations.mailinblack.com
 To: destinataire@exemple.fr
 Message-ID: <2113032163.24189.1796130417357@mib-daemon-engine-54c5f64c84-nhp5j>
 Subject: Re: Re: Eurobinox et la vente en ligne

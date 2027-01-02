@@ -35,7 +35,7 @@ ne sont donc pas touchées.
 
 ## La neuvième relance sans « Re: » (après le déploiement de 18h06 Paris)
 
-Relance à `inscriptions@autransstillmagic.com`, 18h11:48, la seule sans « Re: » parmi les 9 envoyées après le déploiement. Ce n'est
+Relance à `inscriptions@montagne-essai.example`, 18h11:48, la seule sans « Re: » parmi les 9 envoyées après le déploiement. Ce n'est
 PAS un cas « J0 non livré » (J0 parti le 08/10, accepté, sans rebond). Mesuré :
 - le Message-ID et l'expéditeur du J0 ont été retrouvés (le failover de pool a bien ramené la relance sur le profil de J0 :
   l'ancre fonctionne, donc `GetByContact` lit bien le J0) ;

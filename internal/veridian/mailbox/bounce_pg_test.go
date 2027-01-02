@@ -23,7 +23,7 @@ func TestIngest_BouncesFeedTheBounceChainOnce(t *testing.T) {
 	ctx := context.Background()
 	addSent(t, db, j0uuid, "mort@gmail.com")
 
-	if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(2), bounce550(j0uuid+"@animalservicedistribution.fr"), time.Now(), false); err != nil {
+	if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(2), bounce550(j0uuid+"@distribution-essai.example"), time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
 	if len(sink.got) != 1 {
@@ -35,7 +35,7 @@ func TestIngest_BouncesFeedTheBounceChainOnce(t *testing.T) {
 	}
 
 	// relu (même UID) : déjà rangé, pas réappliqué
-	if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(2), bounce550(j0uuid+"@animalservicedistribution.fr"), time.Now(), false); err != nil {
+	if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(2), bounce550(j0uuid+"@distribution-essai.example"), time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
 	if len(sink.got) != 1 {
@@ -51,7 +51,7 @@ func TestIngest_BouncesFeedTheBounceChainOnce(t *testing.T) {
 	}
 
 	// réponse humaine : jamais remise
-	if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(4), replyHuman("<"+j0uuid+"@animalservicedistribution.fr>", "<"+j0uuid+"@animalservicedistribution.fr>"), time.Now(), false); err != nil {
+	if _, _, err := g.IngestRaw(ctx, "ws1", box1, ref(4), replyHuman("<"+j0uuid+"@distribution-essai.example>", "<"+j0uuid+"@distribution-essai.example>"), time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
 	if len(sink.got) != 2 {

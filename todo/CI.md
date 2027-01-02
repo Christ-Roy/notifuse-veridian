@@ -35,7 +35,7 @@
 - [x] **Migration SQL** dans `internal/migrations/` sans test repo/service modifié
 - [x] **Route API déclarée** (`mux.Handle("/api/...")`) sans test l'exerçant (`httptest.NewRequest(..., "/api/...")`)
 - [x] **Handler API modifié** sans test exerçant ses routes modifié dans le même push
-- [x] **Bypass upstream** : commits 100% upstream Notifuse (`@notifuse.com`, `pierre@bazoge.com`, etc.) skip le mapping sur fichiers non-`veridian_*`
+- [x] **Bypass upstream** : commits 100% upstream Notifuse (`@notifuse.com`, `pierre@village-essai.example`, etc.) skip le mapping sur fichiers non-`veridian_*`
 - [x] Path-based skip docs : `paths-ignore` actif sur `**.md`, `docs/`, `runbooks/`, `plans/`, `TODO.md`, `tests-pending.txt`
 
 Installé via :

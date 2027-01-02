@@ -155,6 +155,9 @@ jobs:
       # SQL assemblé à la main : tout endroit nouveau passe sa valeur en paramètre, ou se déclare. Autotest inclus ; rc 2 bloque aussi.
       - name: SQL assemblé (sql-assemble.py)
         run: python3 scripts/ci/sql-assemble.py
+      # Adresses e-mail : inventées, en domaine réservé, ou déclarées. Autotest inclus ; rc 2 bloque aussi.
+      - name: Adresses neutres (adresses-neutres.py)
+        run: python3 scripts/ci/adresses-neutres.py
       # === Veridian — couverture CLI embarquée (fiche 76) ===
       # Toute route /api/* a sa commande, la CLI embarquée est intègre (MANIFEST) et à jour de sa source.
       # Autotest d'abord ; rc 2 (non abouti) prévient sans bloquer, rc 1 bloque.

@@ -16,6 +16,8 @@ fi
 scripts/veridian/frozen-files-check.sh || { rc=$?; [ "$rc" = "2" ] || exit 1; }
 # SQL assemblé à la main : tout endroit nouveau passe sa valeur en paramètre, ou se déclare (parente, 01/01/2027).
 python3 scripts/ci/sql-assemble.py || { rc=$?; [ "$rc" = "2" ] || exit 1; }
+# Adresses e-mail : inventées, en domaine réservé, ou déclarées une par une.
+python3 scripts/ci/adresses-neutres.py || { rc=$?; [ "$rc" = "2" ] || exit 1; }
 # Couverture CLI embarquée (fiche 76) : chaque route /api/* du routeur a sa commande, la CLI embarquée
 # est intègre (MANIFEST) et à jour de sa source. Un echec bloque ; « non abouti » (rc 2) previent sans bloquer.
 scripts/veridian/cli-coverage-check.sh || { rc=$?; [ "$rc" = "2" ] || exit 1; }

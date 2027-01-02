@@ -66,10 +66,10 @@ func (s *fakeSession) FetchRaw(_ context.Context, uids []uint32) ([]RawMessage, 
 
 func testWorkspace() (*domain.Workspace, *domain.Integration) {
 	imap := domain.Integration{ID: "imap1", Name: "relais", Type: domain.IntegrationTypeIMAP,
-		IMAPSettings: &domain.IMAPSettings{Host: "h", Port: 993, Username: "hugo.bourdat@animalservicedistribution.fr", Password: "x", UseTLS: true}}
+		IMAPSettings: &domain.IMAPSettings{Host: "h", Port: 993, Username: "paul.durand@distribution-essai.example", Password: "x", UseTLS: true}}
 	prof := domain.Integration{ID: "prof1", Name: "prospection-asd-2", Type: domain.IntegrationTypeEmail,
 		EmailProvider: domain.EmailProvider{VeridianReturnIMAPIntegrationID: "imap1",
-			Senders: []domain.EmailSender{{Email: "hugo.bourdat@animalservicedistribution.fr", IsDefault: true}}}}
+			Senders: []domain.EmailSender{{Email: "paul.durand@distribution-essai.example", IsDefault: true}}}}
 	ws := &domain.Workspace{ID: "ws1", Integrations: []domain.Integration{prof, imap}}
 	return ws, &ws.Integrations[1]
 }
@@ -259,7 +259,7 @@ func TestSyncer_HistoryImportCursorAndRender(t *testing.T) {
 	enc, _ := cryptoEnc(`{"first_name":"Marie"}`, key)
 	ins := func(id, contact, tpl string, ago time.Duration, md string) {
 		if _, err := db.Exec(`INSERT INTO message_history (id, contact_email, template_id, message_data, sent_at, veridian_profile_id, veridian_sender_email)
-			VALUES ($1,$2,$3,$4::jsonb, NOW() - $5::interval, 'prof1', 'hugo.bourdat@animalservicedistribution.fr')`, id, contact, tpl, md, fmt.Sprintf("%d seconds", int(ago.Seconds()))); err != nil {
+			VALUES ($1,$2,$3,$4::jsonb, NOW() - $5::interval, 'prof1', 'paul.durand@distribution-essai.example')`, id, contact, tpl, md, fmt.Sprintf("%d seconds", int(ago.Seconds()))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -285,7 +285,7 @@ func TestSyncer_HistoryImportCursorAndRender(t *testing.T) {
 	if m.BodySource != BodyRerendered || !strings.Contains(m.BodyHTMLSanitized, "Bonjour Marie") || m.Subject != "Objet rendu" {
 		t.Fatalf("reconstitution depuis les données chiffrées: %+v", m)
 	}
-	if m.Kind != KindSent || m.Direction != DirectionOut || m.From != "hugo.bourdat@animalservicedistribution.fr" || m.ProfileID != "prof1" || m.Link.AutomationID != "" {
+	if m.Kind != KindSent || m.Direction != DirectionOut || m.From != "paul.durand@distribution-essai.example" || m.ProfileID != "prof1" || m.Link.AutomationID != "" {
 		t.Fatalf("%+v", m)
 	}
 	// objet exact consigné par le worker : prioritaire sur le rendu
