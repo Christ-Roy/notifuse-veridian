@@ -2,8 +2,9 @@
 """Un compte effacé, les refus de ses prospects lui survivent, en PRÉPRODUCTION (fiche 139).
 
 Une société d'essai a trois prospects qui ont dit non (désinscrite, plaignante, opposée) et un qui n'a rien demandé. Son compte est effacé sur le signal
-du Hub. Ce qui est jugé : trois refus restent, en empreintes ; la société revient avec une autre personne et un autre espace, et ne peut plus leur
-écrire ; une société inconnue n'hérite de rien ; l'effacement d'essai refuse une adresse réelle ; la personne effacée l'est partout. Aucun mail ne part.
+du Hub. Ce qui est jugé : trois refus restent, en empreintes ; la société revient avec une autre personne et un autre espace, réimporte les quatre et
+lance une vraie séquence, seul le prospect qui n'a rien demandé reçoit le mail ; une société inconnue n'hérite de rien ; l'effacement d'essai refuse une
+adresse réelle ; la personne effacée l'est partout. Les mails vont au puits local de la préproduction, aucun dehors.
     python3 scripts/e2e/refus-survivent.py
 Sortie : 0 gardés et rendus, 1 une case est fausse, 2 non abouti. Espaces, personnes et empreintes d'essai retirés à la fin."""
 import hashlib
@@ -16,6 +17,7 @@ import uuid
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
+import autopause as ap  # noqa: E402  (espace, puits et séquence : le même banc)
 import base_espace  # noqa: E402
 import jeton_admin_hub  # noqa: E402
 from hub_session import CompteTest  # noqa: E402
@@ -66,9 +68,12 @@ def jouer():
         nes.append(avant)
         print(f"== {avant.espace}, société d'essai", flush=True)
         espace(avant.espace, """INSERT INTO lists (id, name, is_double_optin, is_public) VALUES ('l', 'l', false, false);
-            INSERT INTO contacts (email) VALUES ('desinscrite@p.example'), ('plaignante@p.example'), ('opposee@p.example'), ('contente@p.example');
-            INSERT INTO contact_lists (email, list_id, status) VALUES ('desinscrite@p.example', 'l', 'unsubscribed'), ('plaignante@p.example', 'l', 'complained'), ('contente@p.example', 'l', 'active');
-            INSERT INTO veridian_contact_opposition (contact_email, opposed_at, source_message_id, motif, phrase_chiffree) VALUES ('opposee@p.example', now(), 'm', 'ne_plus_ecrire', '')""")
+            INSERT INTO contacts (email) VALUES ('desinscrite@example.com'), ('plaignante@example.com'), ('opposee@example.com'), ('contente@example.com');
+            INSERT INTO contact_lists (email, list_id, status) VALUES ('desinscrite@example.com', 'l', 'unsubscribed'), ('plaignante@example.com', 'l', 'complained'), ('contente@example.com', 'l', 'active');
+            INSERT INTO veridian_contact_opposition (contact_email, opposed_at, source_message_id, motif, phrase_chiffree) VALUES ('opposee@example.com', now(), 'm', 'ne_plus_ecrire', '')""")
+        fiches = f"SELECT count(*) FROM users WHERE email = '{avant.email}' OR hub_user_id::text = '{avant.hub_user_id}'"
+        if lire("notifuse_system", fiches) != [["1"]]:
+            raise NonAbouti("témoin : la personne devrait avoir sa fiche")
         r = ef.signal(avant, avant.espace, "compte_epreuve", "immediat")
         case(r[0] == 409 and r[1].get("error") == "compte_reel", "un effacement d'essai refuse une adresse réelle", f"HTTP {r[0]} {r[1]}")
         r = ef.signal(avant, avant.espace, "compte_efface", "immediat")
@@ -76,27 +81,34 @@ def jouer():
         reste = ef.restes("notifuse_system", avant.espace)
         case(reste == {}, "il ne reste rien de l'espace", reste)
         g = {tuple(x) for x in lire("notifuse_system", f"SELECT empreinte, motif FROM veridian_refus_societe WHERE cle = '{cles[0]}'")}
-        attendu = {(sha("desinscrite@p.example"), "opposition"), (sha("plaignante@p.example"), "plainte"), (sha("opposee@p.example"), "opposition")}
+        attendu = {(sha("desinscrite@example.com"), "opposition"), (sha("plaignante@example.com"), "plainte"), (sha("opposee@example.com"), "opposition")}
         case(g == attendu, "trois refus gardés, en empreintes, et pas le prospect satisfait", f"{len(g)} gardés")
         r = ef.api_signee(compte, "POST", "/api/hub/users/sync", {"hub_user_id": avant.hub_user_id, "email": avant.email, "deleted": True, "cause": "compte_efface"})
-        n = lire("notifuse_system", f"SELECT count(*) FROM users WHERE email = '{avant.email}' OR hub_user_id::text = '{avant.hub_user_id}'")
-        case(r[0] == 200 and n == [["0"]], "la personne est effacée", f"HTTP {r[0]} {r[1]}, fiches {n}")
+        n = lire("notifuse_system", fiches)
+        # Membre d'aucun autre espace, elle part déjà avec le sien : le Hub lit alors 404, « plus rien ici ».
+        case(r[0] in (200, 404) and n == [["0"]], "la personne est effacée", f"HTTP {r[0]} {r[1]}, fiches {n}")
 
-        for p in (apres, autre):
-            p.naitre(compte)
-            nes.append(p)
+        autre.naitre(compte)
+        nes.append(autre)
+        apres.espace, apres.hub_user_id = "apessai" + secrets.token_hex(4), str(uuid.uuid5(uuid.NAMESPACE_URL, apres.email))
+        nes.append(apres)
+        ap.WS, ap.STAMP, ap.PROPRIETAIRE = apres.espace, apres.espace[-6:], apres.email
+        ap.prepare()
         debut, rendus = time.time(), 0
         while rendus < 3 and time.time() - debut < 480:
             time.sleep(15)
             rendus = int(espace(apres.espace, "SELECT count(*) FROM veridian_refus"))
         case(rendus == 3, "la société revient avec une autre personne : ses trois refus l'attendent", f"{rendus} en {time.time() - debut:.0f} s")
-        espace(apres.espace, """INSERT INTO lists (id, name, is_double_optin, is_public) VALUES ('n', 'n', false, false);
-            INSERT INTO contacts (email) VALUES ('desinscrite@p.example'), ('plaignante@p.example'), ('contente@p.example');
-            INSERT INTO contact_lists (email, list_id, status) SELECT email, 'n', 'active' FROM contacts""")
-        s = espace(apres.espace, "SELECT split_part(email, '@', 1), status FROM contact_lists ORDER BY 1").replace("\n", " ")
-        case("contente|active" in s and "plaignante|complained" in s, "réimportés : la plaignante reste fermée, le prospect satisfait joignable", s)
+        prospects = ("contente", "desinscrite", "plaignante", "opposee")
+        ap.enroll("temoin", [f"{x}@example.com" for x in prospects])
+        envoyes = lambda: set(espace(apres.espace, "SELECT split_part(contact_email, '@', 1) FROM message_history WHERE automation_id = 'temoin' AND sent_at IS NOT NULL").split())
+        ap.wait(lambda: "contente" in envoyes(), 900, 10)
+        time.sleep(150)  # quatre passes du planificateur : le temps qu'un refus mal gardé parte aussi
+        file = espace(apres.espace, "SELECT split_part(contact_email, '@', 1), status FROM email_queue").replace("\n", " ")
+        case(envoyes() == {"contente"}, "vraie séquence : seul le prospect satisfait reçoit le mail", f"partis : {sorted(envoyes())}, encore en file : {file or 'rien'}")
         case(espace(autre.espace, "SELECT count(*) FROM veridian_refus") == "0", "une société inconnue n'hérite de rien")
     finally:
+        compte._jwt_service = None  # l'épreuve dure plus longtemps que le jeton : _signe en redemande un
         for p in nes:
             compte._signe("rangement", "POST", "/api/veridian/admin/wipe-test-tenants", {"tenant_ids": [p.espace], "safety_client_prefixes": ["canary"], "include_orphans": False})
             ef.api_signee(compte, "POST", "/api/hub/users/sync", {"hub_user_id": p.hub_user_id, "email": p.email, "deleted": True, "cause": "compte_efface"})
@@ -119,6 +131,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (NonAbouti, KeyError, ValueError, OSError) as e:
+    except (NonAbouti, ap.NonAbouti, KeyError, ValueError, OSError) as e:
         print(f"NON ABOUTI : {e}")
         sys.exit(2)

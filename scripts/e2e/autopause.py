@@ -25,6 +25,7 @@ ap.add_argument("--keep", action="store_true")
 a = ap.parse_args()
 STAMP = str(int(time.time()))[-7:]
 WS = f"apessai{STAMP}"
+PROPRIETAIRE = None  # une autre épreuve peut choisir à qui l'espace appartient
 WS_CLIENT = f"apclient{STAMP}"  # hors de la portée du staging (apessai*) : un espace « client »
 SPACES = {}  # espace -> api_key
 KUBECTL = os.path.expanduser("~/.local/opt/k8s/kubectl")
@@ -139,7 +140,7 @@ def status(seq):
 
 
 def prepare():
-    owner = f"ap-{STAMP}@e2e.veridian.site"
+    owner = PROPRIETAIRE or f"ap-{STAMP}@e2e.veridian.site"
     global KEY
     r = cli("provision", WS, "--email", owner, "--owner-hub-user-id", str(uuid.uuid5(uuid.NAMESPACE_URL, owner)))
     KEY = r.get("api_key") or (r.get("data") or {}).get("api_key")

@@ -29,4 +29,4 @@ en empreintes dans `veridian_refus_societe` (V119) ; si la copie échoue, rien n
 - **Rendus** à son espace par le chef toutes les 5 minutes, et par « Lancer » avant d'activer la boîte. Un refus levé par une personne ne revient pas.
 
 **Code** : `internal/veridian/refussociete` (règles), son `module` (branchement), `internal/veridian/effacement` (règles, traces, preuve), `internal/service/veridian_effacement.go` (ordre), `internal/http/veridian_effacement.go`.
-**Preuves** : `scripts/e2e/effacement.py` en préproduction (deux sortes de base, recompte indépendant, voisin témoin aux mêmes adresses), `sharedspace/boot/effacement_immediat_test.go` (vraies bases, arrêt en route, voisin), `effacement_test.go`.
+**Preuves** : `scripts/e2e/refus-survivent.py` en préproduction (compte effacé, société revenue, vraie séquence vers le puits : seul le prospect qui n'a rien demandé la reçoit), `scripts/e2e/effacement.py` en préproduction (deux sortes de base, recompte indépendant, voisin témoin aux mêmes adresses), `sharedspace/boot/effacement_immediat_test.go` (vraies bases, arrêt en route, voisin), `effacement_test.go`.
