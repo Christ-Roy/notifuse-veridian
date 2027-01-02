@@ -43,3 +43,14 @@ la session du Hub était ouverte, et la personne était reconnectée aussitôt. 
 
 ## À faire ensuite
 Fermer `issue-magic-link` et `auto-login` pour les humains, une fois le Hub bascule sur `/veridian/oidc/start`.
+
+## Quand la connexion n'aboutit pas (02/01/2027)
+
+Du 11/12/2026 au 02/01/2027, toute personne dont le compte Mail n'était pas encore relié recevait une erreur : la recherche par adresse comparait un UUID à
+une chaîne vide. Les essais employaient un faux magasin ; `comptes_pg_test.go` joue maintenant les requêtes et le rattachement sur une vraie base.
+
+Le rattachement par adresse : seulement si le Hub atteste l'adresse ET si le compte n'a aucun lien. Jamais un lien remplacé. Deux comptes à la casse près,
+compte supprimé, compte d'une autre personne : refus dit en clair, rien n'est écrit. Connexions simultanées : un seul lien, la même personne entre.
+
+Chaque échec écrit une ligne `event=connexion_hub_echec` (`refus.go`) : `raison` (`panne`, `sans_compte`, `non_prouvee`, `supprime`, `autre_personne`,
+`ambigu`), `espaces` gênés, `hub_user_id`. Jamais une adresse. `all-cron/notifuse/connexions-hub` la lit toutes les dix minutes et alerte.
