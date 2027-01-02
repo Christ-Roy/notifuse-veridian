@@ -70,6 +70,7 @@ var Reserved = map[int]string{
 	115: "Partage",  // fiche 128 : bail, retour et résidu d'un déplacement
 	116: "Refus",    // fiche 136 : empreinte d'un refus, gardée après l'effacement du contact
 	117: "Corbeil",  // fiche 137 : corbeille des contacts et des campagnes
+	118: "Corbeil",  // fiche 137 : la marque de restauration, portée par la ligne
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une

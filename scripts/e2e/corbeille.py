@@ -123,7 +123,8 @@ if __name__ == "__main__":
             v = os.environ.get(f"NOTIFUSE_E2E_{nom}") or jeton_admin_hub._lire(f"NOTIFUSE_E2E_STAGING_{nom}", jeton_admin_hub.CREDS)
             if v:
                 os.environ[f"NOTIFUSE_E2E_{nom}"] = v
-        jouer(True)
+        if "--base-a-lui" not in sys.argv:  # la production n'a aujourd'hui que des bases à part
+            jouer(True)
         jouer(False)
         print("VERDICT", "FAUX : " + " ; ".join(sr.faux) if sr.faux else "VRAI")
         sys.exit(1 if sr.faux else 0)

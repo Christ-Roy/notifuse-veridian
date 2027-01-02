@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -271,4 +273,28 @@ func TestBasePartagee_AuHasard(t *testing.T) {
 	for i := 0; i < connexions; i++ { // et toutes resservent
 		require.NoError(t, espace(fmt.Sprintf("apres-%d", i)).QueryRow(`SELECT 1`).Scan(new(int)))
 	}
+}
+
+// Une requête d'espace qui change un réglage de session marche sur une base dédiée et échoue sur la base partagée : effacer un contact rendait
+// une erreur 500 en préproduction (02/01/2027), les essais ne jouant que la base dédiée. Ces fichiers-ci ne parlent jamais par la porte.
+func TestAucunReglageDeSessionDansLeCodeDesEspaces(t *testing.T) {
+	permisDans := map[string]bool{"migrations/veridian/shared.go": true, "veridian/tenantdb/refuse.go": true, "veridian/sharedschema/role_ferme.go": true,
+		"veridian/sharedmove/espace_tx.go": true}
+	vus := 0
+	racine := filepath.Join("..", "..")
+	require.NoError(t, filepath.WalkDir(racine, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(p)
+		if err != nil || !strings.Contains(string(src), "set_config") {
+			return err
+		}
+		rel, err := filepath.Rel(racine, p)
+		require.NoError(t, err)
+		vus++
+		require.True(t, permisDans[filepath.ToSlash(rel)], "%s emploie set_config : refusé sur la base partagée", rel)
+		return nil
+	}))
+	require.GreaterOrEqual(t, vus, 2, "le contrôle ne voit plus les fichiers")
 }

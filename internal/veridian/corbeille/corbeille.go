@@ -56,9 +56,6 @@ func transaction(ctx context.Context, db *sql.DB, f func(tx *sql.Tx) error) erro
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT set_config('veridian.corbeille', 'on', true)`); err != nil {
-		return err
-	}
 	if err := f(tx); err != nil {
 		return err
 	}
@@ -167,6 +164,10 @@ func Restaurer(ctx context.Context, db *sql.DB, id, par string) (Entree, error) 
 		if err := json.Unmarshal(brut, &contenu); err != nil {
 			return err
 		}
+		// La marque tait la chronologie de cette adresse pendant que ses lignes reviennent (V118) : rien ne réinscrit personne. Retirée plus bas.
+		if _, err := tx.ExecContext(ctx, `UPDATE veridian_corbeille SET en_cours = true WHERE id = $1`, id); err != nil {
+			return err
+		}
 		if e.Genre == Campagne {
 			err = remettreCampagne(ctx, tx, contenu)
 		} else {
@@ -175,7 +176,7 @@ func Restaurer(ctx context.Context, db *sql.DB, id, par string) (Entree, error) 
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE veridian_corbeille SET restaure_le = now(), restaure_par = $2, contenu = '{}' WHERE id = $1`, id, par)
+		_, err = tx.ExecContext(ctx, `UPDATE veridian_corbeille SET en_cours = false, restaure_le = now(), restaure_par = $2, contenu = '{}' WHERE id = $1`, id, par)
 		return err
 	})
 	return e, err

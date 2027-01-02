@@ -268,3 +268,30 @@ func TestCorbeille_RoutesEtDroits(t *testing.T) {
 		require.Equal(t, c.veut, code, "%s : %v", c.quoi, v)
 	}
 }
+
+// La marque de restauration ne sert que dans sa transaction : jamais posée après coup, et une restauration arrêtée en route la rend avec le reste.
+// Hors restauration, la chronologie s'écrit normalement, même pour une adresse qui dort dans la corbeille.
+func TestCorbeille_LaMarqueNeSortPasDeLaTransaction(t *testing.T) {
+	b := monter(t)
+	b.remplir()
+	ctx := context.Background()
+	require.NoError(t, b.contacts.DeleteContact(ctx, ws, mail))
+	l, err := corbeille.Liste(ctx, b.db, corbeille.Contact, "", 0)
+	require.NoError(t, err)
+	b.exec(`INSERT INTO contacts (email) VALUES ($1)`, mail)
+	require.NotZero(t, b.nombre(`SELECT count(*) FROM contact_timeline WHERE email = $1`, mail), "recréée à la main, l'adresse a sa chronologie")
+	b.exec(`DELETE FROM contact_timeline WHERE email = $1`, mail)
+	b.exec(`DELETE FROM contacts WHERE email = $1`, mail)
+
+	// Arrêt en route : une contrainte refuse la dernière écriture.
+	b.exec(`ALTER TABLE veridian_corbeille ADD CONSTRAINT arret CHECK (restaure_le IS NULL)`)
+	_, err = corbeille.Restaurer(ctx, b.db, l[0].ID, "u")
+	require.Error(t, err)
+	require.Zero(t, b.nombre(`SELECT count(*) FROM veridian_corbeille WHERE en_cours`))
+	require.Zero(t, b.nombre(`SELECT count(*) FROM contacts WHERE email = $1`, mail), "rien n'est revenu à moitié")
+	b.exec(`ALTER TABLE veridian_corbeille DROP CONSTRAINT arret`)
+	_, err = corbeille.Restaurer(ctx, b.db, l[0].ID, "u")
+	require.NoError(t, err)
+	require.Zero(t, b.nombre(`SELECT count(*) FROM veridian_corbeille WHERE en_cours`))
+	require.Equal(t, 1, b.nombre(`SELECT count(*) FROM contacts WHERE email = $1`, mail))
+}
