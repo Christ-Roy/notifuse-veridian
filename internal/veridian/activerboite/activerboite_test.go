@@ -35,6 +35,7 @@ const (
 
 // memoire : un espace relu et réécrit en JSON, comme en base.
 type memoire struct {
+	heure     time.Time // l'heure vue par la route ; zéro : maintenant
 	brut      []byte
 	ecritures int
 }
@@ -111,7 +112,12 @@ func monter(t *testing.T) (*sql.DB, *memoire, func(tenant, personne, boite strin
 	require.NoError(t, m.Update(context.Background(), w))
 	m.ecritures = 0
 	mux := http.NewServeMux()
-	Mount(mux, &Handler{DB: db, Repo: m, Releves: releves{}, Log: logger.NewLoggerWithLevel("error")}, secret)
+	Mount(mux, &Handler{DB: db, Repo: m, Releves: releves{}, Log: logger.NewLoggerWithLevel("error"), Horloge: func() time.Time {
+		if m.heure.IsZero() {
+			return time.Now()
+		}
+		return m.heure
+	}}, secret)
 	return db, m, func(tenant, personne, boite string) (int, Reponse, string) {
 		corps := `{"hub_tenant_id":"` + tenant + `","hub_user_id":"` + personne + `","integration_id":"` + boite + `"}`
 		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
@@ -134,8 +140,14 @@ func monter(t *testing.T) (*sql.DB, *memoire, func(tenant, personne, boite strin
 
 func TestActiver_LaBoiteAfficheeEtElleSeule(t *testing.T) {
 	_, m, lancer := monter(t)
+	paris, err := time.LoadLocation("Europe/Paris")
+	require.NoError(t, err)
+	m.heure = time.Date(2027, 1, 2, 9, 30, 8, 0, paris) // un samedi
 	code, rep, _ := lancer(tenant, patron, "neuve")
 	require.Equal(t, 200, code)
+	require.False(t, rep.Ouverte)
+	require.Equal(t, "2027-01-04T09:00:00+01:00", rep.PremierEnvoi.Format(time.RFC3339), "lancée un samedi, elle écrit à partir du lundi")
+	rep.PremierEnvoi = time.Time{}
 	trente := 30
 	require.Equal(t, Reponse{IntegrationID: "neuve", Adresse: "neuve@client.fr", Usage: "commercial", LimiteJour: &trente,
 		Fenetre: Fenetre{Debut: "09:00", Fin: "18:00", Jours: []int{1, 2, 3, 4, 5}, Fuseau: "Europe/Paris"}}, rep)
@@ -152,7 +164,8 @@ func TestActiver_LaBoiteAfficheeEtElleSeule(t *testing.T) {
 	code, encore, _ := lancer(tenant, patron, "neuve")
 	require.Equal(t, 200, code)
 	require.True(t, encore.DejaActive)
-	encore.DejaActive = false
+	require.Equal(t, "2027-01-04T09:00:00+01:00", encore.PremierEnvoi.Format(time.RFC3339))
+	encore.DejaActive, encore.PremierEnvoi = false, time.Time{}
 	require.Equal(t, rep, encore)
 	require.Equal(t, 1, m.ecritures)
 }
@@ -236,4 +249,32 @@ func TestActiver_DoubleClic(t *testing.T) {
 	}
 	require.Equal(t, 1, premiers)
 	require.Equal(t, 1, m.ecritures)
+}
+
+// L'instant annoncé est celui du moteur : soir, week-end, veille du changement d'heure, heures de l'espace, et aucune heure réglée.
+func TestOuverture(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	require.NoError(t, err)
+	bureau := &domain.VeridianSendingWindow{Days: []int{1, 2, 3, 4, 5}, StartHour: 9, EndHour: 18}
+	for _, c := range []struct {
+		nom, quand, attendu string
+		boite, espace       *domain.VeridianSendingWindow
+		ouverte             bool
+	}{
+		{"en pleine journée", "2027-01-05T10:15:00", "2027-01-05T10:15:00+01:00", bureau, nil, true},
+		{"avant l'ouverture", "2027-01-05T07:00:00", "2027-01-05T09:00:00+01:00", bureau, nil, false},
+		{"le soir", "2027-01-05T18:00:00", "2027-01-06T09:00:00+01:00", bureau, nil, false},
+		{"vendredi soir, le changement d'heure tombe dimanche", "2027-03-26T19:00:00", "2027-03-29T09:00:00+02:00", bureau, nil, false},
+		{"la boîte passe avant l'espace", "2027-01-02T12:00:00", "2027-01-04T09:00:00+01:00", bureau, &domain.VeridianSendingWindow{EndHour: 24}, false},
+		{"heures de l'espace", "2027-01-02T08:00:00", "2027-01-02T10:30:00+01:00", nil, &domain.VeridianSendingWindow{StartHour: 10, StartMinute: 30, EndHour: 12}, false},
+		{"aucune heure", "2027-01-02T03:00:00", "2027-01-02T03:00:00+01:00", nil, nil, true},
+	} {
+		quand, err := time.ParseInLocation("2006-01-02T15:04:05", c.quand, paris)
+		require.NoError(t, err)
+		w := &domain.Workspace{}
+		w.Settings.Timezone, w.Settings.VeridianSendingWindow = "Europe/Paris", c.espace
+		ouverte, premier := ouverture(w, &domain.EmailProvider{VeridianSendingWindow: c.boite}, quand.UTC())
+		require.Equal(t, c.ouverte, ouverte, c.nom)
+		require.Equal(t, c.attendu, premier.Format(time.RFC3339), c.nom)
+	}
 }

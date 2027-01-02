@@ -56,6 +56,14 @@ type Handler struct {
 	// Releves : la dernière relève de chaque boîte de l'espace. Sans lecture des réponses, pas de lancement (parente, 01/01/2027).
 	Releves domain.VeridianInboxSyncReader
 	Log     logger.Logger
+	Horloge func() time.Time // nil : l'heure du système
+}
+
+func (h *Handler) maintenant() time.Time {
+	if h.Horloge != nil {
+		return h.Horloge()
+	}
+	return time.Now()
 }
 
 type demande struct {
@@ -80,6 +88,10 @@ type Reponse struct {
 	Fenetre       Fenetre `json:"fenetre"`
 	LimiteJour    *int    `json:"limite_jour"` // null : aucune limite du jour sur cette boîte
 	DejaActive    bool    `json:"deja_active"`
+	// Ouverte : les heures d'envoi sont ouvertes à cet instant. PremierEnvoi : l'instant à partir duquel un mail peut partir, maintenant si c'est
+	// ouvert, sinon la prochaine ouverture, celle que le moteur d'envoi calcule. Après une ouverture, les départs s'étalent.
+	Ouverte      bool      `json:"ouverte"`
+	PremierEnvoi time.Time `json:"premier_envoi_a_partir_de"`
 }
 
 type refus struct {
@@ -204,6 +216,7 @@ func (h *Handler) Activer(ctx context.Context, tenant, personne, boite string) (
 	}
 	rep := &Reponse{IntegrationID: boite, Usage: domain.VeridianProfileUsageCommercial, Fenetre: fenetre, DejaActive: deja}
 	p := espace.GetIntegrationByID(boite).EmailProvider
+	rep.Ouverte, rep.PremierEnvoi = ouverture(espace, &p, h.maintenant())
 	for i, s := range p.Senders {
 		if i == 0 || s.IsDefault {
 			rep.Adresse = s.Email
@@ -213,6 +226,20 @@ func (h *Handler) Activer(ctx context.Context, tenant, personne, boite string) (
 		rep.LimiteJour = &n
 	}
 	return rep, ws, nil
+}
+
+// ouverture dit si les heures d'envoi sont ouvertes, et l'instant du premier envoi possible dans le fuseau de la fenêtre. Même calcul que le moteur
+// (NextOpening) : deux calculs finiraient par promettre à la personne un autre jour que celui où ses mails partent.
+func ouverture(espace *domain.Workspace, p *domain.EmailProvider, t time.Time) (bool, time.Time) {
+	w := p.VeridianSendingWindow
+	if !w.IsValid() {
+		w = espace.Settings.VeridianSendingWindow
+	}
+	if w == nil {
+		w = &domain.VeridianSendingWindow{} // aucune heure : toujours ouvert
+	}
+	tz := espace.Settings.Timezone
+	return w.IsWithinWindow(t, tz), w.NextOpening(t, tz).In(w.Location(tz)).Truncate(time.Second)
 }
 
 // heures rend la fenêtre d'envoi de la boîte, celle de l'espace à défaut. Aucune des deux : du lundi au vendredi, de 9 h à 18 h, posées sur la
