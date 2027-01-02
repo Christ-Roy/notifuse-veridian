@@ -65,7 +65,8 @@ def poser(email, valeur):
 
 
 def autres(email):
-    return sql("select md5(string_agg(id||coalesce(hub_user_id::text,'-'), ',' order by id)), count(*) from users where type='user' and email<>:'e';", e=email)[0]
+    """{compte: lien} de tous les autres. Comparé compte par compte : en préproduction, d'autres batteries en créent et en suppriment au même moment."""
+    return {c: h for c, h in sql("select id, coalesce(hub_user_id::text,'') from users where type='user' and email<>:'e';", e=email)}
 
 
 def naviguer(cas, session, espace, dossier):
@@ -158,7 +159,10 @@ def eprouver(email, espace, ouvrir_session, dossier):
         poser(email, "")
         dire(naviguer("entree", session, espace, dossier), "2. compte sans lien : la personne entre dans son espace")
         dire(lien(email) == origine, "2. le lien posé est celui de cette personne")
-        dire(autres(email) == avant, "3. aucun autre compte n'a bougé")
+        apres = autres(email)
+        bouges = [c for c in avant if c in apres and apres[c] != avant[c]]
+        print(f"    {len(avant)} autres comptes avant, {len(set(apres) - set(avant))} créé(s) et {len(set(avant) - set(apres))} supprimé(s) par d'autres entre-temps")
+        dire(len(avant) > 0 and not bouges, "3. aucun autre compte n'a changé de lien" + (" : " + ", ".join(bouges) if bouges else ""))
     except (NonAbouti, subprocess.TimeoutExpired, OSError, ValueError) as e:
         print("NON ABOUTI :", str(e)[:250])
         return 2
