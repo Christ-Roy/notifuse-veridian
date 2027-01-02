@@ -47,7 +47,7 @@ def main():
         return 2
     for n in range(1, a.personnes + 1):
         avant, i = int(sql(a.espace, lu)), uuid.uuid4().hex
-        contact = f"reponse-{i[:10]}@exemple.test"
+        contact = f"reponse@entreprise-{i[:10]}.test"  # une entreprise par réponse : le compte les distingue par le domaine
         sql(a.espace, f"""INSERT INTO veridian_mail_message (id, workspace_id, direction, kind, message_id, thread_id, contact_email, from_addr, subject,
             received_at, occurred_at, link, dedup_key, interest_label, interest_at) VALUES ('{i}', '{a.espace}', 'in', 'reply_human', '<{i}@exemple.test>',
             't_{i}', '{contact}', '{contact}', 'Re: essai fiche 122', now(), now(), '{{"automation_id":"{a.sequence}"}}', 'mid:{i}', '{a.label}', now())""")

@@ -78,14 +78,14 @@ def run():
     reveiller()
     ap.wait(lambda: ap.sent_count("coupee") >= CONTACTS, 300)
     ap.case("passage au payant : le reste part", ap.sent_count("coupee") == CONTACTS, f"{ap.sent_count('coupee')} envois")
-    a, b, d = ap.mails("coupee", "a", 3)
+    a, b, d = (f"contact@entreprise-{n}-{ap.STAMP}.test" for n in "abd")
     for contact, label in ((a, "rdv"), (a, "devis"), (b, "achat"), (d, "info")):
         reponse(contact, label)
     time.sleep(75)
     ap.case("en payant, le Hub n'est pas prévenu", annonce() == 0, annonce())
     plan("free")
     ap.wait(lambda: annonce() > 0, 180)
-    ap.case("retour au gratuit : le Hub a accepté 2 personnes (3 réponses, plus une simple question)", annonce() == 2, annonce())
+    ap.case("retour au gratuit : le Hub a accepté 2 entreprises (3 réponses, plus une simple question)", annonce() == 2, annonce())
 
 
 def main():

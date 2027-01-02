@@ -15,7 +15,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/queue"
@@ -24,9 +27,10 @@ import (
 const (
 	// MaxCap : borne haute du réglage, la même que ONBOARDING_ENVOIS_JOUR au Hub.
 	MaxCap = 200
-	// interested : achat, rendez-vous, devis, la définition de la vue « Chauds » de la console (HOT_LABELS).
-	interested = `'achat', 'rdv', 'devis'`
 )
+
+// interested : achat, rendez-vous, devis, la définition de la vue « Chauds » de la console (HOT_LABELS).
+var interested = []string{"achat", "rdv", "devis"}
 
 // Connector ouvre la base d'un espace.
 type Connector interface {
@@ -223,37 +227,66 @@ func (s *Store) Set(ctx context.Context, ws, automationID string, n int, by stri
 	return err
 }
 
-// Due : une séquence dont le total de personnes intéressées dépasse ce que le Hub a accepté.
+// Due : une séquence dont le total d'entreprises intéressées dépasse ce que le Hub a accepté.
 type Due struct {
 	AutomationID string
 	Compte       int
 	At           time.Time // quand la dernière réponse a été classée
 }
 
-// Due rend les totaux à annoncer. Des personnes, pas des messages : trois réponses de la même comptent pour une.
+// Due rend les totaux à annoncer : des entreprises, ni des messages ni des collègues (compterEntreprises). La fiche est celle de la personne
+// CONTACTÉE, retrouvée par le mail auquel elle répond ; à défaut, celle de l'adresse qui a écrit.
 func (s *Store) Due(ctx context.Context, ws string) ([]Due, error) {
 	db, err := s.WS.GetConnection(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT c.automation_id, m.n, m.at FROM veridian_automation_daily_cap c
-		CROSS JOIN LATERAL (SELECT count(DISTINCT lower(contact_email)) AS n, max(interest_at) AS at FROM veridian_mail_message
-			WHERE direction = 'in' AND interest_label IN (`+interested+`) AND duplicate_of IS NULL AND contact_email <> ''
-			AND link->>'automation_id' = c.automation_id) m
-		WHERE m.n > c.hub_compte ORDER BY c.automation_id`)
+	rows, err := db.QueryContext(ctx, `SELECT c.automation_id, c.hub_compte, lower(COALESCE(h.contact_email, m.contact_email)), m.interest_at,
+			concat_ws('|', k.custom_json_1->>'siren', k.custom_json_2->>'siren', k.custom_json_3->>'siren', k.custom_json_4->>'siren', k.custom_json_5->>'siren',
+				k.custom_json_1->>'siret', k.external_id)
+		FROM veridian_automation_daily_cap c
+		JOIN veridian_mail_message m ON m.link->>'automation_id' = c.automation_id
+		LEFT JOIN message_history h ON h.id = m.link->>'sent_message_id'
+		LEFT JOIN contacts k ON k.email = lower(COALESCE(h.contact_email, m.contact_email))
+		WHERE m.direction = 'in' AND m.interest_label = ANY($1) AND m.duplicate_of IS NULL AND m.contact_email <> ''
+		ORDER BY c.automation_id`, pq.Array(interested))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var out []Due
+	var rs []interessee
+	annonce := 0
+	clore := func() {
+		if n := len(out); n > 0 {
+			if out[n-1].Compte = compterEntreprises(rs); out[n-1].Compte <= annonce {
+				out = out[:n-1] // le Hub le sait déjà
+			}
+		}
+		rs = nil
+	}
+	courante := ""
 	for rows.Next() {
-		var d Due
-		if err := rows.Scan(&d.AutomationID, &d.Compte, &d.At); err != nil {
+		var id, adresse, reperes string
+		var deja int
+		var at sql.NullTime
+		if err := rows.Scan(&id, &deja, &adresse, &at, &reperes); err != nil {
 			return nil, err
 		}
-		out = append(out, d)
+		if len(rs) == 0 || id != courante {
+			clore()
+			out, courante, annonce = append(out, Due{AutomationID: id}), id, deja
+		}
+		rs = append(rs, interessee{Adresse: adresse, Reperes: strings.Split(reperes, "|")})
+		if d := &out[len(out)-1]; at.Time.After(d.At) {
+			d.At = at.Time
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	clore()
+	return out, nil
 }
 
 // Accepted note le total que le Hub vient d'accepter ; il ne recule jamais.

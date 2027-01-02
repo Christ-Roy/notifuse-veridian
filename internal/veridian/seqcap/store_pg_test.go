@@ -174,7 +174,7 @@ func TestStore_AppliesOnlyToFreeSequenceWithSetting(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNotFound)
 }
 
-func TestDue_CountsPeopleOnce(t *testing.T) {
+func TestDue_CountsCompaniesOnce(t *testing.T) {
 	db, ctx := workspaceDB(t), context.Background()
 	s := &Store{WS: oneDB{db}, Plans: &planFixe{plan: "free"}}
 	n := 0
@@ -196,7 +196,8 @@ func TestDue_CountsPeopleOnce(t *testing.T) {
 
 	require.NoError(t, s.Set(ctx, "ws", "seq", 30, "hub"))
 	recu("A@x.fr", "devis", "seq")
-	recu("b@x.fr", "achat", "seq")
+	recu("collegue@x.fr", "achat", "seq")
+	recu("b@y.fr", "achat", "seq")
 	recu("c@x.fr", "info", "seq")
 	recu("d@x.fr", "pas_interesse", "seq")
 	recu("e@x.fr", "", "seq")
@@ -205,7 +206,7 @@ func TestDue_CountsPeopleOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 	assert.Equal(t, "seq", due[0].AutomationID)
-	assert.Equal(t, 2, due[0].Compte, "a (deux réponses) et b")
+	assert.Equal(t, 2, due[0].Compte, "a (deux réponses) et son collègue font une entreprise, b une autre")
 	assert.False(t, due[0].At.IsZero())
 
 	require.NoError(t, s.Accepted(ctx, "ws", "seq", 2))
@@ -214,11 +215,37 @@ func TestDue_CountsPeopleOnce(t *testing.T) {
 	due, err = s.Due(ctx, "ws")
 	require.NoError(t, err)
 	assert.Empty(t, due, "accepté : ni un retard ni un changement de plafond ne le fait repartir")
-	recu("g@x.fr", "rdv", "seq")
+	recu("g@z.fr", "rdv", "seq")
 	due, err = s.Due(ctx, "ws")
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 	assert.Equal(t, 3, due[0].Compte)
+	require.NoError(t, s.Accepted(ctx, "ws", "seq", 3))
+
+	// Le SIREN de la fiche passe avant le domaine : même domaine, autre entreprise. Et c'est la fiche CONTACTÉE qui compte, même si la réponse
+	// vient d'une autre adresse.
+	_, err = db.Exec(`INSERT INTO contacts (email, custom_json_1) VALUES ('h@x.fr', '{"siren":"123456789"}'), ('a@x.fr', '{"siren":"987654321"}')`)
+	require.NoError(t, err)
+	recu("h@x.fr", "rdv", "seq")
+	envoi(t, db, "vers-h", "seq", jour.Start.Add(time.Hour), false)
+	_, err = db.Exec(`UPDATE message_history SET contact_email = 'h@x.fr' WHERE id = 'vers-h'`)
+	require.NoError(t, err)
+	recu("perso@gmail.com", "rdv", "seq")
+	_, err = db.Exec(`UPDATE veridian_mail_message SET link = link || '{"sent_message_id":"vers-h"}' WHERE contact_email = 'perso@gmail.com'`)
+	require.NoError(t, err)
+	due, err = s.Due(ctx, "ws")
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	assert.Equal(t, 4, due[0].Compte, "x.fr porte deux SIREN ; la réponse depuis gmail est celle de h")
+
+	// Deux séquences : chacune son compte, et celle qui n'a rien de neuf se tait.
+	require.NoError(t, s.Accepted(ctx, "ws", "seq", 4))
+	require.NoError(t, s.Set(ctx, "ws", "autre", 30, "hub"))
+	due, err = s.Due(ctx, "ws")
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	assert.Equal(t, "autre", due[0].AutomationID)
+	assert.Equal(t, 1, due[0].Compte)
 }
 
 // Fin d'abonnement : le plafond revient seul, et les envois faits le jour même en payant comptent.

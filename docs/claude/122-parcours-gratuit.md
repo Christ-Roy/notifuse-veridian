@@ -27,8 +27,11 @@ provisionné ne sont jamais freinés. C'est la seule limite d'envoi liée au gra
 ## `reponse.interessee`
 
 - Vers `HUB_WEBHOOK_URL`, HMAC des événements `tenant.*` (fiche 46). `data` = `automation_id`, `compte`. Jamais d'adresse, d'objet ni de texte.
-- `compte` = total de PERSONNES dont une réponse est classée achat, rdv ou devis (vue « Chauds ») : le Hub garde le plus grand, un doublon ou un
+- `compte` = total d'ENTREPRISES dont une réponse est classée achat, rdv ou devis (vue « Chauds ») : le Hub garde le plus grand, un doublon ou un
   retard ne fausse rien. Même total = même `event_id`.
+- **Une entreprise** (`seqcap/entreprises.go`, 02/01/2027) = le SIREN de la fiche contactée (`siren` ou `siret` à l'import, rangé dans
+  `custom_json_1` ; `external_id` s'il en est un) ; sans SIREN, le domaine de l'adresse ; sur une messagerie partagée, l'adresse. Trois
+  collègues, ou trois messages de la même personne, comptent pour une. Une réponse venue d'une autre adresse compte pour la fiche contactée.
 - Rien n'est mis en file : le dû se recalcule toutes les 30 s (exemplaire leader) et `hub_compte` n'avance que sur un 2xx. Une panne, un
   redémarrage ou un Hub muet ne perdent rien. C'est pourquoi `EmitNow` et non `Emit`, qui abandonne après trois essais.
 - **Adresse du Hub** : `HUB_WEBHOOK_URL`, en clair dans `deploy/k8s/valeurs-*.yaml`, toujours l'adresse publique. Le 28/12, l'épreuve réelle a montré
