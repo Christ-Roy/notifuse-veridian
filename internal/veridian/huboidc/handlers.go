@@ -52,6 +52,8 @@ type Handlers struct {
 	Accounts Accounts
 	// Mint ouvre la session Notifuse habituelle pour cette adresse et rend son jeton (même chemin que le rebond).
 	Mint func(ctx context.Context, email string) (string, error)
+	// Attester garde l'adresse que le Hub vient de prouver pour ce compte (fiche 139). nil : rien n'est gardé.
+	Attester func(ctx context.Context, userID, email string)
 	// Secure : cookies Secure (https seulement).
 	Secure bool
 	Log    logger.Logger
@@ -165,6 +167,9 @@ func (h *Handlers) Callback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.failed(w, r, claims.Subject, fmt.Errorf("ouverture de session : %w", err))
 		return
+	}
+	if claims.EmailVerified && h.Attester != nil {
+		h.Attester(ctx, acc.UserID, claims.Email)
 	}
 	next := st.Next
 	if next == "" {

@@ -51,6 +51,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/adresseprouvee"
 	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/google/uuid"
@@ -440,6 +441,7 @@ func (s *veridianService) Provision(ctx context.Context, input domain.ProvisionI
 				return nil, ErrOwnerMismatch
 			}
 			s.bindProvisionOwner(ctx, ownerUserID, false, input, "provision_idempotent")
+			s.noterAdresse(ctx, ownerUserID, input.OwnerEmail, input.EmailProven)
 			input.OwnerEmail = ownerEmailReal // son adresse d'ici : celle du Hub a pu changer
 			// Owner match : regenerer magic_link + auto_login_url frais.
 			magicLink, _, mlErr := s.buildMagicLink(ctx, input.TenantID, input.OwnerEmail)
@@ -475,6 +477,7 @@ func (s *veridianService) Provision(ctx context.Context, input domain.ProvisionI
 	}
 
 	// 1. S'assurer que l'owner user existe.
+	presentee := input.OwnerEmail // celle que le Hub atteste ; notre fiche peut en porter une autre
 	if err := s.freeDeletedAddress(ctx, hubUserIDFromProvision(input), input.OwnerEmail, input.EmailProven); err != nil {
 		return nil, err
 	}
@@ -606,6 +609,7 @@ func (s *veridianService) Provision(ctx context.Context, input domain.ProvisionI
 	}
 
 	s.bindProvisionOwner(ctx, owner.ID, ownerCreated, input, "provision")
+	s.noterAdresse(ctx, owner.ID, presentee, input.EmailProven)
 
 	// 8. Generer un magic link signin (fallback : saisie code) + auto-login
 	// URL self-contained (preferred : bouton "Open Notifuse" Hub sans saisie).
@@ -2579,6 +2583,18 @@ func (s *veridianService) bindProvisionOwner(ctx context.Context, ownerID string
 		return
 	}
 	s.bindHubUserID(ctx, ownerID, hubUserIDFromProvision(input), source)
+}
+
+// noterAdresse garde l'attestation du Hub (fiche 139). Best-effort : sans elle, l'adresse ne vaut que pour elle-même, et la suivante la repose.
+func (s *veridianService) noterAdresse(ctx context.Context, userID, presentee string, attestee bool) (gardee bool) {
+	if !attestee || s.effacement == nil {
+		return false
+	}
+	err := adresseprouvee.Noter(ctx, s.effacement.DB, userID, presentee)
+	if err != nil && s.logger != nil {
+		s.logger.WithField("event", "adresse_prouvee").WithField("user_id", userID).WithField("error", err.Error()).Warn("Attestation du Hub non gardée")
+	}
+	return err == nil
 }
 
 // bindHubUserID pose le lien Hub d'un user au premier contact (§3.7). Best-effort :

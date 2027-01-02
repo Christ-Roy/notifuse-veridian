@@ -239,6 +239,7 @@ internal/veridian/refussociete/refussociete.go | `, 'opposition', unsubscribed_a
 internal/veridian/refussociete/refussociete.go | `, 'plainte', complained_at FROM message_history WHERE complained_at IS NOT NULL UNION ALL SELECT ` | refus.EmpreinteSQL(
 internal/veridian/refussociete/refussociete.go | `, CASE status WHEN 'complained' THEN 'plainte' ELSE 'opposition' END, updated_at FROM contact_lists WHERE status IN ('unsubscribed', 'complained') UNION ALL SELECT ` | refus.EmpreinteSQL(
 internal/veridian/refussociete/refussociete.go | `SELECT empreinte, motif, max(le) FROM ( SELECT empreinte, CASE motif WHEN 'plainte' THEN 'plainte' ELSE 'opposition' END AS motif, constate_le AS le FROM veridian_refus WHERE motif IN ('desinscrit', 'plainte', 'opposition') UNION ALL SELECT ` | refus.EmpreinteSQL(
+internal/veridian/refussociete/refussociete.go | `SELECT u.email, p.user_id IS NOT NULL FROM users u JOIN user_workspaces m ON m.user_id = u.id ` | adresseprouvee.JointureSQL
 internal/veridian/reservoir/detach.go | ` AND NOT ` | inQueueSQL
 internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '` | KeptAbsent
 internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL

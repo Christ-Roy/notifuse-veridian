@@ -40,7 +40,8 @@ class Personne:
         self.email, self.hub_user_id, self.espace = email, str(uuid.uuid4()), "refus" + secrets.token_hex(5)
 
     def naitre(self, compte):
-        compte._signe("espace", "POST", "/api/tenants/provision", {"tenant_id": self.espace, "owner_email": self.email, "owner_hub_user_id": self.hub_user_id, "plan": "free"})
+        compte._signe("espace", "POST", "/api/tenants/provision", {"tenant_id": self.espace, "owner_email": self.email, "owner_hub_user_id": self.hub_user_id, "plan": "free",
+                                                                         "email_proven": True})
         if base_espace.est_partage(self.espace):
             raise NonAbouti(f"{self.espace} devrait avoir sa base")
 
@@ -93,7 +94,10 @@ def jouer():
         apres.espace, apres.hub_user_id = "apessai" + secrets.token_hex(4), str(uuid.uuid5(uuid.NAMESPACE_URL, apres.email))
         nes.append(apres)
         ap.WS, ap.STAMP, ap.PROPRIETAIRE = apres.espace, apres.espace[-6:], apres.email
-        ap.prepare()
+        ap.prepare()  # comme l'administration : l'espace naît sans que le Hub atteste l'adresse
+        time.sleep(330)  # plus long qu'un passage du chef
+        case(espace(apres.espace, "SELECT count(*) FROM veridian_refus") == "0", "adresse non attestée : la société n'est pas encore reconnue")
+        apres.naitre(compte)  # le Hub l'atteste, comme à la première ouverture par la personne
         debut, rendus = time.time(), 0
         while rendus < 3 and time.time() - debut < 480:
             time.sleep(15)

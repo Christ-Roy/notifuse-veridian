@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
+	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/golang/mock/gomock"
 	"github.com/google/uuid"
@@ -35,7 +37,9 @@ func (adresseDeCleDeProvision) Matches(x interface{}) bool {
 	s, ok := x.(string)
 	return ok && strings.HasPrefix(s, "veridian-api-")
 }
-func (adresseDeCleDeProvision) String() string { return "adresse de clé de provision (veridian-api-…)" }
+func (adresseDeCleDeProvision) String() string {
+	return "adresse de clé de provision (veridian-api-…)"
+}
 
 // newVeridianService : le montage commun. La provision cherche si l'adresse de sa clé d'API est déjà prise
 // (freeProvisionAPIKeyPrefix, 25/12/2026) : par défaut elle est libre. Les essais de ce cas utilisent
@@ -3661,4 +3665,21 @@ func TestVeridianService_SoftDelete_FromHub_HasNoOrigin(t *testing.T) {
 	m.emitter.EXPECT().Emit(ctx, domain.EventTenantDeleted, "ws1", gomock.Any())
 	_, err := svc.SoftDelete(ctx, domain.SoftDeleteInput{TenantID: "ws1"})
 	require.NoError(t, err)
+}
+
+// L'attestation du Hub est gardée pour l'adresse qu'il a présentée ; sans attestation, rien ne s'écrit.
+func TestNoterAdresse_SeulementCeQueLeHubAtteste(t *testing.T) {
+	db, sm, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	svc, _ := newVeridianService(t)
+	ctx := context.Background()
+	require.False(t, svc.noterAdresse(ctx, "u", "a@societe.example", true), "effacement non configuré : sans effet")
+	svc.effacement = &effacement.Registre{DB: db}
+	sm.ExpectExec("veridian_adresse_prouvee").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.False(t, svc.noterAdresse(ctx, "u", "a@societe.example", false), "le Hub n'atteste pas : rien ne s'écrit")
+	require.True(t, svc.noterAdresse(ctx, "u", "a@societe.example", true))
+	sm.ExpectExec("veridian_adresse_prouvee").WillReturnError(errors.New("base muette"))
+	require.False(t, svc.noterAdresse(ctx, "u", "a@societe.example", true), "un échec se journalise et ne bloque pas la naissance de l'espace")
+	require.NoError(t, sm.ExpectationsWereMet())
 }

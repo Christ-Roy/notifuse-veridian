@@ -9,6 +9,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/Notifuse/notifuse/internal/veridian/adresseprouvee"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
@@ -59,6 +60,11 @@ func init() {
 						return "", err
 					}
 					return auth.Token, nil
+				},
+				Attester: func(ctx context.Context, userID, email string) {
+					if err := adresseprouvee.Noter(ctx, h.DB(), userID, email); err != nil {
+						h.Logger().WithField("error", err.Error()).Warn("huboidc: attestation de l'adresse non gardée")
+					}
 				},
 				Secure: strings.HasPrefix(base, "https://"),
 				Log:    h.Logger(),

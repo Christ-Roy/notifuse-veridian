@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/veridian/adresseprouvee"
 	"github.com/Notifuse/notifuse/internal/veridian/effacement"
 	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	"github.com/Notifuse/notifuse/internal/veridian/refussociete"
@@ -160,6 +162,13 @@ func TestRefus_SurviventAuCompte(t *testing.T) {
 
 	m.naitre(t, "avant1")
 	hub := personne("avant1", "paul@societe.example")
+	atteste := func(email string) {
+		t.Helper()
+		var id string
+		require.NoError(t, m.sys.QueryRow(`SELECT id FROM users WHERE email = $1`, email).Scan(&id))
+		require.NoError(t, adresseprouvee.Noter(ctx, m.sys, id, " "+strings.ToUpper(email)))
+	}
+	atteste("paul@societe.example")
 	for _, q := range []string{
 		`INSERT INTO lists (id, name, is_double_optin, is_public) VALUES ('l', 'l', false, false)`,
 		`INSERT INTO contacts (email) VALUES ('desinscrite@p.example'), ('opposee@p.example'), ('plaignante@p.example'), ('rebond@p.example'), ('contente@p.example')`,
@@ -191,6 +200,9 @@ func TestRefus_SurviventAuCompte(t *testing.T) {
 
 	m.naitre(t, "apres1")
 	personne("apres1", "anne@societe.example")
+	atteste("anne@societe.example")
+	m.naitre(t, "saisi1")
+	personne("saisi1", "luc@societe.example") // ouvert par l'administration, avant sa première connexion
 	m.naitre(t, "autre1")
 	personne("autre1", "paul@ailleurs.example")
 	personne("autre1", "anne2@societe.example") // invitée chez une autre société : elle n'y apporte pas les refus de la sienne
@@ -203,6 +215,17 @@ func TestRefus_SurviventAuCompte(t *testing.T) {
 	require.False(t, oppose("apres1", "contente@p.example"), "le témoin reste joignable")
 	require.False(t, oppose("apres1", "rebond@p.example"), "un rebond n'est pas un refus")
 	require.Zero(t, un(t, base("autre1"), `SELECT count(*) FROM veridian_refus`), "une autre société n'hérite de rien")
+	require.Zero(t, un(t, base("saisi1"), `SELECT count(*) FROM veridian_refus`), "adresse non attestée : rien tant que la personne n'est pas entrée")
+	atteste("luc@societe.example")
+	require.NoError(t, r.Passer(ctx))
+	require.Equal(t, 3, un(t, base("saisi1"), `SELECT count(*) FROM veridian_refus`), "entrée par le Hub, ses refus arrivent")
+	_, err = m.sys.Exec(`UPDATE users SET email = 'luc@ailleurs.example' WHERE email = 'luc@societe.example'`)
+	require.NoError(t, err)
+	require.Zero(t, un(t, m.sys, `SELECT count(*) FROM users u `+adresseprouvee.JointureSQL+` WHERE u.email = 'luc@ailleurs.example' AND p.user_id IS NOT NULL`), "une adresse changée n'est plus attestée")
+	avant := un(t, m.sys, `SELECT count(*) FROM veridian_adresse_prouvee`)
+	_, err = m.sys.Exec(`DELETE FROM users WHERE email = 'luc@ailleurs.example'`)
+	require.NoError(t, err)
+	require.Equal(t, avant-1, un(t, m.sys, `SELECT count(*) FROM veridian_adresse_prouvee`), "l'attestation part avec la personne")
 	for _, q := range []string{`INSERT INTO lists (id, name, is_double_optin, is_public) VALUES ('n', 'n', false, false)`, `INSERT INTO contacts (email) VALUES ('plaignante@p.example')`,
 		`INSERT INTO contact_lists (email, list_id, status) VALUES ('plaignante@p.example','n','active')`} {
 		_, err := base("apres1").Exec(q)

@@ -184,6 +184,25 @@ func TestCallbackConnecteLaPersonneReliee(t *testing.T) {
 	}
 }
 
+// L'adresse gardée est celle que le Hub prouve, pas celle de notre fiche ; une adresse qu'il ne prouve pas n'est pas gardée.
+func TestCallbackGardeLAdresseQueLeHubProuve(t *testing.T) {
+	for prouvee, attendu := range map[bool]string{true: "nouvelle@example.org", false: ""} {
+		e := newEnv(t)
+		vu := ""
+		e.hd.Attester = func(_ context.Context, userID, email string) { vu = email }
+		loc, cookie := e.depart(t, "next=/console/pages")
+		c := e.hub.idClaims(loc.Query().Get("nonce"))
+		c["email"], c["email_verified"] = "nouvelle@example.org", prouvee
+		e.hub.idToken = e.hub.sign(c)
+		if rec := e.retour(cookie, url.Values{"code": {"bon-code"}, "state": {loc.Query().Get("state")}}); rec.Code != http.StatusOK {
+			t.Fatalf("statut %d", rec.Code)
+		}
+		if vu != attendu {
+			t.Fatalf("prouvée=%v : gardé %q, attendu %q", prouvee, vu, attendu)
+		}
+	}
+}
+
 func TestCallbackRefusePromptNoneSansSessionSansReboucler(t *testing.T) {
 	e := newEnv(t)
 	loc, cookie := e.depart(t, "prompt=none")

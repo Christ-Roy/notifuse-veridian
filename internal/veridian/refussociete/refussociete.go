@@ -18,31 +18,37 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/adresseprouvee"
 	"github.com/Notifuse/notifuse/internal/veridian/prospect/prospectsql"
 	"github.com/Notifuse/notifuse/internal/veridian/refus"
 )
 
-// Cles rend les empreintes qui désignent la société. maison : nos comptes d'office, membres de tous les espaces.
-func Cles(espace *domain.Workspace, personnes, maison []string) []string {
+// Personne : un propriétaire de l'espace. Prouvee : le Hub a attesté cette adresse-là.
+type Personne struct {
+	Email   string
+	Prouvee bool
+}
+
+// Cles rend les empreintes qui désignent la société. Une adresse non attestée ne désigne qu'elle-même, jamais son domaine : mal saisie par
+// l'administration, elle désignerait une autre société. maison : nos comptes d'office, membres de tous les espaces.
+func Cles(espace *domain.Workspace, personnes []Personne, maison []string) []string {
 	exclus, vues := map[string]bool{}, map[string]bool{}
 	for _, m := range maison {
 		exclus[strings.ToLower(strings.TrimSpace(m))] = true
 	}
-	ajouter := func(adresse string, personne bool) {
+	ajouter := func(adresse string, prouvee bool) {
 		a := strings.ToLower(strings.TrimSpace(adresse))
 		i := strings.LastIndex(a, "@")
 		if i <= 0 || i == len(a)-1 || exclus[a] || aNous(a[i+1:]) {
 			return
 		}
-		if personne {
-			vues[empreinte("adresse:"+a)] = true
-		}
-		if !partage(a[i+1:]) {
+		vues[empreinte("adresse:"+a)] = true
+		if prouvee && !partage(a[i+1:]) {
 			vues[empreinte("domaine:"+a[i+1:])] = true
 		}
 	}
 	for _, p := range personnes {
-		ajouter(p, true)
+		ajouter(p.Email, p.Prouvee)
 	}
 	if espace != nil {
 		for i := range espace.Integrations {
@@ -62,7 +68,7 @@ func Cles(espace *domain.Workspace, personnes, maison []string) []string {
 var domainesVerifies = map[string]bool{"smtp.gmail.com": true, domain.VeridianHubGmailHost: true, "smtp.office365.com": true, "smtp-mail.outlook.com": true}
 
 // adresseProuvee rend l'adresse de la boîte d'envoi quand son fournisseur l'a authentifiée, rien sinon : un expéditeur se déclare librement, et une
-// société ne se reconnaît pas à ce que quelqu'un déclare. L'adresse d'une personne, elle, est prouvée par le Hub.
+// société ne se reconnaît pas à ce que quelqu'un déclare.
 func adresseProuvee(p *domain.EmailProvider) string {
 	if p.Kind != domain.EmailProviderKindSMTP || p.SMTP == nil || p.VeridianTransportVerifiedAt == nil ||
 		!domainesVerifies[strings.TrimSuffix(strings.ToLower(strings.TrimSpace(p.SMTP.Host)), ".")] {
@@ -101,11 +107,22 @@ func partage(d string) bool {
 }
 
 // personnes : les propriétaires de l'espace, gelés compris (le gel garde l'appartenance). Un membre invité (un prestataire, une agence) n'y apporte pas les refus de sa propre société.
-func personnes(ctx context.Context, systeme *sql.DB, ws string) ([]string, error) {
-	var out []string
-	err := systeme.QueryRowContext(ctx, `SELECT COALESCE(array_agg(u.email ORDER BY u.email), '{}') FROM users u JOIN user_workspaces m ON m.user_id = u.id
-		WHERE u.type = 'user' AND m.workspace_id = $1 AND m.role = 'owner'`, ws).Scan(pq.Array(&out))
-	return out, err
+func personnes(ctx context.Context, systeme *sql.DB, ws string) ([]Personne, error) {
+	rows, err := systeme.QueryContext(ctx, `SELECT u.email, p.user_id IS NOT NULL FROM users u JOIN user_workspaces m ON m.user_id = u.id
+		`+adresseprouvee.JointureSQL+` WHERE u.type = 'user' AND m.workspace_id = $1 AND m.role = 'owner' ORDER BY u.email`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Personne
+	for rows.Next() {
+		var p Personne
+		if err := rows.Scan(&p.Email, &p.Prouvee); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 // refusSQL : qui a dit non dans cet espace, en empreintes. Une désinscription vaut pour la société entière : ses listes n'existent plus, et la

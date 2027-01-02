@@ -72,6 +72,7 @@ var Reserved = map[int]string{
 	117: "Corbeil",  // fiche 137 : corbeille des contacts et des campagnes
 	118: "Corbeil",  // fiche 137 : la marque de restauration, portée par la ligne
 	119: "RefSoc",   // fiche 139 : refus des prospects après effacement du compte
+	120: "Adresse",  // fiche 139 : adresse attestée par le Hub, en empreinte
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une
