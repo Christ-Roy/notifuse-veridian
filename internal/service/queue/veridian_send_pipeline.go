@@ -185,7 +185,7 @@ func (p *veridianSendPipeline) Select(sc *SendContext) bool {
 		// ont ete evaluees) et la decision est journalisee selon le niveau du workspace.
 		// 25/12/2026 : une attente de débit prend le créneau suivant de son échelle (veridian_wake_ladder.go), au lieu
 		// de se réveiller avec toutes les autres au prochain jeton.
-		delay := w.veridianWakeLadder().next(selection.WaitKey, time.Now(), selection.RetryDelay, selection.WaitStep)
+		delay := w.veridianWakeLadder().nextFor(workspace.ID, selection.WaitKey, entry.ID, time.Now(), selection.RetryDelay, selection.WaitStep)
 		w.veridianDeferEntry(workspace, entry, veridianDeferral{
 			Reason:  selection.Reason,
 			Detail:  selection.ReasonDetail,

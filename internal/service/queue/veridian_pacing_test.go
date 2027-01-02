@@ -217,3 +217,21 @@ func TestVeridianPacer_BlockCarriesItsStep(t *testing.T) {
 	key, _ := veridianWaitKey("nord", &v)
 	assert.Equal(t, "nord|pacing|", key[:len("nord|pacing|")])
 }
+
+// Plan lu quand un seul mail était en file : le suivant, arrivé entre-temps, attend son tour si la relecture est ouverte à l'espace. Fermée,
+// le calcul d'avant tient à l'identique.
+func TestVeridianPacer_MailTheStalePlanDidNotCount(t *testing.T) {
+	for reglage, attend := range map[string]bool{"": false, "autre": false, "ws-1": true, "on": true} {
+		t.Setenv(veridianPacedRereadEnv, reglage)
+		p, _ := pacingFixture(&fakePacingPlanner{plan: map[string]VeridianPaceInput{"nord": {Remaining: 1, Known: true, MinutesLeft: 15}}})
+		ws, prov, e := &domain.Workspace{ID: "ws-1"}, &domain.EmailProvider{VeridianSendingWindow: pacingWindowAllDay()}, pacingCommercialEntry()
+		require.True(t, take(p, ws, prov, e, "nord"))
+		assert.Equal(t, attend, p.verdict(ws, prov, e, "nord").Blocked(), "réglage %q", reglage)
+	}
+	// Rien d'utile à envoyer selon un plan qui n'en annonçait aucun : toujours pas d'étalement, les plafonds tiennent ailleurs.
+	t.Setenv(veridianPacedRereadEnv, "on")
+	p, _ := pacingFixture(&fakePacingPlanner{plan: map[string]VeridianPaceInput{"nord": {Remaining: 0, Known: true, MinutesLeft: 15}}})
+	ws, prov, e := &domain.Workspace{ID: "ws-1"}, &domain.EmailProvider{VeridianSendingWindow: pacingWindowAllDay()}, pacingCommercialEntry()
+	require.True(t, take(p, ws, prov, e, "nord"))
+	assert.False(t, p.verdict(ws, prov, e, "nord").Blocked())
+}

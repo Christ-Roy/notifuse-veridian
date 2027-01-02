@@ -397,3 +397,39 @@ func TestSendPipeline_SuspensionComesFirst(t *testing.T) {
 	require.False(t, (&veridianSendPipeline{w: w}).Pre(&SendContext{Workspace: ws, Entry: e}))
 	require.NotEmpty(t, c.appels, "espace repris : le plafond de séquence est de nouveau lu")
 }
+
+// Dans la vraie chaîne : trois mails retenus par l'étalement. Réglage ouvert à l'espace, aucun n'attend plus de deux minutes avant d'être relu ;
+// fermé, chacun garde son créneau d'avance.
+func TestProcessEntry_PacedWaitersAreReadClosely(t *testing.T) {
+	for reglage, pres := range map[string]bool{"ws-1": true, "": false} {
+		t.Run("réglage "+reglage, func(t *testing.T) {
+			t.Setenv(veridianPacedRereadEnv, reglage)
+			env := newVeridianThrottleTestEnv(t)
+			workspace := veridianTestWorkspace(map[string]float64{"google": 600}, 6000)
+			for i := range workspace.Integrations {
+				workspace.Integrations[i].EmailProvider.VeridianSendingWindow = pacingWindowAllDay()
+			}
+			id := veridianTestEntry("x", "x@gmail.com", domain.EmailQueuePayload{}).IntegrationID
+			SetVeridianPacingPlanner(&fakePacingPlanner{plan: map[string]VeridianPaceInput{id: {Remaining: 4, Known: true, MinutesLeft: 60}}})
+			t.Cleanup(func() { SetVeridianPacingPlanner(nil) })
+			veridianPacerHolder.Load().slots[veridianPacingKey("ws-1", id)] = veridianPacingSlot{last: time.Now(), factor: 1}
+			var reveils []time.Duration
+			env.mockQueueRepo.EXPECT().SetNextRetry(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Times(3).
+				DoAndReturn(func(_ context.Context, _, _ string, at time.Time) error {
+					reveils = append(reveils, time.Until(at))
+					return nil
+				})
+			for _, e := range []string{"e1", "e2", "e3"} {
+				entry := veridianTestEntry(e, e+"@gmail.com", domain.EmailQueuePayload{})
+				entry.SourceType = domain.EmailQueueSourceBroadcast
+				env.worker.processEntry(workspace, entry)
+			}
+			require.Len(t, reveils, 3)
+			if pres {
+				assert.LessOrEqual(t, reveils[2], veridianPacedNearReread)
+			} else {
+				assert.InDelta(t, 36*60, reveils[2].Seconds(), 5, "troisième créneau : trois fois douze minutes")
+			}
+		})
+	}
+}

@@ -148,6 +148,9 @@ func (p *veridianPacer) interval(workspaceID, integrationID string, now time.Tim
 		return 0, 0, 0
 	}
 	remaining := in.Remaining - p.sincePlan[veridianPacingKey(workspaceID, integrationID)]
+	if remaining < 1 && in.Remaining > 0 && veridianPacedRereadOn(workspaceID) {
+		remaining = 1 // une entrée est là, devant nous : le plan, vieux de deux minutes au plus, ne l'a pas comptée
+	}
 	minutes := in.MinutesLeft - now.Sub(pl.at).Minutes()
 	return veridianPacingInterval(remaining, minutes), remaining, minutes
 }

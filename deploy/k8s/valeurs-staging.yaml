@@ -103,6 +103,9 @@ composants:
       VERIDIAN_API_RATE_LIMIT_PER_IP: "1200"
       # Fiche 134 : les relances attendent qu'une boîte refusée ait été relue. Préproduction seulement ; la production attend la décision de Robert.
       VERIDIAN_RETENUE_ILLISIBLE: "on"
+      # Fiche 100 : les premiers mails en attente d'une boîte sont relus toutes les 2 min. Préproduction seulement ; la production l'allume après la
+      # journée d'envoi du lundi 4 janvier 2027.
+      VERIDIAN_PACING_RELECTURE: "on"
       # Fiche 131 : « ne m'écrivez plus » dans une réponse bloque la personne partout. Tous les espaces de préproduction ; sans ces trois lignes, éteint.
       VERIDIAN_OPPOSITION: "on"
       VERIDIAN_OPPOSITION_WORKSPACES: "*"

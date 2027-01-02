@@ -25,6 +25,14 @@ Le plan est relu toutes les 2 min par espace (`service.NewVeridianPacingPlanner`
 envois du processus sont décomptés. L'intervalle se recalcule à chaque examen : du stock qui arrive, ou du retard pris,
 raccourcit l'attente.
 
+- **Attente relue de près** (02/01/2027, mesuré par le Hub en prod : quatre mails dus en 15 min, pas de 6 min, le
+  quatrième jamais parti). L'échelle de réveils du 25/12 donnait à chacun son heure d'avance, au pas du premier
+  envoi : un plan lu pendant que le stock arrive, ou une dispersion longue, restait figé pour toutes. Les
+  10 premières entrées d'un profil sont relues à leur créneau et au plus tard toutes les 2 min
+  (`veridianWakeLadder.nextFor`) ; les suivantes gardent l'échelle. Un plan qui ne compte pas l'entrée présente vaut
+  « 1 restant », jamais « pas d'étalement ». **Éteint sans `VERIDIAN_PACING_RELECTURE`** : `on` pour tous, ou une liste
+  d'identifiants exacts (pas de préfixe : un client nomme son espace).
+
 - **Place dans la cascade** : porte `pacing`, la dernière, dans l'évaluation de chaque candidat du pool
   (`veridianEvaluateCandidate`). Elle est LUE avec les portes sans effet de bord ; le jeton de débit de classe n'est
   pris que si le créneau est libre, et le créneau n'est réservé que si la classe passe aussi. Un profil qui vient
@@ -46,3 +54,7 @@ raccourcit l'attente.
 `veridian_pacing_test.go` : formule (dont le cas greenbeamcraft : 157 restants pour 435 min = 2 min 45 s), créneau et
 dispersion, ce que la porte ne gouverne pas, coupe-circuit, et dans la cascade réelle le pool qui passe la main puis
 l'attente `pacing`. Vu rouge porte débranchée. `veridian_pacing_planner_test.go` : extraction du plan.
+`veridian_wake_ladder_test.go` joue une fenêtre entière à la seconde, étalement et échelle réels : 4 mails en 15 min
+quel que soit le premier plan, 300 mails en 10 h. Vu rouge avec l'échelle seule.
+**Épreuve réelle** : `scripts/e2e/etalement.py`, préproduction (4 mails en 15 min ; file pleine, débits et plafonds par
+fournisseur, redémarrage au milieu, doublons comptés au puits).
