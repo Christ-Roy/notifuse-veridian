@@ -72,3 +72,27 @@ func TestSetVeridianReceivedDomains(t *testing.T) {
 	require.False(t, veridianReceivesItself("a@x.fr"), "débranché : plus rien n'est reçu")
 	require.False(t, veridianReceivesItself("sans-arobase"))
 }
+
+// VeridianRepliesOf et la vue des profils donnent le même état : la boîte liée d'abord, sinon une boîte libre à la même adresse, jamais celle
+// qu'un autre profil utilise.
+func TestVeridianRepliesOf(t *testing.T) {
+	now := time.Now()
+	profil := func(id, boite string) Integration {
+		return Integration{ID: id, Type: IntegrationTypeEmail, EmailProvider: EmailProvider{Kind: EmailProviderKindSMTP, VeridianReturnIMAPIntegrationID: boite,
+			Senders: []EmailSender{{Email: id + "@c.fr", IsDefault: true}}}}
+	}
+	boite := func(id, adresse string) Integration {
+		return Integration{ID: id, Type: IntegrationTypeIMAP, IMAPSettings: &IMAPSettings{Username: adresse}}
+	}
+	w := &Workspace{Integrations: Integrations{profil("liee", "b1"), profil("libre", ""), profil("prise", ""), profil("seule", ""),
+		boite("b1", "prise@c.fr"), boite("b2", "libre@c.fr")}}
+	syncs := map[string]VeridianInboxSync{"b1": {LastRunAt: &now, LastOKAt: &now}, "b2": {LastRunAt: &now, LastOKAt: &now}}
+	for id, veut := range map[string]string{"liee": VeridianRepliesRead, "libre": VeridianRepliesRead, "prise": VeridianRepliesNone, "seule": VeridianRepliesNone, "absente": VeridianRepliesNone} {
+		if got := w.VeridianRepliesOf(id, syncs, now); got != veut {
+			t.Errorf("%s : %s, attendu %s", id, got, veut)
+		}
+	}
+	if got := w.VeridianRepliesOf("liee", nil, now); got != VeridianRepliesChecking {
+		t.Errorf("sans relève connue : %s", got)
+	}
+}

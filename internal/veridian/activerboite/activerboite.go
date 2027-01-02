@@ -19,6 +19,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/http/middleware"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -33,7 +34,7 @@ func init() {
 		if h.Mux() == nil {
 			return errors.New("activerboite: mux absent")
 		}
-		Mount(h.Mux(), &Handler{DB: h.DB(), Repo: h.WorkspaceRepository(), Log: h.Logger()}, h.Config().HubAPISecret)
+		Mount(h.Mux(), &Handler{DB: h.DB(), Repo: h.WorkspaceRepository(), Releves: repository.NewVeridianInboxSyncRepository(h.WorkspaceRepository()), Log: h.Logger()}, h.Config().HubAPISecret)
 		return nil
 	}})
 }
@@ -52,7 +53,9 @@ type Espaces interface {
 type Handler struct {
 	DB   *sql.DB // base système
 	Repo Espaces
-	Log  logger.Logger
+	// Releves : la dernière relève de chaque boîte de l'espace. Sans lecture des réponses, pas de lancement (parente, 01/01/2027).
+	Releves domain.VeridianInboxSyncReader
+	Log     logger.Logger
 }
 
 type demande struct {
@@ -82,18 +85,19 @@ type Reponse struct {
 type refus struct {
 	code   string
 	statut int
+	detail string // l'état de lecture des réponses, pour reponses_non_lues
 }
 
 func (e *refus) Error() string { return e.code }
 
 var (
-	errTenant        = &refus{"tenant_not_found", http.StatusNotFound}
-	errProfil        = &refus{"profil_inconnu", http.StatusNotFound}
-	errAdmin         = &refus{"not_an_admin", http.StatusForbidden}
-	errNonVerifie    = &refus{"profil_non_verifie", http.StatusConflict}
-	errPause         = &refus{"profil_en_pause", http.StatusConflict}
-	errTransactionel = &refus{"profil_transactionnel", http.StatusConflict}
-	errSuspendu      = &refus{"workspace_suspended", http.StatusLocked}
+	errTenant        = &refus{code: "tenant_not_found", statut: http.StatusNotFound}
+	errProfil        = &refus{code: "profil_inconnu", statut: http.StatusNotFound}
+	errAdmin         = &refus{code: "not_an_admin", statut: http.StatusForbidden}
+	errNonVerifie    = &refus{code: "profil_non_verifie", statut: http.StatusConflict}
+	errPause         = &refus{code: "profil_en_pause", statut: http.StatusConflict}
+	errTransactionel = &refus{code: "profil_transactionnel", statut: http.StatusConflict}
+	errSuspendu      = &refus{code: "workspace_suspended", statut: http.StatusLocked}
 )
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -114,8 +118,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var non *refus
 	switch {
 	case errors.As(err, &non):
-		journal.WithField("refus", non.code).Info("Boîte non activée à la demande du Hub")
-		ecrire(non.statut, map[string]string{"error": non.code})
+		journal.WithField("refus", non.code).WithField("detail", non.detail).Info("Boîte non activée à la demande du Hub")
+		corps := map[string]string{"error": non.code}
+		if non.detail != "" {
+			corps["replies"] = non.detail
+		}
+		ecrire(non.statut, corps)
 	case err != nil:
 		journal.WithField("error", err.Error()).Error("Activation d'une boîte en échec")
 		ecrire(http.StatusInternalServerError, map[string]string{"error": "internal"})
@@ -148,6 +156,15 @@ func (h *Handler) Activer(ctx context.Context, tenant, personne, boite string) (
 	if !droit {
 		return nil, ws, errAdmin
 	}
+	// Un seul lancement à la fois par espace : deux clics simultanés ne s'écrasent pas, le second lit « déjà active ».
+	verrou, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, ws, err
+	}
+	defer func() { _ = verrou.Rollback() }()
+	if _, err := verrou.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('veridian_activer_boite:' || $1))`, ws); err != nil {
+		return nil, ws, err
+	}
 	espace, err := h.Repo.GetByID(ctx, ws)
 	if err != nil {
 		return nil, ws, err
@@ -164,6 +181,13 @@ func (h *Handler) Activer(ctx context.Context, tenant, personne, boite string) (
 		return nil, ws, errPause
 	case integ.EmailProvider.VeridianTransportVerifiedAt == nil:
 		return nil, ws, errNonVerifie
+	}
+	releves, err := h.Releves.InboxSyncs(ctx, ws)
+	if err != nil {
+		return nil, ws, err
+	}
+	if lues := espace.VeridianRepliesOf(boite, releves, time.Now()); lues != domain.VeridianRepliesRead {
+		return nil, ws, &refus{code: "reponses_non_lues", statut: http.StatusConflict, detail: lues}
 	}
 	deja := usage == domain.VeridianProfileUsageCommercial
 	if !deja {

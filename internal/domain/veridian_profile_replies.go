@@ -86,3 +86,38 @@ func VeridianProfileReplies(provider *EmailProvider, linked *VeridianOverviewInb
 	}
 	return VeridianRepliesChecking, last
 }
+
+// VeridianRepliesOf : le même état que la vue des profils (VeridianProfileReplies), pour un seul profil et sans la construire. syncs : la dernière
+// relève de chaque boîte (VeridianInboxSyncReader).
+func (w *Workspace) VeridianRepliesOf(profileID string, syncs map[string]VeridianInboxSync, now time.Time) string {
+	profile := w.GetIntegrationByID(profileID)
+	if profile == nil {
+		return VeridianRepliesNone
+	}
+	liees := map[string]bool{}
+	for _, in := range w.Integrations {
+		if in.Type == IntegrationTypeEmail {
+			liees[in.EmailProvider.VeridianReturnIMAPIntegrationID] = true
+		}
+	}
+	var liee *VeridianOverviewInbox
+	var libres []VeridianOverviewInbox
+	for i := range w.Integrations {
+		in := &w.Integrations[i]
+		if in.Type != IntegrationTypeIMAP || in.IMAPSettings == nil {
+			continue
+		}
+		var releve *VeridianInboxSync
+		if s, ok := syncs[in.ID]; ok {
+			releve = &s
+		}
+		boite := VeridianOverviewInbox{IntegrationID: in.ID, Address: in.IMAPSettings.Username, Reading: w.VeridianInboxReadingOf(in, releve, now)}
+		if in.ID == profile.EmailProvider.VeridianReturnIMAPIntegrationID {
+			liee = &boite
+		} else if !liees[in.ID] {
+			libres = append(libres, boite)
+		}
+	}
+	etat, _ := VeridianProfileReplies(&profile.EmailProvider, liee, libres, now)
+	return etat
+}

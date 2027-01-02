@@ -11,9 +11,11 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/database"
@@ -57,6 +59,20 @@ func boite(id string, f func(p *domain.EmailProvider)) domain.Integration {
 	return domain.Integration{ID: id, Name: id, Type: domain.IntegrationTypeEmail, EmailProvider: p}
 }
 
+func lecture(id, adresse string) domain.Integration {
+	return domain.Integration{ID: id, Name: id, Type: domain.IntegrationTypeIMAP, IMAPSettings: &domain.IMAPSettings{Host: "imap.client.fr", Username: adresse}}
+}
+
+// releves : chaque boîte de lecture, relevée à l'instant, sauf celle qui est refusée.
+type releves struct{}
+
+func (releves) InboxSyncs(context.Context, string) (map[string]domain.VeridianInboxSync, error) {
+	t, vieux := time.Now(), time.Now().Add(-48*time.Hour)
+	ok := domain.VeridianInboxSync{LastRunAt: &t, LastOKAt: &t}
+	return map[string]domain.VeridianInboxSync{"r-neuve": ok, "r-voisine": ok, "r-service": ok,
+		"r-muette": {LastRunAt: &t, LastOKAt: &vieux, LastError: "authentification IMAP: imap: NO [AUTHENTICATIONFAILED]"}}, nil
+}
+
 func monter(t *testing.T) (*sql.DB, *memoire, func(tenant, personne, boite string) (int, Reponse, string)) {
 	t.Helper()
 	db := testpg.System(t, func(db *sql.DB) error {
@@ -85,6 +101,9 @@ func monter(t *testing.T) (*sql.DB, *memoire, func(tenant, personne, boite strin
 		boite("brute", func(p *domain.EmailProvider) { p.VeridianTransportVerifiedAt = nil }),
 		boite("pause", func(p *domain.EmailProvider) { p.VeridianPaused = true }),
 		boite("service", nil),
+		boite("sans-lecture", nil), boite("muette", nil), boite("jamais-relevee", nil),
+		lecture("r-neuve", "neuve@client.fr"), lecture("r-voisine", "voisine@client.fr"), lecture("r-muette", "muette@client.fr"),
+		lecture("r-jamais", "jamais-relevee@client.fr"),
 	}}
 	w.Settings.Timezone = "Europe/Paris"
 	w.Settings.TransactionalEmailProviderID = "service"
@@ -92,7 +111,7 @@ func monter(t *testing.T) (*sql.DB, *memoire, func(tenant, personne, boite strin
 	require.NoError(t, m.Update(context.Background(), w))
 	m.ecritures = 0
 	mux := http.NewServeMux()
-	Mount(mux, &Handler{DB: db, Repo: m, Log: logger.NewLoggerWithLevel("error")}, secret)
+	Mount(mux, &Handler{DB: db, Repo: m, Releves: releves{}, Log: logger.NewLoggerWithLevel("error")}, secret)
 	return db, m, func(tenant, personne, boite string) (int, Reponse, string) {
 		corps := `{"hub_tenant_id":"` + tenant + `","hub_user_id":"` + personne + `","integration_id":"` + boite + `"}`
 		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
@@ -165,6 +184,9 @@ func TestActiver_Refus(t *testing.T) {
 		{tenant, patron, "brute", "profil_non_verifie", 409},
 		{tenant, patron, "pause", "profil_en_pause", 409},
 		{tenant, patron, "service", "profil_transactionnel", 409},
+		{tenant, patron, "sans-lecture", "reponses_non_lues", 409},
+		{tenant, patron, "muette", "reponses_non_lues", 409},
+		{tenant, patron, "jamais-relevee", "reponses_non_lues", 409},
 	} {
 		statut, _, code := lancer(c.tenant, c.personne, c.boite)
 		require.Equal(t, c.statut, statut, c.code)
@@ -189,4 +211,29 @@ func TestActiver_SansSignatureRienNePasse(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/hub/emailProfiles.activer", strings.NewReader(`{}`)))
 	require.Equal(t, 401, rec.Code)
+}
+
+// Deux clics en même temps : une seule activation, l'autre lit « déjà active ».
+func TestActiver_DoubleClic(t *testing.T) {
+	_, m, lancer := monter(t)
+	var wg sync.WaitGroup
+	deja := make([]bool, 8)
+	for i := range deja {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			code, rep, _ := lancer(tenant, patron, "neuve")
+			assert.Equal(t, 200, code)
+			deja[i] = rep.DejaActive
+		}()
+	}
+	wg.Wait()
+	premiers := 0
+	for _, d := range deja {
+		if !d {
+			premiers++
+		}
+	}
+	require.Equal(t, 1, premiers)
+	require.Equal(t, 1, m.ecritures)
 }
