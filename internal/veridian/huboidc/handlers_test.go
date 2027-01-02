@@ -47,6 +47,10 @@ func (f *fakeAccounts) Link(_ context.Context, userID, hubUserID string) error {
 	return nil
 }
 
+func (f *fakeAccounts) Workspaces(_ context.Context, ids []string) ([]string, error) {
+	return []string{"espace-de-" + strings.Join(ids, "+")}, nil
+}
+
 func (f *fakeAccounts) RevokeSessions(_ context.Context, userID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

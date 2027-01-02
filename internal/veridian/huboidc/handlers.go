@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strings"
@@ -41,6 +42,8 @@ type Accounts interface {
 	// Link écrit hub_user_id sur un compte non relié seulement. Appelé uniquement avec une adresse que le Hub atteste.
 	Link(ctx context.Context, userID, hubUserID string) error
 	RevokeSessions(ctx context.Context, userID string) error
+	// Workspaces : les espaces actifs de ces comptes.
+	Workspaces(ctx context.Context, userIDs []string) ([]string, error)
 }
 
 // Handlers : les quatre routes de Mail côté OIDC.
@@ -143,30 +146,24 @@ func (h *Handlers) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	idToken, err := h.P.Exchange(ctx, code, st.Verifier)
 	if err != nil {
-		h.warn("huboidc: échange du code refusé", err)
 		writePage(w, http.StatusUnauthorized, "La connexion Veridian n'a pas abouti.")
+		h.logFailed(ctx, "", &Refusal{Reason: ReasonTechnicalErr}, fmt.Errorf("échange du code refusé : %w", err))
 		return
 	}
 	claims, err := h.P.VerifyIDToken(ctx, idToken, st.Nonce)
 	if err != nil {
-		h.warn("huboidc: jeton d'identité refusé", err)
 		writePage(w, http.StatusUnauthorized, "La connexion Veridian n'a pas abouti.")
+		h.logFailed(ctx, "", &Refusal{Reason: ReasonTechnicalErr}, fmt.Errorf("jeton d'identité refusé : %w", err))
 		return
 	}
 	acc, err := h.resolve(ctx, claims)
-	if errors.Is(err, ErrNoAccount) {
-		writePage(w, http.StatusForbidden, "Aucun compte Mail n'est relié à ce compte Veridian. Contactez l'administrateur de votre espace.")
-		return
-	}
 	if err != nil {
-		h.warn("huboidc: résolution du compte", err)
-		writePage(w, http.StatusInternalServerError, "La connexion a échoué côté Mail. Réessayez dans un instant.")
+		h.failed(w, r, claims.Subject, err)
 		return
 	}
 	token, err := h.Mint(ctx, acc.Email)
 	if err != nil {
-		h.warn("huboidc: ouverture de session", err)
-		writePage(w, http.StatusInternalServerError, "La connexion a échoué côté Mail. Réessayez dans un instant.")
+		h.failed(w, r, claims.Subject, fmt.Errorf("ouverture de session : %w", err))
 		return
 	}
 	next := st.Next
@@ -177,31 +174,44 @@ func (h *Handlers) Callback(w http.ResponseWriter, r *http.Request) {
 	writeSession(w, token, next)
 }
 
+// linked : le compte déjà relié à cette personne. ErrNoAccount : aucun.
+func (h *Handlers) linked(ctx context.Context, hubUserID string) (Account, error) {
+	acc, err := h.Accounts.ByHubUserID(ctx, hubUserID)
+	if err == nil && acc.Closed {
+		return Account{}, &Refusal{Reason: ReasonDeleted, UserIDs: []string{acc.UserID}}
+	}
+	return acc, err
+}
+
 // resolve : le compte est trouvé par hub_user_id (sub). Sans lui, une adresse PROUVÉE par le Hub peut relier un compte
 // local non relié (même adresse, pas de lien ailleurs). Jamais de création.
 func (h *Handlers) resolve(ctx context.Context, c *IDClaims) (Account, error) {
-	acc, err := h.Accounts.ByHubUserID(ctx, c.Subject)
-	if err == nil {
-		if acc.Closed {
-			return Account{}, ErrNoAccount
-		}
-		return acc, nil
-	}
+	acc, err := h.linked(ctx, c.Subject)
 	if !errors.Is(err, ErrNoAccount) {
-		return Account{}, err
+		return acc, err
 	}
 	if !c.EmailVerified || c.Email == "" {
-		return Account{}, ErrNoAccount
+		return Account{}, &Refusal{Reason: ReasonUnproven}
 	}
 	local, err := h.Accounts.ByEmail(ctx, c.Email)
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrNoAccount):
+		return Account{}, &Refusal{Reason: ReasonNoAccount}
+	case err != nil:
 		return Account{}, err
-	}
-	if local.Closed || local.HubUserID != "" {
-		// Relié à une autre personne du Hub, ou supprimé : refus, on ne réécrit rien.
-		return Account{}, ErrNoAccount
+	case local.Closed:
+		return Account{}, &Refusal{Reason: ReasonDeleted, UserIDs: []string{local.UserID}}
+	case local.HubUserID != "": // relié à une autre personne du Hub : un lien ne se remplace jamais
+		return Account{}, &Refusal{Reason: ReasonOtherPerson, UserIDs: []string{local.UserID}}
 	}
 	if err := h.Accounts.Link(ctx, local.UserID, c.Subject); err != nil {
+		// Une autre connexion vient de poser un lien. Le nôtre : la personne entre. Celui d'une autre : refus.
+		if acc, again := h.linked(ctx, c.Subject); again == nil {
+			return acc, nil
+		}
+		if errors.Is(err, ErrNoAccount) {
+			return Account{}, &Refusal{Reason: ReasonOtherPerson, UserIDs: []string{local.UserID}}
+		}
 		return Account{}, err
 	}
 	local.HubUserID = c.Subject
@@ -299,7 +309,7 @@ var errorPageTemplate = template.Must(template.New("error").Parse(`<!DOCTYPE htm
   <meta name="robots" content="noindex,nofollow">
   <style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#1e293b;color:#fbbf24}.box{text-align:center;padding:24px 32px;background:#0f172a;border-radius:8px;max-width:420px}a{color:#3b82f6}</style>
 </head>
-<body><div class="box"><p>{{ .Message }}</p><p><a href="/console/signin">Retour à la connexion</a></p></div></body>
+<body><div class="box"><p>{{ .Message }}</p>{{ if .Link }}<p><a href="{{ .Link }}">Ouvrir mon tableau de bord Veridian</a></p>{{ end }}<p><a href="/console/signin">Retour à la connexion</a></p></div></body>
 </html>`))
 
 // writeSession rend la page qui pose le jeton (comme /veridian/auto-login) puis redirige. Les repères du console tombent.
@@ -316,10 +326,15 @@ func writeSession(w http.ResponseWriter, token, next string) {
 }
 
 func writePage(w http.ResponseWriter, status int, message string) {
+	writePageWithLink(w, status, message, "")
+}
+
+// writePageWithLink : link mène au tableau de bord du Hub, vide s'il n'y a rien à y faire.
+func writePageWithLink(w http.ResponseWriter, status int, message, link string) {
 	middleware.VeridianSetPageCSP(w, "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	w.WriteHeader(status)
-	_ = errorPageTemplate.Execute(w, map[string]string{"Message": message})
+	_ = errorPageTemplate.Execute(w, map[string]string{"Message": message, "Link": link})
 }
