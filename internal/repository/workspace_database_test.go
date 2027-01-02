@@ -328,3 +328,13 @@ func TestWorkspaceRepository_DeleteDatabase_SharedSpace(t *testing.T) {
 	require.Error(t, r.DeleteDatabase(ctx, "inconnu"))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+// Retrait des bases laissées en échec : la suppression s'arrête et la fiche de l'espace reste, donc elle se rejoue.
+func TestWorkspaceRepository_Delete_LeftBasesFailureKeepsRecord(t *testing.T) {
+	basePartagee(t, "")
+	r, mock, _ := depotPartage(t)
+	mock.ExpectExec(`UPDATE veridian_espace_partage SET etat = 'efface'`).WithArgs("place").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(`SELECT datname FROM pg_database`).WillReturnError(errors.New("panne"))
+	require.ErrorContains(t, r.Delete(context.Background(), "place"), "panne")
+	require.NoError(t, mock.ExpectationsWereMet(), "aucun DELETE sur workspaces")
+}

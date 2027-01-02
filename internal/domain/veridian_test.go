@@ -1330,3 +1330,11 @@ func TestIssueMagicLinkResponse_EmpruntJournaliseOmisSiFaux(t *testing.T) {
 		t.Fatalf("champ absent : %s", b)
 	}
 }
+
+// L'origine et la personne d'une suppression sont posées par Mail, jamais lues du corps d'un appel : sinon n'importe quel appel signé pourrait
+// faire croire au Hub qu'une personne a supprimé son espace.
+func TestSoftDeleteInput_OriginIsNeverReadFromABody(t *testing.T) {
+	var in SoftDeleteInput
+	require.NoError(t, json.Unmarshal([]byte(`{"tenant_id":"ws1","reason":"r","origin":"mail","Origin":"mail","hub_user_id":"h","HubUserID":"h"}`), &in))
+	require.Equal(t, SoftDeleteInput{TenantID: "ws1", Reason: "r"}, in)
+}

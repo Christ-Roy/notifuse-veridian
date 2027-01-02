@@ -50,17 +50,3 @@ func TestSoftDeleteByOwner(t *testing.T) {
 		require.ErrorContains(t, err, "base")
 	})
 }
-
-// Une suppression venue du Hub garde son message : ni origine, ni personne.
-func TestSoftDelete_DuHub_SansOrigine(t *testing.T) {
-	svc, m := newVeridianService(t)
-	ctx := context.Background()
-	m.planRepo.EXPECT().SoftDelete(ctx, "ws1", "").Return(nil)
-	m.emitter.EXPECT().Emit(ctx, domain.EventTenantSoftDeleted, "ws1", gomock.Any()).Do(func(_ context.Context, _ domain.VeridianEvent, _ string, d map[string]interface{}) {
-		require.NotContains(t, d, "origin")
-		require.NotContains(t, d, "hub_user_id")
-	})
-	m.emitter.EXPECT().Emit(ctx, domain.EventTenantDeleted, "ws1", gomock.Any())
-	_, err := svc.SoftDelete(ctx, domain.SoftDeleteInput{TenantID: "ws1"})
-	require.NoError(t, err)
-}
