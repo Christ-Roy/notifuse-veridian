@@ -23,6 +23,7 @@ ap.add_argument("--ws", required=True)
 ap.add_argument("--email", required=True)
 ap.add_argument("--hub-user-id", required=True)
 ap.add_argument("--en-production", action="store_true")
+ap.add_argument("--pause", type=int, default=0, help="secondes au moins entre la suppression et la restauration, pour qu'une autre app lise l'état intermédiaire")
 a = ap.parse_args()
 WS, faux, supprime = a.ws, [], False
 
@@ -95,8 +96,10 @@ def voisins():
 
 def main():
     global supprime
+    t_debut = time.time()
     j, autres = session(), voisins()
-    liste, essais = "suppression", [f"essai{i}@test.veridian.site" for i in range(3)]
+    liste = f"suppression{int(t_debut) % 10**7}"  # une liste retirée garde son identifiant : un nom par passage
+    essais = [f"essai{i}@test.veridian.site" for i in range(3)]
     bon(api(j, "POST", "/api/lists.create", {"workspace_id": WS, "id": liste, "name": "Essai de suppression"}), "liste")
     bon(api(j, "POST", "/api/contacts.import", {"workspace_id": WS, "subscribe_to_lists": [liste], "contacts": [{"email": e, "first_name": f"Essai {i}"} for i, e in enumerate(essais)]}), "import")
     avant = vue(j)
@@ -104,6 +107,8 @@ def main():
         raise NonAbouti("contacts d'essai introuvables")
     supprime = True
     r = api(j, "POST", "/api/workspaces.delete", {"id": WS})
+    t0 = time.time()
+    print(f"SUPPRIMÉ à {time.strftime('%H:%M:%S', time.gmtime(t0))} UTC", flush=True)
     case(r[0] == 200 and r[1].get("restorable") is True, "le propriétaire supprime l'espace, restaurable", r)
     r = bon(api(j, "GET", "/api/workspaces.list"), "espaces")
     case(WS not in [w["id"] for w in (r if isinstance(r, list) else r.get("workspaces") or [])], "il sort de sa liste")
@@ -113,15 +118,22 @@ def main():
         refus = refus + 1 if r[0] in (402, 403, 404, 410, 423) else 0
         time.sleep(1)
     case(refus >= 6, "il est fermé en écriture", f"HTTP {r[0]} après {time.time() - debut:.0f} s")
+    time.sleep(max(0, t0 + a.pause - time.time()))
     admin("tenants:restore", "--id", WS, "--data", '{"reason":"essai de suppression réversible"}')
+    print(f"RESTAURÉ à {time.strftime('%H:%M:%S', time.gmtime())} UTC", flush=True)
     supprime = False
     time.sleep(65)  # chaque copie garde l'état d'un espace 60 s au plus
     apres = vue(j)
     case(apres == avant, "restauré, il rend ses contacts et ses listes, par clé", f"{len(avant['contacts'])} avant, {len(apres['contacts'])} après")
-    case(voisins() == autres, "aucun autre espace n'a bougé", f"{len(autres)} comparés")
+    # Un espace né ou modifié par une autre app pendant l'épreuve se nomme : il se vérifie, il ne se devine pas.
+    fin = voisins()
+    bouge = {"partis ou avant": sorted(set(autres) - set(fin)), "arrivés ou après": sorted(set(fin) - set(autres))}
+    case(fin == autres, "aucun autre espace n'a bougé", f"{len(autres)} comparés" if fin == autres else bouge)
     for e in essais:
-        api(j, "POST", "/api/contacts.delete", {"workspace_id": WS, "email": e})
-    api(j, "POST", "/api/lists.delete", {"workspace_id": WS, "id": liste})
+        bon(api(j, "POST", "/api/contacts.delete", {"workspace_id": WS, "email": e}), "retrait d'un contact d'essai")
+    bon(api(j, "POST", "/api/lists.delete", {"workspace_id": WS, "id": liste}), "retrait de la liste d'essai")
+    fin = vue(j)
+    case(liste not in fin["listes"] and not set(essais) & set(fin["contacts"]), "ménage : ni contact ni liste d'essai ne restent")
     print("VERDICT", "FAUX : " + " ; ".join(faux) if faux else "VRAI")
     return 1 if faux else 0
 
