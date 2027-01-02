@@ -43,8 +43,8 @@ provisionné ne sont jamais freinés. C'est la seule limite d'envoi liée au gra
 
 `internal/veridian/activerboite`, signature du Hub. `{ hub_tenant_id, hub_user_id, integration_id }` rend commerciale la boîte que la personne a vue, et
 elle seule ; pose du lundi au vendredi, 9 h à 18 h, si ni la boîte ni l'espace n'ont d'heures. Réponse : `adresse`, `usage`, `fenetre`,
-`limite_jour` (null : aucune), `deja_active`, `ouverte`, `premier_envoi_a_partir_de` (date ISO avec décalage, calcul du moteur : lancée un samedi, le lundi à
-9 h ; les départs s'étalent ensuite, et les jours fériés ne sont PAS connus du moteur). Une épreuve qui doit envoyer un week-end règle les heures de l'espace
+`limite_jour` (null : aucune), `deja_active`. La date du premier envoi se lit dans l'outil `sending_quota` (`open_now`, `next_open_at`), toujours à jour ; lancée un samedi, la boîte
+écrit à partir du lundi 9 h, et les jours fériés ne sont PAS connus du moteur. Une épreuve qui doit envoyer un week-end règle les heures de l'espace
 AVANT de lancer (`settings:set <espace> veridian_sending_window '{"start_hour":0,"end_hour":24}'`). Refus : 404 `tenant_not_found`, `profil_inconnu` · 403 `not_an_admin` · 409 `profil_non_verifie`,
 `profil_en_pause`, `profil_transactionnel`, `reponses_non_lues` (avec `replies` : `checking`, `failing`, `none`, même état que `emailProfiles.overview`) · 423 `workspace_suspended`. Deux clics simultanés n'activent qu'une fois. Aucun mail ne part d'ici. Jamais de boîte commerciale d'office (21/12/2026).
 

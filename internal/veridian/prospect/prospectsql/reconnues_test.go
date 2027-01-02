@@ -26,7 +26,7 @@ func TestReconnues_CommeUneListeDAdresses(t *testing.T) {
 	for _, c := range []struct{ a, attendu []string }{
 		{[]string{"Paul@Distribution.example", "x@y.example"}, []string{"paul@distribution.example"}},
 		{[]string{"anne@boutique.example", "ANNE@boutique.example"}, []string{"anne@boutique.example", "anne@boutique.example"}},
-		{[]string{"paul@distribution.example.autre"}, []string{}},
+		{[]string{"jean-paul@distribution.example"}, []string{}},
 		{[]string{}, []string{}},
 	} {
 		var vus, temoin []string

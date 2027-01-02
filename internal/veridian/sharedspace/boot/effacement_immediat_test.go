@@ -3,7 +3,9 @@ package boot_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -13,6 +15,8 @@ import (
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/veridian/effacement"
+	"github.com/Notifuse/notifuse/internal/veridian/opposition"
+	"github.com/Notifuse/notifuse/internal/veridian/refussociete"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
@@ -105,4 +109,104 @@ func TestEffacementImmediat(t *testing.T) {
 
 	require.Equal(t, voisin, reste("voisin1"))
 	require.Equal(t, 1, base("voisin1"))
+}
+
+// La société efface son compte, puis en rouvre un et réimporte le même fichier : qui lui avait dit non n'est pas recontacté (fiche 139). Une autre société
+// n'hérite de rien, un refus levé par la personne ne revient pas, et un compte d'essai ne laisse rien.
+func TestRefus_SurviventAuCompte(t *testing.T) {
+	ctx := context.Background()
+	m := monter(t)
+	for _, mig := range migrations.GetRegisteredMigrations() {
+		if mig.GetMajorVersion() >= 33 && mig.HasSystemUpdate() {
+			require.NoError(t, mig.UpdateSystem(ctx, &config.Config{}, m.sys))
+		}
+	}
+	t.Setenv("VERIDIAN_SHARED_NEW", "")
+	n := 0
+	personne := func(ws, email string) string {
+		n++
+		id, hub := fmt.Sprintf("11111111-1111-4111-8111-%012d", n), fmt.Sprintf("aaaaaaaa-1111-4111-8111-%012d", n)
+		for _, q := range []string{
+			`INSERT INTO users (id,type,email,name,hub_user_id,created_at,updated_at) VALUES ('` + id + `','user','` + email + `','x','` + hub + `',NOW(),NOW())`,
+			`INSERT INTO user_workspaces (user_id,workspace_id,role,permissions,created_at,updated_at) VALUES ('` + id + `','` + ws + `','owner','{}',NOW(),NOW())`,
+			`INSERT INTO veridian_plan (workspace_id) VALUES ('` + ws + `') ON CONFLICT DO NOTHING`,
+		} {
+			_, err := m.sys.Exec(q)
+			require.NoError(t, err, q)
+		}
+		return hub
+	}
+	base := func(ws string) *sql.DB {
+		db, err := m.espace.GetConnection(ctx, ws)
+		require.NoError(t, err)
+		return db
+	}
+	svc := service.NewVeridianService(espaceDejaParti{}, m.espace, nil, repository.NewUserRepository(m.sys), repository.NewVeridianPlanRepository(m.sys), nil,
+		"", "racine@exemple.fr", "https://mail.exemple.fr", "secret-du-hub-pour-les-essais-32c", logger.NewLoggerWithLevel("error"))
+	svc.(interface{ ConfigureWorkspaceDBCleanup(string) }).ConfigureWorkspaceDBCleanup(m.cfg.Prefix)
+	svc.(interface{ ConfigureEffacement(*sql.DB) }).ConfigureEffacement(m.sys)
+	efface := func(ws, cause, hub string) {
+		t.Helper()
+		require.NoError(t, svc.(interface {
+			EffacerEspace(context.Context, string, effacement.Signal) error
+		}).EffacerEspace(ctx, ws, effacement.Signal{Cause: cause, Effacement: "immediat", HubUserID: hub}))
+	}
+	oppose := func(ws, email string) bool {
+		t.Helper()
+		b, err := opposition.Active(ctx, base(ws), email)
+		require.NoError(t, err)
+		return b
+	}
+
+	m.naitre(t, "avant1")
+	hub := personne("avant1", "paul@societe.example")
+	for _, q := range []string{
+		`INSERT INTO lists (id, name, is_double_optin, is_public) VALUES ('l', 'l', false, false)`,
+		`INSERT INTO contacts (email) VALUES ('desinscrite@p.example'), ('opposee@p.example'), ('plaignante@p.example'), ('rebond@p.example'), ('contente@p.example')`,
+		`INSERT INTO contact_lists (email, list_id, status) VALUES ('desinscrite@p.example','l','unsubscribed'), ('plaignante@p.example','l','complained'), ('rebond@p.example','l','bounced'), ('contente@p.example','l','active')`,
+		`INSERT INTO veridian_contact_opposition (contact_email, opposed_at, source_message_id, motif, phrase_chiffree) VALUES ('opposee@p.example', NOW(), 'm', 'ne_plus_ecrire', '')`,
+	} {
+		_, err := base("avant1").Exec(q)
+		require.NoError(t, err, q)
+	}
+	m.naitre(t, "essai1")
+	hubEssai := personne("essai1", "e2e-sso-1-a@veridian.site")
+	_, err := base("essai1").Exec(`INSERT INTO veridian_refus (empreinte, motif, constate_le) VALUES ('x', 'opposition', NOW())`)
+	require.NoError(t, err)
+
+	// Sa boîte d'envoi porte un domaine qui n'est pas à nous : sans la règle sur la cause, ses refus d'essai passeraient pour ceux d'une société.
+	essai, err := m.espace.GetByID(ctx, "essai1")
+	require.NoError(t, err)
+	essai.Integrations = append(essai.Integrations, domain.Integration{ID: "b", Name: "b", Type: domain.IntegrationTypeEmail,
+		EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{{ID: "s", Email: "essai@boite.example", Name: "e"}}}})
+	require.NoError(t, m.espace.Update(ctx, essai))
+	efface("essai1", effacement.CompteEpreuve, hubEssai)
+	require.Zero(t, un(t, m.sys, `SELECT count(*) FROM veridian_refus_societe`), "un compte d'essai ne laisse rien")
+	efface("avant1", effacement.CompteEfface, hub)
+	require.Equal(t, 6, un(t, m.sys, `SELECT count(*) FROM veridian_refus_societe`), "trois refus sous deux clés : l'adresse et le domaine")
+	require.Zero(t, un(t, m.sys, `SELECT count(*) FROM veridian_refus_societe WHERE cle LIKE '%@%' OR empreinte LIKE '%@%'`), "aucune adresse")
+
+	m.naitre(t, "apres1")
+	personne("apres1", "anne@societe.example")
+	m.naitre(t, "autre1")
+	personne("autre1", "paul@ailleurs.example")
+	r := &refussociete.Rendeur{Systeme: m.sys, Espaces: m.espace, Maison: []string{"racine@exemple.fr"}, Log: logger.NewLoggerWithLevel("error")}
+	require.NoError(t, r.Passer(ctx))
+	require.True(t, oppose("apres1", "opposee@p.example"))
+	require.True(t, oppose("apres1", "Desinscrite@p.example"))
+	require.False(t, oppose("apres1", "contente@p.example"), "le témoin reste joignable")
+	require.False(t, oppose("apres1", "rebond@p.example"), "un rebond n'est pas un refus")
+	require.Zero(t, un(t, base("autre1"), `SELECT count(*) FROM veridian_refus`), "une autre société n'hérite de rien")
+	for _, q := range []string{`INSERT INTO lists (id, name, is_double_optin, is_public) VALUES ('n', 'n', false, false)`, `INSERT INTO contacts (email) VALUES ('plaignante@p.example')`,
+		`INSERT INTO contact_lists (email, list_id, status) VALUES ('plaignante@p.example','n','active')`} {
+		_, err := base("apres1").Exec(q)
+		require.NoError(t, err, q)
+	}
+	require.Equal(t, 1, un(t, base("apres1"), `SELECT count(*) FROM contact_lists WHERE status = 'complained'`), "réimportée, la plaignante le reste")
+
+	leve, err := opposition.Annuler(ctx, base("apres1"), "opposee@p.example", "anne", time.Now())
+	require.NoError(t, err)
+	require.True(t, leve)
+	require.NoError(t, r.Passer(ctx))
+	require.False(t, oppose("apres1", "opposee@p.example"), "levé par une personne, le refus ne revient pas au passage suivant")
 }

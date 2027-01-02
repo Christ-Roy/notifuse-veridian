@@ -19,5 +19,13 @@ Refus 409, rien n'est écrit : `espace_partage` (un autre membre vivant, gelé c
   409 `encore_membre` si elle est membre d'un espace vivant.
 - Un espace suspendu puis supprimé revient suspendu. Une purge sautée ou ratée n'est plus annoncée faite.
 
-**Code** : `internal/veridian/effacement` (règles, traces, preuve), `internal/service/veridian_effacement.go` (ordre), `internal/http/veridian_effacement.go`.
+## Les refus des prospects survivent au compte
+
+La page publique le promet. Avant d'effacer pour `compte_efface`, oppositions, désinscriptions (valables pour toute la société) et plaintes sont copiées
+en empreintes dans `veridian_refus_societe` (V119) ; si la copie échoue, rien ne s'efface. Ni rebond, ni simple réponse, ni compte d'essai.
+- **La société** se reconnaît à l'adresse de ses personnes et boîtes, et à leur domaine, messageries grand public et nos domaines exclus. **Limite admise
+  (Hub, 02/01/2027)** : revenue avec une autre adresse grand public et sans domaine à elle, elle n'est pas reconnue.
+- **Rendus** à son espace par le chef toutes les 5 minutes, et par « Lancer » avant d'activer la boîte. Un refus levé par une personne ne revient pas.
+
+**Code** : `internal/veridian/refussociete` (règles), son `module` (branchement), `internal/veridian/effacement` (règles, traces, preuve), `internal/service/veridian_effacement.go` (ordre), `internal/http/veridian_effacement.go`.
 **Preuves** : `sharedspace/boot/effacement_immediat_test.go` (vraies bases, arrêt en route, voisin), `effacement_test.go`.

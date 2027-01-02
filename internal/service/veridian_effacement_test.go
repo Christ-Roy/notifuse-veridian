@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -51,4 +52,19 @@ func TestSupprimerDiffere_RejoueGardeLaPremiereDate(t *testing.T) {
 	r, err = svc.SupprimerDiffere(ctx, "neuf", s)
 	require.NoError(t, err)
 	require.WithinDuration(t, time.Now().Add(30*24*time.Hour), r.PurgeEligibleAt, time.Minute)
+}
+
+// Les refus des prospects sont copiés AVANT l'effacement : une copie impossible l'arrête. Un espace dont l'enregistrement est déjà parti a passé cette
+// étape lors d'un appel précédent, arrêté plus loin : la suite peut reprendre.
+func TestGarderRefus_UnEchecArreteLEffacement(t *testing.T) {
+	svc, m := newVeridianService(t)
+	svc.effacement = &effacement.Registre{}
+	ctx := context.Background()
+	m.workspaceRepo.EXPECT().GetByID(ctx, "parti").Return(nil, &domain.ErrWorkspaceNotFound{WorkspaceID: "parti"})
+	require.NoError(t, svc.garderRefus(ctx, "parti"))
+	m.workspaceRepo.EXPECT().GetByID(ctx, "muet").Return(nil, errors.New("base muette"))
+	require.ErrorContains(t, svc.garderRefus(ctx, "muet"), "base muette")
+	m.workspaceRepo.EXPECT().GetByID(ctx, "ws").Return(&domain.Workspace{ID: "ws"}, nil)
+	m.workspaceRepo.EXPECT().GetConnection(ctx, "ws").Return(nil, errors.New("plus de connexion"))
+	require.ErrorContains(t, svc.garderRefus(ctx, "ws"), "plus de connexion")
 }

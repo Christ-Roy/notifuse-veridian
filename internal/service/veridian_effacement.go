@@ -9,6 +9,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/veridian/effacement"
+	"github.com/Notifuse/notifuse/internal/veridian/refussociete"
 )
 
 // Espaces qu'aucun signal n'efface : les témoins permanents et les espaces de la maison. Les effacer reste un geste d'administration.
@@ -53,6 +54,11 @@ func (s *veridianService) EffacerEspace(ctx context.Context, ws string, sig effa
 			return err
 		}
 	}
+	if sig.Cause == effacement.CompteEfface {
+		if err := s.garderRefus(ctx, ws); err != nil {
+			return fmt.Errorf("refus des prospects : %w", err)
+		}
+	}
 	if err := s.effacement.FermerCles(ctx, ws); err != nil {
 		return fmt.Errorf("clés : %w", err)
 	}
@@ -74,6 +80,28 @@ func (s *veridianService) EffacerEspace(ctx context.Context, ws string, sig effa
 		return fmt.Errorf("effacement incomplet : %s", strings.Join(reste, ", "))
 	}
 	return s.effacementFini(ctx, ws, nil)
+}
+
+// garderRefus met à l'abri les refus des prospects avant que l'espace ne parte : sans eux, rien ne s'efface. Un espace dont l'enregistrement n'existe
+// plus a déjà passé cette étape, lors d'un appel arrêté plus loin.
+func (s *veridianService) garderRefus(ctx context.Context, ws string) error {
+	espace, err := s.workspaceRepo.GetByID(ctx, ws)
+	var absent *domain.ErrWorkspaceNotFound
+	if errors.As(err, &absent) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	base, err := s.workspaceRepo.GetConnection(ctx, ws)
+	if err != nil {
+		return err
+	}
+	n, err := refussociete.Garder(ctx, s.effacement.DB, base, espace, s.effacement.Maison)
+	if err == nil && s.logger != nil {
+		s.logger.WithField("event", "refus_gardes").WithField("workspace_id", ws).WithField("refus", n).Info("Refus des prospects gardés avant l'effacement du compte")
+	}
+	return err
 }
 
 // effacementFini : la base à lui n'existe plus, et plus rien n'attend dans la base partagée.
