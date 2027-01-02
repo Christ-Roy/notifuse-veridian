@@ -1013,6 +1013,24 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	})
 
 
+	// Fiche 136 : fiche effacée après une désinscription. La personne se réinscrit : elle confirme d'abord, comme si sa ligne était restée.
+	t.Run("erased contact who had unsubscribed must confirm again", func(t *testing.T) {
+		SetVeridianGardienRefus(gardienDeTest{statut: domain.ContactListStatusUnsubscribed})
+		t.Cleanup(func() { SetVeridianGardienRefus(nil) })
+		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, gomock.Any()).Return(nil, domain.ErrContactNotFound)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
+		mockContactListRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactEmail, listID).Return(nil, &domain.ErrContactListNotFound{Message: "x"})
+		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, cl *domain.ContactList) error {
+			assert.Equal(t, domain.ContactListStatusPending, cl.Status)
+			return errors.New("on s'arrête ici")
+		})
+		mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
+		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
+		assert.Error(t, service.SubscribeToLists(ctx, payload, false))
+	})
+
 	t.Run("anonymous resubmit on DOI list resends confirmation without activating", func(t *testing.T) {
 		// Simulates an unauthenticated user re-submitting the subscribe form while their
 		// subscription is still Pending: the DB row must remain Pending (no activation)

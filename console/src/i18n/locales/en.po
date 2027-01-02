@@ -350,6 +350,10 @@ msgstr "{clicks} clicks out of {recipients} recipients"
 msgid "{failedExcluded} recipients deliberately excluded before sending (invalid address, excluded provider class). Not a delivery problem."
 msgstr "{failedExcluded} recipients deliberately excluded before sending (invalid address, excluded provider class). Not a delivery problem."
 
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "{faits} done, {manquants} not done. Try again."
+msgstr "{faits} done, {manquants} not done. Try again."
+
 #: src/components/analytics/EmailMetricsChart.tsx
 msgid "{humanReplies} contacts replied by a human (reply rate = human replies / sent, the #1 cold outreach KPI). Automatic replies (out of office, acknowledgements) are not counted in the rate. All campaigns and sequences combined: the reply signal is not tied to a specific send."
 msgstr "{humanReplies} contacts replied by a human (reply rate = human replies / sent, the #1 cold outreach KPI). Automatic replies (out of office, acknowledgements) are not counted in the rate. All campaigns and sequences combined: the reply signal is not tied to a specific send."
@@ -388,6 +392,10 @@ msgstr "{n} contacts"
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
 msgid "{n} Gmail connected"
 msgstr "{n} Gmail connected"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "{n} restored. No mail was sent."
+msgstr "{n} restored. No mail was sent."
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "{name}: rate ÷{factor}, {reason}"
@@ -458,8 +466,12 @@ msgid "{selectedCount, plural, one {# contact selected} other {# contacts select
 msgstr "{selectedCount, plural, one {# contact selected} other {# contacts selected}}"
 
 #: src/components/contacts/BulkActionsBar.tsx
-msgid "{selectedCount, plural, one {This will permanently delete # contact. This action cannot be undone.} other {This will permanently delete # contacts. This action cannot be undone.}}"
-msgstr "{selectedCount, plural, one {This will permanently delete # contact. This action cannot be undone.} other {This will permanently delete # contacts. This action cannot be undone.}}"
+msgid "{selectedCount, plural, one {# contact will be deleted. It can be restored from the trash for at least 30 days.} other {# contacts will be deleted. They can be restored from the trash for at least 30 days.}}"
+msgstr "{selectedCount, plural, one {# contact will be deleted. It can be restored from the trash for at least 30 days.} other {# contacts will be deleted. They can be restored from the trash for at least 30 days.}}"
+
+#: src/components/contacts/BulkActionsBar.tsx
+#~ msgid "{selectedCount, plural, one {This will permanently delete # contact. This action cannot be undone.} other {This will permanently delete # contacts. This action cannot be undone.}}"
+#~ msgstr "{selectedCount, plural, one {This will permanently delete # contact. This action cannot be undone.} other {This will permanently delete # contacts. This action cannot be undone.}}"
 
 #~ msgid "{sent} accepted today"
 #~ msgstr "{sent} accepted today"
@@ -1799,6 +1811,10 @@ msgstr "Automatic replies"
 msgid "Automatic reply"
 msgstr "Automatic reply"
 
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "Automatic sending to this person can resume. No mail was sent."
+msgstr "Automatic sending to this person can resume. No mail was sent."
+
 #: src/components/integrations/SupabaseIntegration.tsx
 msgid "Automatically add new users to the selected lists"
 msgstr "Automatically add new users to the selected lists"
@@ -2304,6 +2320,10 @@ msgstr "By interest"
 msgid "By reason"
 msgstr "By reason"
 
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Campaign"
+msgstr "Campaign"
+
 #: src/components/prospection/veridian_prospection_performance.tsx
 msgid "Campaign performance"
 msgstr "Campaign performance"
@@ -2345,6 +2365,7 @@ msgstr "Campaign performance"
 #: src/components/file_manager/fileManager.tsx
 #: src/components/file_manager/fileManager.tsx
 #: src/components/file_manager/fileManager.tsx
+#: src/components/mail/veridian_arret_notice.tsx
 #: src/components/mail/veridian_draft_view.tsx
 #: src/components/mail/veridian_mail_compose.tsx
 #: src/components/mail/veridian_mail_compose.tsx
@@ -2391,6 +2412,7 @@ msgstr "Campaign performance"
 #: src/components/templates/SendTemplateModal.tsx
 #: src/components/templates/TemplateTranslationsTab.tsx
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx
+#: src/components/veridian/veridian_corbeille.tsx
 #: src/pages/BroadcastsPage.tsx
 #: src/pages/BroadcastsPage.tsx
 #: src/pages/BroadcastsPage.tsx
@@ -3121,6 +3143,7 @@ msgstr "Consider using the same text as your subject line"
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 #: src/components/timeline/ContactTimeline.tsx
 #: src/components/timeline/ContactTimeline.tsx
+#: src/components/veridian/veridian_corbeille.tsx
 msgid "Contact"
 msgstr "Contact"
 
@@ -3409,6 +3432,10 @@ msgstr "Cost"
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Could not apply the choice"
 msgstr "Could not apply the choice"
+
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "Could not check whether automatic sending to this person is stopped."
+msgstr "Could not check whether automatic sending to this person is stopped."
 
 #: src/components/reconcile/veridian_reconcile_page.tsx
 msgid "Could not conclude"
@@ -4301,6 +4328,18 @@ msgstr "Deleted {deletedCount} item(s)"
 #: src/components/file_manager/fileManager.tsx
 msgid "Deleted {deletedCount}, failed {failedCount}"
 msgstr "Deleted {deletedCount}, failed {failedCount}"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Deleted campaigns"
+msgstr "Deleted campaigns"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Deleted contacts"
+msgstr "Deleted contacts"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Deleted on"
+msgstr "Deleted on"
 
 #: src/components/prospection/veridian_prospection_performance.tsx
 msgid "Deleted template"
@@ -5348,6 +5387,22 @@ msgstr "Entries recomputed: {recomputed}"
 #: src/components/send_queue/veridian_queue_decisions.tsx
 msgid "Entry"
 msgstr "Entry"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Erase"
+msgstr "Erase"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Erase for good"
+msgstr "Erase for good"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Erase for good? It can no longer be restored."
+msgstr "Erase for good? It can no longer be restored."
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Erased for good."
+msgstr "Erased for good."
 
 #: src/components/analytics/ChartVisualization.tsx
 #: src/components/analytics/FailedMessagesTable.tsx
@@ -7592,6 +7647,10 @@ msgstr "is in"
 msgid "is not in"
 msgstr "is not in"
 
+#: src/pages/BroadcastsPage.tsx
+msgid "It can be restored from the trash for at least 30 days. To confirm, please enter the broadcast ID:"
+msgstr "It can be restored from the trash for at least 30 days. To confirm, please enter the broadcast ID:"
+
 #: src/components/sending_profiles/veridian_inbox_reading.tsx
 msgid "It is tried once and saved only if the server accepts it. Sending does not change."
 msgstr "It is tried once and saved only if the server accepts it. Sending does not change."
@@ -7689,6 +7748,10 @@ msgstr "Keep it between 35-140 characters"
 #: src/components/email_builder/blocks/MjTitleBlock.tsx
 msgid "Keep it concise and descriptive"
 msgstr "Keep it concise and descriptive"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Kept at least until"
+msgstr "Kept at least until"
 
 #: src/components/settings/ApiAgentsSettings.tsx
 msgid "Key"
@@ -8480,8 +8543,8 @@ msgid "Message History"
 msgstr "Message History"
 
 #: src/components/contacts/DeleteContactModal.tsx
-msgid "Message history and webhook events will be anonymized (email addresses redacted) but retained for analytics."
-msgstr "Message history and webhook events will be anonymized (email addresses redacted) but retained for analytics."
+#~ msgid "Message history and webhook events will be anonymized (email addresses redacted) but retained for analytics."
+#~ msgstr "Message history and webhook events will be anonymized (email addresses redacted) but retained for analytics."
 
 #: src/components/messages/MessageHistoryTab.tsx
 #: src/components/messages/MessageHistoryTable.tsx
@@ -9520,6 +9583,10 @@ msgstr "Note: The template will be hidden from your workspace but preserved to m
 #: src/components/templates/ImportExportButton.tsx
 msgid "Note: This might be caused by an incorrectly structured MJML file. HTML content inside mj-raw should be stored as text content, not as child elements."
 msgstr "Note: This might be caused by an incorrectly structured MJML file. HTML content inside mj-raw should be stored as text content, not as child elements."
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Nothing in the trash."
+msgstr "Nothing in the trash."
 
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "Nothing saved yet: Veridian default values."
@@ -11205,6 +11272,14 @@ msgstr "Recontact from this date"
 msgid "Recontact on {posee}"
 msgstr "Recontact on {posee}"
 
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Recoverable for at least 30 days, with lists, history and opt-outs. Restoring sends no mail and starts no sequence."
+msgstr "Recoverable for at least 30 days, with lists, history and opt-outs. Restoring sends no mail and starts no sequence."
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Recoverable for at least 30 days. A scheduled campaign comes back as a draft: nothing is sent."
+msgstr "Recoverable for at least 30 days. A scheduled campaign comes back as a draft: nothing is sent."
+
 #: src/components/mail/veridian_interest_badge.tsx
 msgid "Redirection"
 msgstr "Redirection"
@@ -11699,12 +11774,17 @@ msgid "Restart Server?"
 msgstr "Restart Server?"
 
 #: src/components/email_builder/MjmlCodeEditor.tsx
+#: src/components/veridian/veridian_corbeille.tsx
 msgid "Restore"
 msgstr "Restore"
 
 #: src/components/veridian_soft_delete_banner.tsx
 msgid "Restore in Veridian"
 msgstr "Restore in Veridian"
+
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "Restore the selection"
+msgstr "Restore the selection"
 
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Restrict cold sending to business hours. Emails scheduled outside the window are automatically deferred to the next opening — never dropped. Sending at 3am or on weekends is an anti-spam signal and nobody reads it. Leave disabled to send 24/7."
@@ -11735,6 +11815,10 @@ msgstr "Results:"
 msgid "Resume"
 msgstr "Resume"
 
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "Resume automatic sending to this person? No mail is sent now."
+msgstr "Resume automatic sending to this person? No mail is sent now."
+
 #: src/pages/BroadcastsPage.tsx
 msgid "Resume Broadcast"
 msgstr "Resume Broadcast"
@@ -11751,11 +11835,17 @@ msgstr "Resume Previous Operation"
 msgid "Resume Previous Upload"
 msgstr "Resume Previous Upload"
 
+#: src/components/mail/veridian_arret_notice.tsx
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "Resume sending"
+msgstr "Resume sending"
+
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx
 msgid "Resume Upload"
 msgstr "Resume Upload"
 
 #: src/components/analytics/EmailMetricsChart.tsx
+#: src/components/mail/veridian_arret_notice.tsx
 #: src/components/mail/veridian_contact_mail.tsx
 #: src/components/mail/veridian_contact_mail.tsx
 #: src/components/mail/veridian_draft_list.tsx
@@ -11766,6 +11856,7 @@ msgstr "Resume Upload"
 #: src/components/mail/veridian_recontact_list.tsx
 #: src/components/mail/veridian_remettre.tsx
 #: src/components/settings/veridian_draft_settings.tsx
+#: src/components/veridian/veridian_corbeille.tsx
 #: src/pages/InboxPage.tsx
 #: src/pages/InboxPage.tsx
 #: src/pages/SendQueuePage.tsx
@@ -12118,6 +12209,8 @@ msgstr "Screen width below which mobile layout is activated. Common values: 480p
 #: src/components/common/veridian_folder_ui.tsx
 #: src/components/common/veridian_folder_ui.tsx
 #: src/components/veridian_a11y.ts
+#: src/components/veridian/veridian_corbeille.tsx
+#: src/components/veridian/veridian_corbeille.tsx
 msgid "Search"
 msgstr "Search"
 
@@ -14219,6 +14312,10 @@ msgstr "The connection took too long or was opened twice: try again."
 msgid "The contact leaves this automation only. Other contacts are not touched."
 msgstr "The contact leaves this automation only. Other contacts are not touched."
 
+#: src/components/contacts/DeleteContactModal.tsx
+msgid "The contact leaves your lists, and mails waiting to be sent to them are cancelled."
+msgstr "The contact leaves your lists, and mails waiting to be sent to them are cancelled."
+
 #: src/components/mail/veridian_mail_body.tsx
 msgid "The content of this mail is not available"
 msgstr "The content of this mail is not available"
@@ -14590,6 +14687,10 @@ msgstr "The text body is required in Text mode"
 msgid "The text of this reply cannot be read."
 msgstr "The text of this reply cannot be read."
 
+#: src/components/veridian/veridian_corbeille.tsx
+msgid "The trash cannot be read right now."
+msgstr "The trash cannot be read right now."
+
 #: src/components/broadcasts/GlobalFeedSettings.tsx
 msgid "The URL must be publicly accessible. A POST request will be sent with broadcast and list information."
 msgstr "The URL must be publicly accessible. A POST request will be sent with broadcast and list information."
@@ -14677,6 +14778,10 @@ msgstr "These passages are written between the blocks. They keep their Liquid un
 msgid "These settings belong to this mailbox."
 msgstr "These settings belong to this mailbox."
 
+#: src/components/contacts/DeleteContactModal.tsx
+msgid "They can be restored from the trash for at least 30 days. An opt-out, a complaint or a reply is never forgotten."
+msgstr "They can be restored from the trash for at least 30 days. An opt-out, a complaint or a reply is never forgotten."
+
 #: src/components/mail/veridian_mail_message_view.tsx
 msgid "This .eml was reconstructed from the stored rendering: it is not the message byte for byte."
 msgstr "This .eml was reconstructed from the stored rendering: it is not the message byte for byte."
@@ -14714,7 +14819,6 @@ msgid "This account signs in with Veridian: use « Continue with my Veridian acc
 msgstr "This account signs in with Veridian: use « Continue with my Veridian account »."
 
 #: src/components/automations/AutomationCard.tsx
-#: src/components/contacts/DeleteContactModal.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
 #: src/components/settings/Integrations.tsx
@@ -14723,8 +14827,8 @@ msgid "This action cannot be undone."
 msgstr "This action cannot be undone."
 
 #: src/pages/BroadcastsPage.tsx
-msgid "This action cannot be undone. To confirm, please enter the broadcast ID:"
-msgstr "This action cannot be undone. To confirm, please enter the broadcast ID:"
+#~ msgid "This action cannot be undone. To confirm, please enter the broadcast ID:"
+#~ msgstr "This action cannot be undone. To confirm, please enter the broadcast ID:"
 
 #: src/pages/ListsPage.tsx
 msgid "This action cannot be undone. To confirm, please enter the list ID:"
@@ -14732,8 +14836,12 @@ msgstr "This action cannot be undone. To confirm, please enter the list ID:"
 
 #. placeholder {0}: csvData.emails.length
 #: src/components/contacts/BulkUpdateDrawer.tsx
-msgid "This action will permanently delete {0} contact(s)"
-msgstr "This action will permanently delete {0} contact(s)"
+msgid "This action will delete {0} contact(s). They can be restored from the trash for at least 30 days."
+msgstr "This action will delete {0} contact(s). They can be restored from the trash for at least 30 days."
+
+#: src/components/contacts/BulkUpdateDrawer.tsx
+#~ msgid "This action will permanently delete {0} contact(s)"
+#~ msgstr "This action will permanently delete {0} contact(s)"
 
 #. placeholder {0}: csvData.emails.length
 #: src/components/contacts/BulkUpdateDrawer.tsx
@@ -14911,6 +15019,10 @@ msgstr "This person asked not to be contacted anymore. Nothing was changed."
 msgid "This person has already followed this sequence. Nothing was created."
 msgstr "This person has already followed this sequence. Nothing was created."
 
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "This person wrote to you on {date}. Automatic sending to them is stopped."
+msgstr "This person wrote to you on {date}. Automatic sending to them is stopped."
+
 #: src/components/sending_profiles/veridian_profile_edit_drawer.tsx
 msgid "This profile sends through the Gmail you authorised at Google: no server and no password to set here."
 msgstr "This profile sends through the Gmail you authorised at Google: no server and no password to set here."
@@ -14953,8 +15065,8 @@ msgstr "This will invalidate the current secret. You'll need to update your webh
 #~ msgstr "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
 
 #: src/components/contacts/DeleteContactModal.tsx
-msgid "This will permanently remove the contact and their subscriptions."
-msgstr "This will permanently remove the contact and their subscriptions."
+#~ msgid "This will permanently remove the contact and their subscriptions."
+#~ msgstr "This will permanently remove the contact and their subscriptions."
 
 #~ msgid "This will register or update webhook endpoints for this email provider."
 #~ msgstr "This will register or update webhook endpoints for this email provider."
@@ -15346,6 +15458,7 @@ msgid "Transport verified"
 msgstr "Transport verified"
 
 #: src/components/settings/veridian_mailbox_labels.ts
+#: src/components/veridian/veridian_corbeille.tsx
 msgid "Trash"
 msgstr "Trash"
 

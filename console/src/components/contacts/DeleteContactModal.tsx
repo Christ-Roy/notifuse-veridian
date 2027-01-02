@@ -47,11 +47,8 @@ export function DeleteContactModal({
           {t`Are you sure you want to delete`} <strong>{contactEmail}</strong>?
         </p>
         <div className="text-sm text-gray-600">
-          <p>{t`This will permanently remove the contact and their subscriptions.`}</p>
-          <p>
-            {t`Message history and webhook events will be anonymized (email addresses redacted) but retained for analytics.`}
-          </p>
-          <p className="font-medium text-red-600">{t`This action cannot be undone.`}</p>
+          <p>{t`The contact leaves your lists, and mails waiting to be sent to them are cancelled.`}</p>
+          <p>{t`They can be restored from the trash for at least 30 days. An opt-out, a complaint or a reply is never forgotten.`}</p>
         </div>
       </div>
     </Modal>

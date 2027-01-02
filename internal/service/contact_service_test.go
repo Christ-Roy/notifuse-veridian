@@ -1160,3 +1160,15 @@ func TestContactService_CountContacts(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to count contacts")
 	})
 }
+
+// Fiche 136 : si les refus du contact ne peuvent pas être gardés, rien n'est effacé (aucun dépôt n'est appelé).
+func TestContactService_DeleteContact_StopsWhenRefusalsCannotBeKept(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	service, _, _, mockAuthService, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+	SetVeridianGardienRefus(gardienDeTest{err: errors.New("base indisponible")})
+	t.Cleanup(func() { SetVeridianGardienRefus(nil) })
+	mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), &domain.User{},
+		&domain.UserWorkspace{WorkspaceID: "ws", Role: "owner"}, nil)
+	assert.ErrorContains(t, service.DeleteContact(context.Background(), "ws", "a@x.fr"), "base indisponible")
+}

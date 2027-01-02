@@ -843,6 +843,10 @@ func (s *BroadcastService) DeleteBroadcast(ctx context.Context, request *domain.
 		return err
 	}
 
+	if err := veridianJeterCampagne(ctx, request.WorkspaceID, request.ID); err != nil { // fiche 137 : elle se restaure
+		return err
+	}
+
 	// Delete the broadcast
 	err = s.repo.DeleteBroadcast(ctx, request.WorkspaceID, request.ID)
 	if err != nil {

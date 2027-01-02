@@ -14,6 +14,7 @@ export const recontactKeys = {
   compte: (ws: string) => ['veridian-mail', ws, 'recontact', 'compte'] as const,
   opposition: (ws: string, email: string) => ['veridian-mail', ws, 'recontact', 'opposition', email.toLowerCase()] as const,
   personne: (ws: string, email: string) => ['veridian-mail', ws, 'recontact', 'personne', email.toLowerCase()] as const,
+  arret: (ws: string, email: string) => ['veridian-mail', ws, 'recontact', 'arret', email.toLowerCase()] as const,
   admin: (ws: string) => ['veridian-mail', ws, 'recontact', 'admin'] as const
 }
 
@@ -35,6 +36,18 @@ export function useRecontactPersonne(workspaceId: string | undefined, email: str
     queryKey: recontactKeys.personne(workspaceId ?? '', adresse),
     queryFn: () => recontactService.personne(workspaceId as string, adresse),
     enabled: !!workspaceId && !!adresse && enabled,
+    staleTime: 30_000,
+    retry: false
+  })
+}
+
+/** Date du message qui a arrêté les envois automatiques vers cette personne, null si rien ne l'arrête. */
+export function useArret(workspaceId: string, email: string) {
+  const adresse = email.trim()
+  return useQuery({
+    queryKey: recontactKeys.arret(workspaceId, adresse),
+    queryFn: () => recontactService.arret(workspaceId, adresse),
+    enabled: !!workspaceId && !!adresse,
     staleTime: 30_000,
     retry: false
   })

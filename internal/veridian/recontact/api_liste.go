@@ -98,7 +98,13 @@ func (l *listeAPI) liste(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "lecture", "personne illisible")
 			return
 		}
-		writeJSON(w, map[string]any{"jour": jour.Format("2006-01-02"), "personne": p})
+		arret, err := ArretDe(ctx, db, email)
+		if err != nil {
+			l.api.logger.WithField("error", err.Error()).Error("Recontacter : arrêt illisible")
+			writeErr(w, http.StatusInternalServerError, "lecture", "personne illisible")
+			return
+		}
+		writeJSON(w, map[string]any{"jour": jour.Format("2006-01-02"), "personne": p, "arret": arret})
 		return
 	}
 	res, err := Candidats(ctx, db, ws, l.box, jour, true, LimiteListe)

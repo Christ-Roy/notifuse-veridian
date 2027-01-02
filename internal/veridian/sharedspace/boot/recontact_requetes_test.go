@@ -153,15 +153,18 @@ func verifierPlan(t *testing.T, db interface {
 }, nom string) {
 	t.Helper()
 	bloque := planDe(t, db, repository.RequeteBloque(), "'p7@exemple.fr'")
-	require.Contains(t, bloque, "idx_vmm_reponse_humaine_email", "%s : Bloque sert l'index : %s", nom, bloque)
+	// Le nom d'un index dans le plan ne suffit pas : en base partagée, il ne servait qu'à trouver l'espace, et toutes ses réponses étaient lues.
+	// L'adresse doit être dans la condition de recherche, pour chacune des trois lectures des messages.
+	require.Regexp(t, `Index Cond: .*from_addr = 'p7@exemple.fr'`, bloque, "%s : Bloque cherche l'expéditeur par l'index", nom)
+	require.NotRegexp(t, `Filter: .*(from_addr|contact_email) = 'p7@exemple.fr'`, bloque, "%s : Bloque ne lit pas tout l'espace : %s", nom, bloque)
 	require.NotContains(t, bloque, "Seq Scan on veridian_mail_message", "%s : Bloque sans parcours séquentiel", nom)
 
 	liste := planDe(t, db, recontact.RequeteListe(), "'2027-01-01'", "200")
-	require.Contains(t, liste, "idx_vmm_reponse_humaine_email", "%s : la liste sert l'index : %s", nom, liste)
+	require.Regexp(t, `Index Cond: .*\(contact_email = `, liste, "%s : la liste cherche chaque personne par l'index : %s", nom, liste)
 	require.NotContains(t, liste, "Seq Scan on veridian_mail_message", "%s : la liste sans parcours séquentiel", nom)
 
 	compte := planDe(t, db, recontact.RequeteComptage(), "'2027-01-01'")
-	require.Contains(t, compte, "idx_vmm_reponse_humaine_email", "%s : le comptage sert l'index : %s", nom, compte)
+	require.Regexp(t, `Index Cond: .*\(contact_email = `, compte, "%s : le comptage cherche chaque personne par l'index : %s", nom, compte)
 	require.NotContains(t, compte, "Seq Scan on veridian_mail_message", "%s : le comptage sans parcours séquentiel", nom)
 }
 

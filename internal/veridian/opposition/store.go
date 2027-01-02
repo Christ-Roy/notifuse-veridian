@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/Notifuse/notifuse/internal/veridian/refus"
 )
 
 // Store : la table veridian_contact_opposition d'un espace (V111). Une ligne par contact. Une opposition active bloque
@@ -22,14 +24,16 @@ type Row struct {
 	AnnuleePar      string
 }
 
+// MotifGarde : l'opposition vient d'un refus gardé après l'effacement de la fiche (fiche 136).
+const MotifGarde = "garde_apres_effacement"
+
 // Active dit si le contact a une opposition non annulée dans l'espace.
 func Active(ctx context.Context, db *sql.DB, email string) (bool, error) {
-	var one int
-	err := db.QueryRowContext(ctx, `SELECT 1 FROM veridian_contact_opposition WHERE contact_email = $1 AND annulee_at IS NULL LIMIT 1`, strings.ToLower(strings.TrimSpace(email))).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return err == nil, err
+	var active bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM veridian_contact_opposition WHERE contact_email = $1 AND annulee_at IS NULL)
+		OR EXISTS (SELECT 1 FROM veridian_refus WHERE empreinte = `+refus.EmpreinteSQL("$1::text")+` AND motif = 'opposition')`,
+		strings.ToLower(strings.TrimSpace(email))).Scan(&active)
+	return active, err
 }
 
 // Record pose une opposition. Une opposition déjà active n'est pas remplacée (la première gagne). Une opposition annulée
@@ -57,6 +61,16 @@ func Get(ctx context.Context, db *sql.DB, email string) (*Row, error) {
 	err := db.QueryRowContext(ctx, `SELECT contact_email, opposed_at, source_message_id, motif, phrase_chiffree, annulee_at, annulee_par
 		FROM veridian_contact_opposition WHERE contact_email = $1`, email).
 		Scan(&r.Email, &r.OpposedAt, &r.SourceMessageID, &r.Motif, &r.PhraseChiffree, &annulee, &r.AnnuleePar)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && annulee.Valid) {
+		// Fiche effacée depuis (fiche 136) : le refus gardé vaut opposition, sans phrase ni message.
+		le, errRefus := refus.Date(ctx, db, email, refus.Opposition)
+		if errRefus != nil {
+			return nil, errRefus
+		}
+		if !le.IsZero() {
+			return &Row{Email: email, OpposedAt: le, Motif: MotifGarde}, nil
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -80,7 +94,11 @@ func Annuler(ctx context.Context, db *sql.DB, email, par string, at time.Time) (
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n > 0, err
+	if err != nil {
+		return false, err
+	}
+	garde, err := refus.Lever(ctx, db, email, refus.Opposition)
+	return n > 0 || garde, err
 }
 
 // EffacerPhrasesOrphelines vide la phrase gardée des oppositions dont le contact n'existe plus dans l'espace (effacement

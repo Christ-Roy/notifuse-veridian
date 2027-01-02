@@ -172,7 +172,7 @@ func TestHTTP_UnePersonne(t *testing.T) {
 
 	code, corps = appel(serveur(m, "membre", maintenantTest), http.MethodGet, chemin+"&email=inconnue@exemple.test", "")
 	require.Equal(t, http.StatusOK, code, corps)
-	require.JSONEq(t, `{"jour":"2027-01-01","personne":null}`, corps)
+	require.JSONEq(t, `{"jour":"2027-01-01","personne":null,"arret":null}`, corps)
 
 	code, corps = appel(serveur(m, "sans_droit", maintenantTest), http.MethodGet, chemin+"&email="+communMail, "")
 	require.Equal(t, http.StatusForbidden, code, corps)

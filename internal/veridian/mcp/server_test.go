@@ -175,7 +175,8 @@ func TestHandler_ToolsListFiltreeParLesDroits(t *testing.T) {
 	assert.ElementsMatch(t, []string{"contacts_list", "contacts_get_by_email", "segments_list", "contacts_count", "contacts_by_provider", "segment_contacts",
 		"contact_get_by_external_id", "contact_events", "segment_get", "segment_preview",
 		// outils client (tools_client.go, 16/12/2026) de lecture des contacts
-		"custom_events_get", "contacts_state", "reconcile_report", "reservoir_lists"}, names)
+		"custom_events_get", "contacts_state", "reconcile_report", "reservoir_lists",
+		"trash_list"}, names)
 	assert.NotContains(t, names, "transactional_send")
 
 	none := newRig(t, member("member", nil))

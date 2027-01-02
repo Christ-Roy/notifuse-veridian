@@ -229,8 +229,8 @@ export function BulkActionsBar({
             message={
               <Plural
                 value={selectedCount}
-                one="This will permanently delete # contact. This action cannot be undone."
-                other="This will permanently delete # contacts. This action cannot be undone."
+                one="# contact will be deleted. It can be restored from the trash for at least 30 days."
+                other="# contacts will be deleted. They can be restored from the trash for at least 30 days."
               />
             }
           />

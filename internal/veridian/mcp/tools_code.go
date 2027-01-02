@@ -138,7 +138,7 @@ var deleteTools = []tool{
 		Props: map[string]any{"id": str("segment")}, Required: []string{"id"}, Check: notUsedLive("segment_id", "segment_ids", "segments")},
 	{Name: "templates_delete", Description: "Supprime un modele d'e-mail.", Resource: domain.PermissionResourceTemplates, Write: true, Destructive: true, Also: []also{readAutomations}, Method: http.MethodPost, Path: "/api/templates.delete",
 		Props: map[string]any{"id": str("modele")}, Required: []string{"id"}, Check: notUsedLive("template_id")},
-	{Name: "broadcasts_delete", Description: "Supprime une campagne (refuse si elle part).", Resource: domain.PermissionResourceBroadcasts, Write: true, Destructive: true, Method: http.MethodPost, Path: "/api/broadcasts.delete",
+	{Name: "broadcasts_delete", Description: "Supprime une campagne (refuse si elle part). Elle se restaure 30 jours au moins (trash_list, trash_restore).", Resource: domain.PermissionResourceBroadcasts, Write: true, Destructive: true, Method: http.MethodPost, Path: "/api/broadcasts.delete",
 		Props: map[string]any{"id": str("campagne")}, Required: []string{"id"}},
 	{Name: "automations_delete", Description: "Supprime une sequence en brouillon ou en pause.", Resource: domain.PermissionResourceAutomations, Write: true, Destructive: true, Method: http.MethodPost, Path: "/api/automations.delete",
 		Props: map[string]any{"automation_id": str("sequence")}, Required: []string{"automation_id"}, Check: stoppedAutomation},

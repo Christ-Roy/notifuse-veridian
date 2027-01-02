@@ -26,6 +26,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
+	"github.com/Notifuse/notifuse/internal/veridian/corbeille"
 	"github.com/Notifuse/notifuse/internal/veridian/dbpool"
 	"github.com/Notifuse/notifuse/internal/veridian/espacesuppr"
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
@@ -35,6 +36,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/iafils"
 	"github.com/Notifuse/notifuse/internal/veridian/leader"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
+	"github.com/Notifuse/notifuse/internal/veridian/refus"
 	"github.com/Notifuse/notifuse/internal/veridian/relaycert"
 	"github.com/Notifuse/notifuse/internal/veridian/relaysettings"
 	"github.com/Notifuse/notifuse/internal/veridian/reveil"
@@ -768,9 +770,10 @@ func (a *App) veridianInitHandlers() error {
 	// project_mail_sending_standalone_decision.
 
 	veridianHandler.RegisterRoutes(a.mux, a.config.HubAPISecret)
-	// Supprimer un espace depuis Mail marque, et se restaure (fiche 135).
+	// Ce qui se supprime se restaure : contacts et campagnes (fiche 137), espace entier (fiche 135).
+	(&corbeille.Handler{WS: a.workspaceRepo, Auth: a.authService, Log: a.logger}).Mount(a.mux, middleware.NewAuthMiddleware(getJWTSecret).RequireAuth())
 	if svc, ok := a.veridianService.(espacesuppr.Suppression); ok {
-		(&espacesuppr.Handler{Auth: a.authService, Svc: svc, Log: a.logger}).Mount(a.mux, middleware.NewAuthMiddleware(getJWTSecret).RequireAuth())
+		(&espacesuppr.Handler{Auth: a.authService, Svc: svc, Log: a.logger, Oublier: a.veridianPaywallCache.Invalidate}).Mount(a.mux, middleware.NewAuthMiddleware(getJWTSecret).RequireAuth())
 	}
 	// Rapports de violation CSP des navigateurs (VER-265), journal csp_violation. Cf. internal/http/veridian_csp_report.go.
 	(&httpHandler.VeridianCSPReportHandler{Logger: a.logger}).RegisterRoutes(a.mux)
@@ -993,6 +996,9 @@ func (a *App) veridianInitHandlers() error {
 	// profil SMTP (+ IMAP lie) cree en une seule ecriture, reserve au proprietaire.
 	// 19/12/2026 (VER-289, fiche 112) : profil « Gmail (Hub) », le Gmail relié au Hub par « Connecter Gmail ».
 	// Sans HUB_MAIL_CLIENT_ID/SECRET (compte de service mail:envoi), le type gmail_hub reste refusé.
+	gardien := corbeille.Gardien{Gardien: refus.Gardien{WS: a.workspaceRepo}} // fiches 136 et 137 : un refus survit, une suppression se défait
+	service.SetVeridianGardienRefus(gardien)
+	service.SetVeridianCorbeilleCampagne(gardien.Campagne)
 	service.SetVeridianReplyDomain(os.Getenv("VERIDIAN_REPLY_DOMAIN")) // VER-296 : réponses sur notre domaine, reçues par le MX
 	var hubMail domain.VeridianHubMail
 	if hm := hubmail.New(veridianHubBaseURL(a.config.HubBaseURL), os.Getenv("HUB_MAIL_CLIENT_ID"), os.Getenv("HUB_MAIL_CLIENT_SECRET")); hm != nil {

@@ -355,3 +355,12 @@ func TestVeridianContactReplyRepository_CountHumanRepliedSince(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 5, n)
 }
+
+// Fiche 136 : un refus gardé après l'effacement passe avant la levée, et aucune comparaison de l'adresse ne passe par lower(), qui priverait la
+// base partagée de ses index.
+func TestRequeteBloque_RefusGardeEtIndex(t *testing.T) {
+	q := RequeteBloque()
+	assert.Less(t, strings.Index(q, "veridian_refus"), strings.Index(q, "veridian_contact_levee"))
+	assert.Contains(t, q, "m.from_addr = $1")
+	assert.NotContains(t, q, "lower(m.")
+}

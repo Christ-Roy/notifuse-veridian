@@ -136,6 +136,12 @@ export const recontactService = {
     return res.personne ?? null
   },
 
+  /** Envois automatiques arrêtés parce que la personne a écrit (fiche 136) : la date, ou null si rien ne l'arrête. */
+  arret: async (workspaceId: string, email: string): Promise<string | null> => {
+    const res = await api.get<{ arret?: { le: string } | null }>(`${BASE}/contacts.aRecontacter?${query({ workspace_id: workspaceId, email })}`)
+    return res.arret?.le ?? null
+  },
+
   /** Totaux exacts, même filtre que la liste. */
   compte: (workspaceId: string): Promise<RecontactCompteReponse> =>
     api.get<RecontactCompteReponse>(`${BASE}/contacts.aRecontacter.compte?${query({ workspace_id: workspaceId })}`),

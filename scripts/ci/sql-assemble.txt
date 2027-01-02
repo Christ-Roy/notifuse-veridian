@@ -44,6 +44,9 @@ internal/repository/transactional_postgre.go | "SELECT COUNT(*) FROM transaction
 internal/repository/transactional_postgre.go | ` ORDER BY created_at DESC ` | limitClause
 internal/repository/transactional_postgre.go | ` SELECT id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, deleted_at FROM transactional_notifications ` | whereClause
 internal/repository/veridian_automation_enrollments_postgres.go | `SELECT id, automation_id, contact_email, current_node_id, status, exit_reason, entered_at, scheduled_at, retry_count, last_error, last_retry_at, max_retries FROM contact_automations WHERE ` | where
+internal/repository/veridian_contact_reply_postgres.go | ` AND f.motif IN ('reponse', 'opposition')) THEN TRUE WHEN NOT EXISTS (SELECT 1 FROM veridian_contact_levee l WHERE l.contact_email = $1) THEN EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human') OR EXISTS (SELECT 1 ` | refus.AutreAdresseSQL
+internal/repository/veridian_contact_reply_postgres.go | ` SELECT CASE WHEN EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = $1 AND o.annulee_at IS NULL) THEN TRUE WHEN EXISTS (SELECT 1 FROM veridian_refus f WHERE f.empreinte = ` | refus.EmpreinteSQL(
+internal/repository/veridian_contact_reply_postgres.go | `) ELSE COALESCE(( SELECT GREATEST( (SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.contact_email = $1 AND (m.link->>'match_type' = 'message_id' OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))), (SELECT MAX(COALESCE(m.received_at, m.occurred_at)) ` | refus.AutreAdresseSQL
 internal/repository/veridian_email_profile_overview_postgres.go | ` SELECT COUNT(*) FILTER (WHERE sent_at >= $2 AND sent_at < $3), COUNT(*) FILTER (WHERE sent_at >= $4 AND sent_at < $2), COUNT(*) FILTER (WHERE sent_at >= $5), COUNT(*) FILTER (WHERE sent_at >= $5 AND bounced_at IS NOT NULL AND bounce_type ILIKE 'hard%'), COUNT(*) FILTER (WHERE sent_at >= $5 AND complained_at IS NOT NULL), COUNT(*) FILTER (WHERE sent_at >= $5 AND bounce_type = 'PolicyBounce') FROM message_history WHERE veridian_profile_id = $1 AND sent_at >= $6 AND failed_at IS NULL` | veridianTransactionalRowSQL
 internal/repository/veridian_engagement_by_class_postgres.go | " AND " | col
 internal/repository/veridian_engagement_by_class_postgres.go | "COUNT(*) FILTER (WHERE " | bouncedCond
@@ -120,6 +123,15 @@ internal/veridian/classement/sql.go | `UPDATE contacts SET email = email WHERE v
 internal/veridian/classement/worker.go | `SELECT domaine FROM ` | NomTableDomaines
 internal/veridian/classement/worker.go | `UPDATE ` | NomTableDomaines
 internal/veridian/classement/worker.go | `UPDATE contacts SET email = email WHERE ` | fmt.Sprintf(domaineSQL
+internal/veridian/corbeille/corbeille.go | ` FROM jsonb_populate_recordset(NULL::` | table
+internal/veridian/corbeille/corbeille.go | ` x WHERE x.` | colonneAdresse(t)
+internal/veridian/corbeille/corbeille.go | `', (SELECT jsonb_agg(to_jsonb(x)) FROM ` | t
+internal/veridian/corbeille/corbeille.go | `'veridian_refus', (SELECT jsonb_agg(to_jsonb(x)) FROM veridian_refus x WHERE x.empreinte = ` | refus.EmpreinteSQL(
+internal/veridian/corbeille/corbeille.go | `) SELECT ` | n.String
+internal/veridian/corbeille/corbeille.go | `DELETE FROM veridian_contact_reply WHERE contact_email = ` | refus.EmpreinteSQL(
+internal/veridian/corbeille/corbeille.go | `DELETE FROM veridian_refus WHERE empreinte = ` | refus.EmpreinteSQL(
+internal/veridian/corbeille/corbeille.go | `INSERT INTO ` | table
+internal/veridian/corbeille/corbeille.go | `INSERT INTO veridian_corbeille (id, genre, cle, titre, supprime_par, contenu) SELECT $1, 'contact', $2, COALESCE((SELECT concat_ws(' ', c.first_name, c.last_name) FROM contacts c WHERE c.email = $2), ''), $3, jsonb_build_object(` | strings.Join(champs
 internal/veridian/domauth/store.go | `DELETE FROM veridian_sending_domain WHERE workspace_id = $1 AND id = $2 RETURNING ` | cols
 internal/veridian/domauth/store.go | `INSERT INTO veridian_sending_domain (id, workspace_id, domain, selector, public_key, encrypted_private_key, status, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (workspace_id, domain) DO NOTHING RETURNING ` | cols
 internal/veridian/domauth/store.go | `SELECT ` | cols
@@ -168,6 +180,7 @@ internal/veridian/mailbox/store.go | `INSERT INTO veridian_mail_message (` | ins
 internal/veridian/mailbox/store.go | `SELECT ` | msgColumns
 internal/veridian/mailbox/store.go | `SELECT ` | summaryColumns
 internal/veridian/mailbox/store.go | `UPDATE veridian_mail_message SET ` | strings.Join(sets
+internal/veridian/opposition/store.go | `SELECT EXISTS (SELECT 1 FROM veridian_contact_opposition WHERE contact_email = $1 AND annulee_at IS NULL) OR EXISTS (SELECT 1 FROM veridian_refus WHERE empreinte = ` | refus.EmpreinteSQL(
 internal/veridian/policy/stock.go | "NOT EXISTS (SELECT 1 FROM contact_lists e WHERE e.email = c.email AND e.deleted_at IS NULL AND e.list_id IN (" | ph
 internal/veridian/policy/stock.go | `COALESCE(c.%s,'') NOT LIKE $%d ESCAPE '\'` | col, len(args
 internal/veridian/policy/stock.go | `SELECT COALESCE(NULLIF(c.%s,''),'%s') AS class, COUNT(DISTINCT c.email) FROM contact_automations ca JOIN automations a ON a.id = ca.automation_id JOIN contacts c ON c.email = ca.contact_email WHERE %s GROUP BY 1` | cfg.ClassField, UnclassifiedKey, strings.Join(where, " AND "
@@ -203,11 +216,32 @@ internal/veridian/reconcile/inv_statut.go | `FROM message_history mh JOIN automa
 internal/veridian/reconcile/inv_statut.go | `SELECT ` | c.idExpr
 internal/veridian/reconcile/inv_stock.go | ` SELECT e.source_type, e.source_id, COALESCE(a.name, b.name, e.source_id), COUNT(*), (array_agg(DISTINCT lower(e.contact_email)))[1:5]` | queueDupFrom
 internal/veridian/reconcile/store.go | `SELECT ` | findingColumns
+internal/veridian/recontact/arret.go | `SELECT x.le FROM (SELECT (` | recueSQL
+internal/veridian/recontact/levee.go | ` SELECT GREATEST( (SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.contact_email = $1 AND (m.link->>'match_type' = 'message_id' OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))), (SELECT MAX(COALESCE(m.received_at, m.occurred_at)) ` | refus.AutreAdresseSQL
+internal/veridian/recontact/levee.go | `) OR EXISTS(SELECT 1 FROM veridian_refus WHERE empreinte = ` | refus.EmpreinteSQL(
+internal/veridian/recontact/levee.go | `), (SELECT max(f.constate_le) FROM veridian_refus f WHERE f.empreinte = ` | refus.EmpreinteSQL(
+internal/veridian/recontact/levee.go | `SELECT EXISTS(SELECT 1 FROM veridian_contact_reply WHERE contact_email = $1 AND reply_type = 'human') OR EXISTS(SELECT 1 ` | refus.AutreAdresseSQL
 internal/veridian/recontact/liste.go | ` SELECT COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL), COUNT(*) FILTER (WHERE d.contact_email IS NULL)` | candidatsDe
 internal/veridian/recontact/liste.go | ` SELECT c.email, c.reponse_le, d.recontact_a, COALESCE(d.pose_par, ''), COALESCE(d.pose_par_genre, ''), dm.id, dm.body_text, dm.interet, COUNT(*) FILTER (WHERE d.contact_email IS NOT NULL) OVER (), COUNT(*) FILTER (WHERE d.contact_email IS NULL) OVER ()` | candidatsDe
+internal/veridian/refus/refus.go | `DELETE FROM veridian_contact_reply WHERE contact_email = ` | EmpreinteSQL(
+internal/veridian/refus/refus.go | `DELETE FROM veridian_refus WHERE empreinte = ` | EmpreinteSQL(
+internal/veridian/refus/refus.go | `DELETE FROM veridian_refus r USING contact_lists cl WHERE r.empreinte = ` | EmpreinteSQL(
+internal/veridian/refus/refus.go | `INSERT INTO veridian_refus (empreinte, motif, list_id, constate_le) SELECT ` | EmpreinteSQL(
+internal/veridian/refus/refus.go | `SELECT (SELECT motif FROM veridian_refus WHERE empreinte = ` | EmpreinteSQL(
+internal/veridian/refus/refus.go | `SELECT max(constate_le) FROM veridian_refus WHERE empreinte = ` | EmpreinteSQL(
+internal/veridian/refus/refus.go | `UPDATE veridian_contact_reply SET contact_email = ` | EmpreinteSQL(
 internal/veridian/reservoir/detach.go | ` AND NOT ` | inQueueSQL
 internal/veridian/reservoir/detach.go | ` SELECT o.reference, o.email, CASE WHEN cl.email IS NULL OR cl.deleted_at IS NOT NULL THEN '` | KeptAbsent
 internal/veridian/reservoir/detach.go | ` UPDATE contact_lists cl SET deleted_at = NOW(), updated_at = NOW() WHERE cl.list_id = $1 AND cl.email = ANY($2) AND cl.deleted_at IS NULL AND cl.status NOT IN ('unsubscribed', 'bounced', 'complained') AND NOT ` | inSequenceSQL
+internal/veridian/reservoir/state.go | ` SELECT email, state, (` | aReponduSQL(
+internal/veridian/reservoir/store.go | ` AND f.motif <> 'reponse' ) b ORDER BY email, CASE reason WHEN 'plainte' THEN 0 WHEN 'desinscrit' THEN 1 ELSE 2 END), st AS (SELECT p.email, p.custom_number_1, p.created_at, CASE WHEN bl.reason IS NOT NULL THEN bl.reason WHEN ` | aReponduSQL(
+internal/veridian/reservoir/store.go | ` AND l.reponse_vue_le >= COALESCE(m.received_at, m.occurred_at))) OR EXISTS (SELECT 1 FROM veridian_refus f WHERE f.motif = 'reponse' AND f.empreinte = ` | refus.EmpreinteSQL(col)
+internal/veridian/reservoir/store.go | ` AND m.contact_email <> '' AND m.link->>'match_type' = 'message_id' AND NOT EXISTS (SELECT 1 FROM veridian_contact_levee l WHERE l.contact_email = ` | col
+internal/veridian/reservoir/store.go | ` AND m.contact_email <> ` | col
+internal/veridian/reservoir/store.go | ` AND r.reply_type = 'human') OR EXISTS (SELECT 1 FROM veridian_mail_message m WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.from_addr = ` | col
+internal/veridian/reservoir/store.go | ` SELECT email, reason FROM ( SELECT cl.email, CASE cl.status WHEN 'complained' THEN 'plainte' WHEN 'unsubscribed' THEN 'desinscrit' ELSE 'rebond' END AS reason FROM contact_lists cl WHERE cl.email = ANY($1) AND cl.status IN ('unsubscribed', 'bounced', 'complained') UNION ALL SELECT mh.contact_email, CASE WHEN mh.complained_at IS NOT NULL THEN 'plainte' WHEN mh.unsubscribed_at IS NOT NULL THEN 'desinscrit' ELSE 'rebond' END FROM message_history mh WHERE mh.contact_email = ANY($1) AND (mh.complained_at IS NOT NULL OR mh.unsubscribed_at IS NOT NULL OR (mh.bounced_at IS NOT NULL AND mh.bounce_type ILIKE 'hard%')) UNION ALL SELECT e.email, CASE f.motif WHEN 'opposition' THEN 'desinscrit' ELSE f.motif END FROM unnest($1::text[]) AS e(email) JOIN veridian_refus f ON f.empreinte = ` | refus.EmpreinteSQL(
+internal/veridian/reservoir/store.go | ` WITH pool AS (%s), p AS (SELECT DISTINCT c.email, c.custom_number_1, c.created_at FROM pool JOIN contacts c ON c.email = pool.email), bl AS (SELECT DISTINCT ON (email) email, reason FROM ( SELECT cl.email, CASE cl.status WHEN 'complained' THEN 'plainte' WHEN 'unsubscribed' THEN 'desinscrit' ELSE 'rebond' END AS reason FROM contact_lists cl JOIN p ON p.email = cl.email WHERE cl.status IN ('unsubscribed', 'bounced', 'complained') UNION ALL SELECT mh.contact_email, CASE WHEN mh.complained_at IS NOT NULL THEN 'plainte' WHEN mh.unsubscribed_at IS NOT NULL THEN 'desinscrit' ELSE 'rebond' END FROM message_history mh JOIN p ON p.email = mh.contact_email WHERE mh.complained_at IS NOT NULL OR mh.unsubscribed_at IS NOT NULL OR (mh.bounced_at IS NOT NULL AND mh.bounce_type ILIKE 'hard%%') UNION ALL SELECT p.email, CASE f.motif WHEN 'opposition' THEN 'desinscrit' ELSE f.motif END FROM p JOIN veridian_refus f ON f.empreinte = ` | refus.EmpreinteSQL(
+internal/veridian/reservoir/store.go | `(EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = ` | col
 internal/veridian/reservoir/store.go | `SELECT ` | automationCols
 internal/veridian/seqcap/store.go | `SELECT c.automation_id, m.n, m.at FROM veridian_automation_daily_cap c CROSS JOIN LATERAL (SELECT count(DISTINCT lower(contact_email)) AS n, max(interest_at) AS at FROM veridian_mail_message WHERE direction = 'in' AND interest_label IN (` | interested
 internal/veridian/sharedmove/comparer.go | " AND %s = $%d" | pq.QuoteIdentifier(WorkspaceColumn
@@ -294,6 +328,7 @@ internal/veridian/sharedtriggers/sharedtriggers.go | `CREATE TABLE IF NOT EXISTS
 internal/veridian/sharedtriggers/sharedtriggers.go | `DELETE FROM ` | Table
 internal/veridian/sharedtriggers/sharedtriggers.go | `INSERT INTO ` | Table
 internal/veridian/sharedtriggers/sharedtriggers.go | `SELECT (` | d.Condition
+internal/veridian/suppression/suppression.go | ` SELECT reason FROM ( SELECT CASE status WHEN 'complained' THEN 'complained' ELSE 'bounced' END AS reason FROM contact_lists WHERE email = $1 AND status IN ('bounced', 'complained') UNION ALL SELECT CASE WHEN complained_at IS NOT NULL THEN 'complained' ELSE 'bounced' END FROM message_history WHERE contact_email = $1 AND (complained_at IS NOT NULL OR (bounced_at IS NOT NULL AND bounce_type ILIKE 'hard%')) UNION ALL SELECT CASE motif WHEN 'plainte' THEN 'complained' ELSE 'bounced' END FROM veridian_refus WHERE empreinte = ` | refus.EmpreinteSQL(
 internal/veridian/verifgate/clickhouse.go | " FROM " | s.Table
 internal/veridian/verifgate/clickhouse.go | "SELECT " | cols
 pkg/analytics/sql_builder.go | "%s FILTER (WHERE %s)" | baseSQL, filterClause

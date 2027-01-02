@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { VeridianCorbeille } from '../components/veridian/veridian_corbeille'
 import {
   Card,
   Row,
@@ -1294,8 +1295,9 @@ export function BroadcastsPage() {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <div className="text-2xl font-medium">{t`Broadcasts`}</div>
-        {currentWorkspace && hasBroadcasts && (
-          <Space>
+        <Space>
+          <VeridianCorbeille workspaceId={workspaceId} genre="campagne" droitEcrire={!!permissions?.broadcasts?.write} rafraichir={['broadcasts', workspaceId]} />
+          {currentWorkspace && hasBroadcasts && (
             <Tooltip
               title={
                 !permissions?.broadcasts?.write
@@ -1315,8 +1317,8 @@ export function BroadcastsPage() {
                 />
               </div>
             </Tooltip>
-          </Space>
-        )}
+          )}
+        </Space>
       </div>
 
       {!hasMarketingEmailProvider && (
@@ -1454,7 +1456,7 @@ export function BroadcastsPage() {
           <>
             <p>{t`Are you sure you want to delete the broadcast "${broadcastToDelete.name}"?`}</p>
             <p>
-              {t`This action cannot be undone. To confirm, please enter the broadcast ID:`}{' '}
+              {t`It can be restored from the trash for at least 30 days. To confirm, please enter the broadcast ID:`}{' '}
               <Text code>{broadcastToDelete.id}</Text>
               <Tooltip title={t`Copy to clipboard`}>
                 <Button

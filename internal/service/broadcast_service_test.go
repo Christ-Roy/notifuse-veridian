@@ -3269,3 +3269,22 @@ func TestBroadcastService_TestRecipientFeed_ValidationFailure(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "url is required")
 }
+
+// Fiche 137 : une campagne qui n'a pas pu être rangée dans la corbeille n'est pas supprimée.
+func TestBroadcastService_DeleteBroadcast_StopsWhenTrashFails(t *testing.T) {
+	d := setupBroadcastSvc(t)
+	defer d.ctrl.Finish()
+	ctx := context.Background()
+	var rangee string
+	SetVeridianCorbeilleCampagne(func(_ context.Context, ws, id string) error {
+		rangee = ws + "/" + id
+		return errors.New("corbeille indisponible")
+	})
+	t.Cleanup(func() { SetVeridianCorbeilleCampagne(nil) })
+	authOK(d.authService, ctx, "w1")
+	b := testBroadcast("w1", "b1")
+	b.Status = domain.BroadcastStatusDraft
+	d.repo.EXPECT().GetBroadcast(ctx, "w1", "b1").Return(b, nil)
+	require.ErrorContains(t, d.svc.DeleteBroadcast(ctx, &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}), "corbeille indisponible")
+	require.Equal(t, "w1/b1", rangee)
+}

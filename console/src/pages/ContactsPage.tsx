@@ -1,4 +1,5 @@
 import { formatDate } from '../components/sending_profiles/veridian_profile_labels'
+import { VeridianCorbeille } from '../components/veridian/veridian_corbeille'
 import { useQuery, useQueryClient, useMutation, keepPreviousData } from '@tanstack/react-query'
 import { Table, Tag, Button, Space, Tooltip, message, Dropdown } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -1002,6 +1003,7 @@ export function ContactsPage() {
               />
             </span>
           </Tooltip>
+          <VeridianCorbeille workspaceId={workspaceId} genre="contact" droitEcrire={!!permissions?.contacts?.write} rafraichir={['contacts', workspaceId]} />
           <Tooltip
             title={
               !permissions?.contacts?.write

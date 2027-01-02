@@ -17,6 +17,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/opposition"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
+	"github.com/Notifuse/notifuse/internal/veridian/refus"
 )
 
 // Connector ouvre la base d'un espace.
@@ -39,7 +40,7 @@ type Checker struct{ WS Connector }
 
 // suppressedSQL : « complained » prime sur « bounced ». Index utilisés : contact_lists (email),
 // message_history (contact_email).
-const suppressedSQL = `
+var suppressedSQL = `
 	SELECT reason FROM (
 		SELECT CASE status WHEN 'complained' THEN 'complained' ELSE 'bounced' END AS reason
 		  FROM contact_lists WHERE email = $1 AND status IN ('bounced', 'complained')
@@ -47,6 +48,9 @@ const suppressedSQL = `
 		SELECT CASE WHEN complained_at IS NOT NULL THEN 'complained' ELSE 'bounced' END
 		  FROM message_history WHERE contact_email = $1
 		   AND (complained_at IS NOT NULL OR (bounced_at IS NOT NULL AND bounce_type ILIKE 'hard%'))
+		UNION ALL
+		SELECT CASE motif WHEN 'plainte' THEN 'complained' ELSE 'bounced' END
+		  FROM veridian_refus WHERE empreinte = ` + refus.EmpreinteSQL("$1::text") + ` AND motif IN ('plainte', 'rebond')
 	) s ORDER BY CASE reason WHEN 'complained' THEN 0 ELSE 1 END LIMIT 1`
 
 // Suppressed rend « opposed », « complained », « bounced » ou "".

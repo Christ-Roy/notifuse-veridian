@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 309 routes `/api/*`, 316 commandes (202 client, 114 admin), 21 exemptions motivées, 155 outils MCP.
+Chiffres : 313 routes `/api/*`, 320 commandes (205 client, 115 admin), 21 exemptions motivées, 158 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -42,6 +42,7 @@ Chiffres : 309 routes `/api/*`, 316 commandes (202 client, 114 admin), 21 exempt
 | `doctor` | self-test health + HMAC + cold-simulate | — |
 | `dry-run` | DRY-RUN cold : gates bloqueraient-ils ? ZÉRO mail (staging) | — |
 | `hub:abonnement` | /api/hub/evenements/abonnement (POST, générique couverture totale, auth=hmac) | `/api/hub/evenements/abonnement` |
+| `hub:boite-activer` | /api/hub/emailProfiles.activer (POST, générique couverture totale, auth=hmac) | `/api/hub/emailProfiles.activer` |
 | `hub:ia-fil-get` | /api/hub/ia/fils/{session} (GET, générique couverture totale, auth=hmac) | `/api/hub/ia/fils/{session}` |
 | `hub:ia-fil-put` | /api/hub/ia/fils/{session} (PUT, générique couverture totale, auth=hmac) | `/api/hub/ia/fils/{session}` |
 | `hub:membres` | /api/veridian/membres (GET, générique couverture totale, auth=hmac) | `/api/veridian/membres` |
@@ -200,7 +201,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | `contactLists:removeContact` | retire un contact d'une liste | `/api/contactLists.removeContact` |
 | `contactLists:updateStatus` | change le statut d'un contact sur une liste | `/api/contactLists.updateStatus` |
 | `contacts:count` | nombre de contacts | `/api/contacts.count` |
-| `contacts:delete` | supprime un contact | `/api/contacts.delete` |
+| `contacts:delete` | supprime un contact (restaurable : corbeille:list) | `/api/contacts.delete` |
 | `contacts:get` | contact par email | `/api/contacts.getByEmail` |
 | `contacts:get-by-external-id` | contact par external_id | `/api/contacts.getByExternalID` |
 | `contacts:import` | import batch (--data tableau JSON, ou --file CSV) | `/api/contacts.import` |
@@ -208,6 +209,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | `contacts:list` | liste les contacts | `/api/contacts.list` |
 | `contacts:state` | état de 1 à 50 contacts : listes, désinscrit ou rebond, séquences en cours, dernier envoi | `/api/veridian/contacts.state` |
 | `contacts:upsert` | upsert un contact | `/api/contacts.upsert` |
+| `corbeille:list` | contacts ou campagnes supprimés, restaurables 30 jours au moins | `/api/veridian/corbeille.list` |
+| `corbeille:restaurer` | restaure une entrée de la corbeille (rien ne part) | `/api/veridian/corbeille.restaurer` |
+| `corbeille:vider` | efface pour de bon une entrée de la corbeille | `/api/veridian/corbeille.vider` |
 | `domains` | domaines d'envoi : statut, verdict DKIM/SPF/DMARC et enregistrements DNS à publier | `/api/veridian/sendingDomains.list` |
 | `domains:add` | déclare un domaine d'envoi : génère sa clé DKIM et rend les enregistrements à publier | `/api/veridian/sendingDomains.create` |
 | `domains:delete` | retire un domaine d'envoi et sa clé (plus de signature) | `/api/veridian/sendingDomains.delete` |
@@ -419,6 +423,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/demo.reset` | `internal/http/demo_handler.go` | `notifuse-admin demo:reset` | — |
 | * | `/api/detect-favicon` | `internal/http/public_handler.go` | `notifuse-admin utils:detect-favicon` | — |
 | * | `/api/email.testProvider` | `internal/http/email_handler.go` | `notifuse-admin integrations:test-provider` | — |
+| POST | `/api/hub/emailProfiles.activer` | `internal/veridian/activerboite/activerboite.go` | `notifuse-admin hub:boite-activer` | — |
 | POST | `/api/hub/evenements/abonnement` | `internal/veridian/organisation/capability.go` | `notifuse-admin hub:abonnement` | — |
 | GET PUT | `/api/hub/ia/fils/{session}` | `internal/veridian/iafils/capability.go` | `notifuse-admin hub:ia-fil-get`, `notifuse-admin hub:ia-fil-put` | — |
 | GET POST | `/api/hub/organisations/sync` | `internal/veridian/organisation/capability.go` | `notifuse-admin hub:organisation-sync`, `notifuse-admin hub:organisation-version` | — |
@@ -534,6 +539,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET POST | `/api/veridian/contacts.providerBreakdown` | `internal/http/veridian_contact_breakdown_handler.go` | `notifuse breakdown` | `contacts_by_provider` |
 | POST | `/api/veridian/contacts.recontacter` | `internal/veridian/recontact/routes.go` | exemption : Pose ou retrait de la date « Recontacter à partir du… » (fiche 132), droit d'écriture sur les messages : console seule pour l'instant. | — |
 | POST | `/api/veridian/contacts.state` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:state` | `contacts_state` |
+| GET | `/api/veridian/corbeille.list` | `internal/veridian/corbeille/api.go` | `notifuse corbeille:list` | `trash_list` |
+| POST | `/api/veridian/corbeille.restaurer` | `internal/veridian/corbeille/api.go` | `notifuse corbeille:restaurer` | `trash_restore` |
+| POST | `/api/veridian/corbeille.vider` | `internal/veridian/corbeille/api.go` | `notifuse corbeille:vider` | `trash_empty` |
 | POST | `/api/veridian/csp-report` | `internal/http/veridian_csp_report.go` | exemption : Rapports de violation CSP envoyés par les navigateurs (report-uri, report-to), sans authentification. Rien à commander : se lit dans le journal csp_violation (obs search). VER-265. | — |
 | GET POST | `/api/veridian/decisions.list` | `internal/http/veridian_queue_explain_handler.go` | `notifuse logs:decisions`, `notifuse queue:explain`, `notifuse-admin logs:alternance` | `sending_decisions` |
 | POST | `/api/veridian/emailProfiles.create` | `internal/http/veridian_email_profile_create_handler.go` | `notifuse profiles:create`, `notifuse-admin appliquer` | — |
@@ -662,7 +670,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-193 routes sont ouvertes au client par `notifuse` (clé API) ; 153 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
+196 routes sont ouvertes au client par `notifuse` (clé API) ; 156 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
 `/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
@@ -709,7 +717,7 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `broadcast_test_results` | non | `GET /api/broadcasts.getTestResults` | Resultats du test A/B d'une campagne. |
 | `broadcasts_cancel` | oui | `POST /api/broadcasts.cancel` | Annule une campagne planifiée ou en cours. |
 | `broadcasts_create` | oui | `POST /api/broadcasts.create` | Prepare une campagne en BROUILLON : rien ne part. |
-| `broadcasts_delete` | oui | `POST /api/broadcasts.delete` | Supprime une campagne (refuse si elle part). |
+| `broadcasts_delete` | oui | `POST /api/broadcasts.delete` | Supprime une campagne (refuse si elle part). Elle se restaure 30 jours au moins (trash_list, trash_restore). |
 | `broadcasts_get` | non | `GET /api/broadcasts.get` | Lit une campagne par son id. |
 | `broadcasts_list` | non | `GET /api/broadcasts.list` | Liste les campagnes (broadcasts). |
 | `broadcasts_pause` | oui | `POST /api/broadcasts.pause` | Met une campagne en cours en pause. |
@@ -725,7 +733,7 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `contact_unsubscribe` | oui | `POST /api/contactLists.updateStatus` | Desinscrit un contact d'une liste (il ne recevra plus rien de commercial). Une sequence declenchee par la desinscription peut demarrer. Pour inscrire : contacts_import. |
 | `contacts_by_provider` | non | `GET /api/veridian/contacts.providerBreakdown` | Repartition des contacts par fournisseur de messagerie (Google, Microsoft, OVH...). |
 | `contacts_count` | non | `GET /api/contacts.count` | Nombre de contacts de l'espace. |
-| `contacts_delete` | oui | `POST /api/contacts.delete` | Supprime definitivement un contact par son adresse. |
+| `contacts_delete` | oui | `POST /api/contacts.delete` | Supprime un contact par son adresse. Il se restaure 30 jours au moins (trash_list, trash_restore) ; ses refus restent. |
 | `contacts_get_by_email` | non | `GET /api/contacts.getByEmail` | Lit un contact par son adresse. |
 | `contacts_import` | oui | `POST /api/veridian/contacts.intake` | Importe jusqu'a 1000 contacts : dedoublonne par email, SIREN et domaine, ecarte desinscrits, rebonds et plaintes, inscrit aux listes. Commence par dry_run=true. Refuse de demarrer une sequence active sauf allow_triggers=true. |
 | `contacts_import_brut` | oui | `POST /api/contacts.import` | Importe des contacts tels quels (sans dédoublonnage ; préférer contacts_import). |
@@ -827,3 +835,6 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `transactional_send` | oui | `POST /api/transactional.send` | ENVOIE un e-mail transactionnel reel a un contact. |
 | `transactional_test_template` | oui | `POST /api/transactional.testTemplate` | ENVOIE un vrai mail. Envoie un essai d'une notification transactionnelle à une adresse. |
 | `transactional_update` | oui | `POST /api/transactional.update` | Met à jour une notification transactionnelle. |
+| `trash_empty` | oui | `POST /api/veridian/corbeille.vider` | Efface pour de bon une entree de la corbeille : plus aucune restauration possible. Exige confirme=true. |
+| `trash_list` | non | `GET /api/veridian/corbeille.list` | Liste les contacts ou les campagnes supprimes, restaurables 30 jours au moins. |
+| `trash_restore` | oui | `POST /api/veridian/corbeille.restaurer` | Restaure un contact ou une campagne supprimes, avec listes, historique et refus. Aucun mail ne part, aucune sequence ne demarre. |

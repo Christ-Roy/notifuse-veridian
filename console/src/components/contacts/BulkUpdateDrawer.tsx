@@ -628,7 +628,7 @@ export function BulkUpdateDrawer({ workspaceId, lists, buttonProps }: BulkUpdate
           <Alert
             type="warning"
             message={operation === 'delete'
-              ? t`This action will permanently delete ${csvData.emails.length} contact(s)`
+              ? t`This action will delete ${csvData.emails.length} contact(s). They can be restored from the trash for at least 30 days.`
               : t`This action will unsubscribe ${csvData.emails.length} contact(s)`}
             showIcon
             className="mb-4"

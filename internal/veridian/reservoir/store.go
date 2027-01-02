@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/refus"
 )
 
 // Connector : la base d'un espace.
@@ -22,7 +23,8 @@ type Store struct{ WS Connector }
 
 // blockedSQL : adresses du tableau $1 à ne plus contacter, avec la raison. Désinscription, plainte et rebond valent pour
 // TOUT l'espace, quelle que soit la liste ; un rebond temporaire (soft) ou de politique ne bloque pas.
-const blockedSQL = `
+// Un refus gardé après l'effacement de la fiche (fiche 136) compte autant.
+var blockedSQL = `
 	SELECT email, reason FROM (
 		SELECT cl.email, CASE cl.status WHEN 'complained' THEN 'plainte' WHEN 'unsubscribed' THEN 'desinscrit' ELSE 'rebond' END AS reason
 		FROM contact_lists cl WHERE cl.email = ANY($1) AND cl.status IN ('unsubscribed', 'bounced', 'complained')
@@ -30,6 +32,9 @@ const blockedSQL = `
 		SELECT mh.contact_email, CASE WHEN mh.complained_at IS NOT NULL THEN 'plainte' WHEN mh.unsubscribed_at IS NOT NULL THEN 'desinscrit' ELSE 'rebond' END
 		FROM message_history mh WHERE mh.contact_email = ANY($1)
 		  AND (mh.complained_at IS NOT NULL OR mh.unsubscribed_at IS NOT NULL OR (mh.bounced_at IS NOT NULL AND mh.bounce_type ILIKE 'hard%'))
+		UNION ALL
+		SELECT e.email, CASE f.motif WHEN 'opposition' THEN 'desinscrit' ELSE f.motif END FROM unnest($1::text[]) AS e(email) JOIN veridian_refus f
+		  ON f.empreinte = ` + refus.EmpreinteSQL("e.email") + ` AND f.motif <> 'reponse'
 	) b ORDER BY CASE reason WHEN 'plainte' THEN 0 WHEN 'desinscrit' THEN 1 ELSE 2 END`
 
 func blocked(ctx context.Context, db *sql.DB, emails []string) (map[string]string, error) {
@@ -314,7 +319,17 @@ type Pool struct {
 	Contacted    int `json:"already_contacted"`
 }
 
-const stateCTE = `
+// aReponduSQL : une réponse humaine connue, de cette adresse ou (fiche 136) écrite depuis elle à un mail parti ailleurs, ou gardée après
+// l'effacement de la fiche.
+func aReponduSQL(col string) string {
+	return `(EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = ` + col + ` AND r.reply_type = 'human')
+		OR EXISTS (SELECT 1 FROM veridian_mail_message m WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.from_addr = ` + col + `
+			AND m.contact_email <> ` + col + ` AND m.contact_email <> '' AND m.link->>'match_type' = 'message_id'
+			AND NOT EXISTS (SELECT 1 FROM veridian_contact_levee l WHERE l.contact_email = ` + col + ` AND l.reponse_vue_le >= COALESCE(m.received_at, m.occurred_at)))
+		OR EXISTS (SELECT 1 FROM veridian_refus f WHERE f.motif = 'reponse' AND f.empreinte = ` + refus.EmpreinteSQL(col) + `))`
+}
+
+var stateCTE = `
 	WITH pool AS (%s), p AS (SELECT DISTINCT c.email, c.custom_number_1, c.created_at FROM pool JOIN contacts c ON c.email = pool.email),
 	bl AS (SELECT DISTINCT ON (email) email, reason FROM (
 		SELECT cl.email, CASE cl.status WHEN 'complained' THEN 'plainte' WHEN 'unsubscribed' THEN 'desinscrit' ELSE 'rebond' END AS reason
@@ -323,10 +338,13 @@ const stateCTE = `
 		SELECT mh.contact_email, CASE WHEN mh.complained_at IS NOT NULL THEN 'plainte' WHEN mh.unsubscribed_at IS NOT NULL THEN 'desinscrit' ELSE 'rebond' END
 		FROM message_history mh JOIN p ON p.email = mh.contact_email
 		WHERE mh.complained_at IS NOT NULL OR mh.unsubscribed_at IS NOT NULL OR (mh.bounced_at IS NOT NULL AND mh.bounce_type ILIKE 'hard%%')
+		UNION ALL
+		SELECT p.email, CASE f.motif WHEN 'opposition' THEN 'desinscrit' ELSE f.motif END FROM p JOIN veridian_refus f
+		  ON f.empreinte = ` + refus.EmpreinteSQL("p.email") + ` AND f.motif <> 'reponse'
 	) b ORDER BY email, CASE reason WHEN 'plainte' THEN 0 WHEN 'desinscrit' THEN 1 ELSE 2 END),
 	st AS (SELECT p.email, p.custom_number_1, p.created_at,
 		CASE WHEN bl.reason IS NOT NULL THEN bl.reason
-		     WHEN EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = p.email AND r.reply_type = 'human') THEN 'replied'
+		     WHEN ` + aReponduSQL("p.email") + ` THEN 'replied'
 		     WHEN $2 <> '' AND EXISTS (SELECT 1 FROM contact_automations ca WHERE ca.contact_email = p.email AND ca.automation_id = $2) THEN 'already'
 		     WHEN EXISTS (SELECT 1 FROM contact_automations ca WHERE ca.contact_email = p.email AND ca.automation_id <> $2 AND ca.status IN ('active', 'sending')) THEN 'in_sequence'
 		     WHEN EXISTS (SELECT 1 FROM message_history mh WHERE mh.contact_email = p.email AND mh.sent_at IS NOT NULL AND mh.veridian_message_type IS DISTINCT FROM 'transactional' AND mh.transactional_notification_id IS NULL) THEN 'contacted'

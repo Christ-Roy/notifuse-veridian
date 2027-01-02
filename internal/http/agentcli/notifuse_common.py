@@ -280,6 +280,9 @@ EXISTING_COMMAND_ROUTES = {
     "contacts:upsert": ["/api/contacts.upsert"],
     "contacts:import": ["/api/contacts.import"],
     "contacts:delete": ["/api/contacts.delete"],
+    "corbeille:list": ["/api/veridian/corbeille.list"],
+    "corbeille:restaurer": ["/api/veridian/corbeille.restaurer"],
+    "corbeille:vider": ["/api/veridian/corbeille.vider"],
     "lists:subscribe": ["/api/lists.subscribe"],
     "lists:list": ["/api/lists.list"],
     "lists:get": ["/api/lists.get"],
@@ -362,6 +365,7 @@ WORKSPACE_COMMANDS = frozenset({
     # contacts
     "contacts:list", "contacts:count", "contacts:get", "contacts:upsert",
     "contacts:import", "contacts:delete", "contacts:get-by-external-id",
+    "corbeille:list", "corbeille:restaurer", "corbeille:vider",
     # segments
     "segments:list", "segments:get", "segments:create", "segments:delete",
     "segments:contacts", "segments:rebuild", "segments:update", "segments:preview",
@@ -4887,6 +4891,18 @@ def cmd_contacts_delete(a):
     out(*app_call(a.env, "contacts.delete", a.workspace, body=body, method="POST"))
 
 
+def cmd_corbeille_list(a):
+    out(*app_call(a.env, "veridian/corbeille.list", a.workspace, params={"genre": a.genre, "recherche": a.recherche or ""}, method="GET"))
+
+
+def cmd_corbeille_restaurer(a):
+    out(*app_call(a.env, "veridian/corbeille.restaurer", a.workspace, body={"id": a.id}, method="POST"))
+
+
+def cmd_corbeille_vider(a):
+    out(*app_call(a.env, "veridian/corbeille.vider", a.workspace, body={"id": a.id, "confirme": a.confirme}, method="POST"))
+
+
 def cmd_lists_subscribe(a):
     contact = {"email": a.email}
     if a.data:
@@ -5453,6 +5469,7 @@ RAW_ROUTES = [
     ("hub:organisation-version", "GET", "/api/hub/organisations/sync", "hmac", []),
     ("hub:abonnement", "POST", "/api/hub/evenements/abonnement", "hmac", []),
     ("hub:tenant-link", "POST", "/api/hub/tenants/link", "hmac", []),
+    ("hub:boite-activer", "POST", "/api/hub/emailProfiles.activer", "hmac", []),
     ("hub:ia-fil-get", "GET", "/api/hub/ia/fils/{session}", "hmac", ["session"]),
     ("hub:ia-fil-put", "PUT", "/api/hub/ia/fils/{session}", "hmac", ["session"]),
     ("ia:etat", "GET", "/api/veridian/ia/etat", "owner", []),
@@ -6774,7 +6791,22 @@ def build_parser(extra=None):
     sp.add_argument("--lists", help="list_ids séparés par virgule à abonner (subscribe_to_lists)")
     sp.set_defaults(func=cmd_contacts_import)
 
-    sp = sub.add_parser("contacts:delete", help="supprime un contact")
+    sp = sub.add_parser("corbeille:list", help="contacts ou campagnes supprimés, restaurables 30 jours au moins")
+    sp.add_argument("workspace", nargs="?", default=None)
+    sp.add_argument("--genre", choices=("contact", "campagne"), required=True)
+    sp.add_argument("--recherche", help="adresse, nom ou identifiant")
+    sp.set_defaults(func=cmd_corbeille_list)
+
+    sp = sub.add_parser("corbeille:restaurer", help="restaure une entrée de la corbeille (rien ne part)")
+    sp.add_argument("workspace", nargs="?", default=None); sp.add_argument("--id", required=True)
+    sp.set_defaults(func=cmd_corbeille_restaurer)
+
+    sp = sub.add_parser("corbeille:vider", help="efface pour de bon une entrée de la corbeille")
+    sp.add_argument("workspace", nargs="?", default=None); sp.add_argument("--id", required=True)
+    sp.add_argument("--confirme", action="store_true", help="exigé par le serveur : aucune restauration ensuite")
+    sp.set_defaults(func=cmd_corbeille_vider)
+
+    sp = sub.add_parser("contacts:delete", help="supprime un contact (restaurable : corbeille:list)")
     sp.add_argument("workspace", nargs="?", default=None); sp.add_argument("--email", required=True)
     sp.set_defaults(func=cmd_contacts_delete)
 

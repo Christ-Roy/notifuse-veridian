@@ -37,7 +37,7 @@ STAMP = str(int(time.time()))[-7:]
 WS = f"oppo{STAMP}"
 LOGIN = f"oppo-{STAMP}"
 BOITE = f"oppo-bot-{STAMP}@{DOMAINE_BOITE}"
-A, B, C, D = (f"oppo-{x}-{STAMP}@example.com" for x in "abcd")
+A, B, C, D, E, F = (f"oppo-{x}-{STAMP}@example.com" for x in "abcdef")
 PHRASE_A = "Bonjour, merci de ne plus m'écrire."
 PHRASE_B = "Pas maintenant, rappelez-moi en mars."
 KEY = None
@@ -450,6 +450,41 @@ def autres_chemins(boite, opposee):
     case("3. un mail écrit à la main à A reste possible (reçu par le puits)", bool(recu), f"HTTP {code}, status={r.get('status')} {r.get('reason') or r.get('error') or ''}")
 
 
+def effacement(allumee):
+    """Fiche 136 : D (« ne m'écrivez plus »), A (a répondu, opposition levée) et E (désinscrite) sont effacées puis réimportées. F, effacée sans
+    avoir rien refusé, est le témoin : elle doit recevoir, sinon l'absence des autres ne prouve rien."""
+    opposee = False
+    if allumee and parti(D, "neuve"):
+        with PortCourrier() as port:
+            repondre(port, D, PHRASE_A, message_id_recu(D))
+        opposee = attendre(lambda: (opposition(D) or {}).get("active") is True, 300)
+    if not opposee:
+        non_abouti("6. une opposition survit à l'effacement", "D n'a pas pu s'opposer : détection éteinte ou premier mail non parti")
+    liste("efface")
+    importer("efface", A, D, E, F)
+    api("POST", "/api/contactLists.updateStatus", {"workspace_id": WS, "email": E, "list_id": "efface", "status": "unsubscribed"})
+    for x in (A, D, E, F):
+        api("POST", "/api/contacts.delete", {"workspace_id": WS, "email": x})
+    importer("efface", A, D, E, F)
+    statuts = {x: (http("GET", "/api/contactLists.getByIDs", params={"workspace_id": WS, "email": x, "list_id": "efface"})[1].get("contact_list") or {}).get("status")
+               for x in (E, F)}
+    case("6. réimportée, E reste désinscrite et F revient active", statuts == {E: "unsubscribed", F: "active"}, str(list(statuts.values())))
+    profils_au_puits()
+    d = api("POST", "/api/broadcasts.create", {"workspace_id": WS, "name": "efface", "audience": {"list": "efface", "exclude_unsubscribed": True},
+            "test_settings": {"enabled": False, "sample_percentage": 100, "variations": [{"variation_name": "a", "template_id": "camp"}]},
+            "metadata": {"veridian_provider_class_rates": {c: 600 for c in CLASSES}}})
+    bid = (d.get("broadcast") or d)["id"]
+    api("POST", "/api/broadcasts.schedule", {"workspace_id": WS, "id": bid, "send_now": True})
+    if not attendre(lambda: envois(F, broadcast=bid), 600):
+        non_abouti("6. après effacement et réimport, aucun refus n'est oublié", "témoin F pas parti")
+        return
+    patienter(60)
+    partis = [n for n, x in (("A, a répondu", A), ("E, désinscrite", E), ("D, opposée", D if opposee else "")) if x and envois(x, broadcast=bid)]
+    case("6. après effacement et réimport, aucun refus n'est oublié (le témoin F reçoit)", not partis, f"partis à tort : {partis or 'aucun'}")
+    if opposee:
+        case("6. la fiche de D dit encore son opposition", (opposition(D) or {}).get("active") is True)
+
+
 def plus_tard(opposee):
     def liste_rc():
         return api("GET", "/api/veridian/contacts.aRecontacter", workspace_id=WS)
@@ -557,6 +592,7 @@ def main():
         autres_chemins(boite, vue is not None)
         plus_tard(vue is not None)
         annulation(vue is not None, compte)
+        effacement(allumee)
         if http("GET", "/api/version", jeton="anonyme")[1].get("git_sha") != version:
             non_abouti("version stable pendant la mesure", "la préproduction a été redéployée : rejouer")
     except NonAbouti as e:

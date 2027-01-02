@@ -83,13 +83,13 @@ une brique neuve = une fiche + une ligne d'index.
 - `47` pricing
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
 - `98` **activité Mail vers le Hub** par lots signés (§5.25)
-- `129` événements Hub ; `130` aperçu Hub, `a_faire` ; `131` opposition ; `132` recontacter ; `133` tâches permanentes
+- `129` événements Hub · `130` aperçu, `a_faire` · `131` opposition · `132` recontacter · `133` tâches
 
 **CI, tests, déploiement**
 - `48` constitution CI (tiers de promotion prod)
 - `71` relais SMTP de soumission, certificat géré
 - `72` commandes de vérité
-- `49` commandes tests (Makefile, PostgreSQL `testpg`)
+- `49` commandes tests (Makefile, `testpg`)
 - `41` sync upstream
 - `42` déploiement GitOps · `101` **deux exemplaires, un seul leader** · `103` **écarts réparés seuls**
 - `43` tests E2E Veridian
@@ -117,7 +117,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `81` capacité base : connexions, incident du 07/11
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
 - `91` **ce qui dure après un retrait** : accès de boîte, flux, gel (`standing`)
-- `114` espaces supprimés hors liste, `135` les restaurer
+- `114` `135` espaces supprimés, restaurer · `136` **refus gardés** · `137` corbeille
 - `89` **une personne du Hub = son `hub_user_id`, jamais son adresse**
 - `88` organisation poussée par le Hub, lien espace → tenant, abonnement aux réponses
 - `87` actions d'une autre app (jeton `act`), « Envoyer vers Mail »
@@ -131,7 +131,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `119` **base partagée** (RLS) · `128` ramener un espace
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)
-- `122` **parcours gratuit du Hub** : 30/jour, `reponse.interessee`
+- `122` **parcours gratuit du Hub** : 30/jour, « Lancer »
 - `123` **échec de notre côté**, boîte refusée (535) ; `134` relances d'une boîte illisible (éteint)
 - `124` **adresses mortes** communes à tous les espaces, route ODH
 - `125` **réserve de prospects** : avance par client, recharge, alerte

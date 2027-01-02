@@ -375,6 +375,9 @@ func (s *ListService) SubscribeToLists(ctx context.Context, payload *domain.Subs
 					return fmt.Errorf("failed to check existing subscription: %w", err)
 				}
 				// Not found — proceed as new subscription
+				if existingCL, err = veridianRefusInscription(ctx, workspace.ID, payload.Contact.Email, listID); err != nil { // fiche 136
+					return err
+				}
 			}
 		}
 

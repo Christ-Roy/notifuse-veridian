@@ -10,6 +10,7 @@ import { exactDate, relativeDate, useMailLabels } from './veridian_mail_labels'
 import { mailKeys } from './veridian_mail_queries'
 import { VeridianMailTimeline } from './veridian_mail_timeline'
 // === Veridian patch === opposition visible sur la fiche contact (fiche 131)
+import { VeridianArretNotice } from './veridian_arret_notice'
 import { VeridianOppositionNotice } from './veridian_opposition_notice'
 
 const ThreadPanel: React.FC<{ workspaceId: string; threadId: string }> = ({ workspaceId, threadId }) => {
@@ -116,6 +117,7 @@ export const VeridianContactMail: React.FC<{ workspaceId: string; email: string 
   <>
     <div style={{ marginBottom: 12 }}>
       <VeridianOppositionNotice workspaceId={workspaceId} email={email} variant="fil" />
+      <VeridianArretNotice workspaceId={workspaceId} email={email} />
     </div>
     <ContactMailBody workspaceId={workspaceId} email={email} />
   </>

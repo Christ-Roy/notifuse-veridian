@@ -154,6 +154,10 @@ func (s *ContactService) DeleteContact(ctx context.Context, workspaceID string, 
 		)
 	}
 
+	if err := veridianRetenirRefus(ctx, workspaceID, email); err != nil { // fiche 136 : avant tout effacement
+		return err
+	}
+
 	// Delete related data first
 	if err := s.messageHistoryRepo.DeleteForEmail(ctx, workspaceID, email); err != nil {
 		s.logger.WithField("email", email).Error(fmt.Sprintf("Failed to delete message history: %v", err))

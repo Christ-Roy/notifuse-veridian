@@ -9,6 +9,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/refus"
 )
 
 // veridianContactReplyRepository implémente domain.VeridianContactReplyRepository :
@@ -183,18 +184,24 @@ func (r *veridianContactReplyRepository) Bloque(ctx context.Context, workspaceID
 
 // requeteBloque : le SQL du prédicat « bloqué » (une seule requête, paramètre $1 = email normalisé). Exporté pour l'essai
 // EXPLAIN, qui doit mesurer exactement la requête exécutée.
-const requeteBloque = `
+//
+// « autre adresse » (fiche 136) : la personne a répondu à un de nos mails, reçu sur une AUTRE de ses adresses. Seul un message qui cite
+// notre mail compte. Un refus gardé après l'effacement de la fiche bloque aussi, jusqu'à ce qu'une personne le lève.
+var requeteBloque = `
 		SELECT
 			CASE
 				WHEN EXISTS (SELECT 1 FROM veridian_contact_opposition o WHERE o.contact_email = $1 AND o.annulee_at IS NULL) THEN TRUE
+				WHEN EXISTS (SELECT 1 FROM veridian_refus f WHERE f.empreinte = ` + refus.EmpreinteSQL("$1::text") + ` AND f.motif IN ('reponse', 'opposition')) THEN TRUE
 				WHEN NOT EXISTS (SELECT 1 FROM veridian_contact_levee l WHERE l.contact_email = $1) THEN
 					EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human')
+					OR EXISTS (SELECT 1 ` + refus.AutreAdresseSQL + `)
 				ELSE COALESCE((
 					SELECT GREATEST(
 						(SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m
-						  WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = $1
+						  WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.contact_email = $1
 						    AND (m.link->>'match_type' = 'message_id'
 						         OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))),
+						(SELECT MAX(COALESCE(m.received_at, m.occurred_at)) ` + refus.AutreAdresseSQL + `),
 						(SELECT MAX(r.replied_at) FROM veridian_contact_reply r WHERE r.contact_email = $1 AND r.reply_type = 'human'))
 					> (SELECT l.reponse_vue_le FROM veridian_contact_levee l WHERE l.contact_email = $1)
 				), FALSE)

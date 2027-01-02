@@ -130,6 +130,14 @@ func (x Sorties) vide() bool { return len(x.empreintes) == 0 && len(x.domaines) 
 
 // Rouvrir remet « active » les inscriptions fermées par la liste commune pour ce qui vient d'en sortir, sauf ce qu'un autre motif ferme encore.
 func (s *Store) Rouvrir(ctx context.Context, db *sql.DB, sorties Sorties) (int64, error) {
+	// Une adresse qui donne signe de vie ne garde pas non plus son rebond d'avant l'effacement de sa fiche (fiche 136).
+	vivantes := make([]string, 0, len(sorties.empreintes))
+	for e := range sorties.empreintes {
+		vivantes = append(vivantes, e)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM veridian_refus WHERE motif = 'rebond' AND empreinte = ANY($1)`, pq.Array(vivantes)); err != nil {
+		return 0, fmt.Errorf("rebonds gardés : %w", err)
+	}
 	candidats, err := emails(ctx, db, rouvrablesSQL)
 	if err != nil {
 		return 0, fmt.Errorf("inscriptions à rouvrir : %w", err)

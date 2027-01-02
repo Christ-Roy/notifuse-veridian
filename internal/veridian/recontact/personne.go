@@ -19,7 +19,7 @@ const requetePersonne = `
 	LEFT JOIN LATERAL (
 		SELECT m.id, m.body_text, m.interest_label AS interet, COALESCE(m.received_at, m.occurred_at) AS reponse_le
 		FROM veridian_mail_message m
-		WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = p.email
+		WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.contact_email = p.email
 		  AND (m.link->>'match_type' = 'message_id'
 		       OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))
 		ORDER BY COALESCE(m.received_at, m.occurred_at) DESC, m.seq DESC

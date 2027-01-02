@@ -78,7 +78,7 @@ func (s *Store) ContactStates(ctx context.Context, ws string, emails []string) (
 			c.Blocked = v[1]
 		}
 		c.Replied = v[2] == "true"
-	}, 3, fmt.Sprintf(stateCTE, q)+` SELECT email, state, (EXISTS (SELECT 1 FROM veridian_contact_reply r WHERE r.contact_email = st.email AND r.reply_type = 'human'))::text FROM st WHERE $2 = ''`, arg, ""); err != nil {
+	}, 3, fmt.Sprintf(stateCTE, q)+` SELECT email, state, (`+aReponduSQL("st.email")+`)::text FROM st WHERE $2 = ''`, arg, ""); err != nil {
 		return nil, err
 	}
 	if err := scan(ctx, db, func(v []string) {

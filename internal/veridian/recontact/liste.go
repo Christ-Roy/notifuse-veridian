@@ -11,7 +11,7 @@ import (
 
 // Liste « À recontacter » (fiche 132, V113). UNE requête pour la liste et UNE pour le comptage, quel que soit le nombre
 // de personnes : la dernière réponse de confiance de chaque personne est lue par LATERAL (une recherche indexée par
-// lower(contact_email), voir l'index de V113), le motif se filtre en SQL, et le texte n'est déchiffré que pour les lignes
+// contact_email, rangé en minuscules : sans lower(), qui prive la base partagée de ses index), le motif se filtre en SQL, et le texte n'est déchiffré que pour les lignes
 // rendues. Exclus : les personnes opposées, et les personnes levées depuis leur dernière réponse.
 
 // LimiteListe : nombre maximal de personnes rendues. Le total exact est dans Compte (fenêtre SQL), jamais tronqué.
@@ -62,7 +62,7 @@ const candidatsDe = `
 		SELECT r.contact_email AS email,
 		       GREATEST(
 		           (SELECT MAX(COALESCE(m.received_at, m.occurred_at)) FROM veridian_mail_message m
-		             WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = r.contact_email
+		             WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.contact_email = r.contact_email
 		               AND (m.link->>'match_type' = 'message_id'
 		                    OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))),
 		           MAX(r.replied_at)) AS reponse_le
@@ -73,7 +73,7 @@ const candidatsDe = `
 	LEFT JOIN LATERAL (
 		SELECT m.id, m.body_text, COALESCE(m.interest_label, '') AS interet
 		FROM veridian_mail_message m
-		WHERE m.direction = 'in' AND m.kind = 'reply_human' AND lower(m.contact_email) = c.email
+		WHERE m.direction = 'in' AND m.kind = 'reply_human' AND m.contact_email = c.email
 		  AND (m.link->>'match_type' = 'message_id'
 		       OR (m.link->>'match_type' = 'sender' AND NOT starts_with(COALESCE(m.mailbox_integration_id, ''), 'mx:')))
 		ORDER BY COALESCE(m.received_at, m.occurred_at) DESC, m.seq DESC
