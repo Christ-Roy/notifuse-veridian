@@ -64,6 +64,9 @@ func executer(args []string) error {
 	cmd, ws := args[0], args[1]
 	rest := args[2:]
 	ctx := context.Background()
+	if err := fermeEnProduction(cmd, os.Getenv("DEPLOY_ENV"), os.Getenv("ENVIRONMENT")); err != nil {
+		return err
+	}
 	if err := completer(ws, os.Getenv, os.Setenv, os.Stdin); err != nil {
 		return err
 	}

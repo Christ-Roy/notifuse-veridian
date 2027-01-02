@@ -58,3 +58,17 @@ func completer(ws string, lire func(string) string, poser func(string, string) e
 	}
 	return nil
 }
+
+// fermeEnProduction : tant que le retour d'un espace n'a pas réussi pour de vrai en préproduction avec les comptes de production, l'outil ne lit que
+// (comparer, exporter). Il a échoué le 02/01/2027. À retirer dans la livraison qui porte cette preuve, pas avant.
+func fermeEnProduction(cmd string, environnements ...string) error {
+	if cmd == "comparer" || cmd == "exporter" {
+		return nil
+	}
+	for _, e := range environnements {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(e)), "prod") {
+			return errors.New("fermé en production : le retour d'un espace n'y est pas encore prouvé (fiche 128)")
+		}
+	}
+	return nil
+}

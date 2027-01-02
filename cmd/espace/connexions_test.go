@@ -55,3 +55,14 @@ func TestExecuter_Usage(t *testing.T) {
 	require.Error(t, executer(nil))
 	require.ErrorContains(t, executer([]string{"inconnue", "ws"}), "commande inconnue")
 }
+
+func TestFermeEnProduction(t *testing.T) {
+	for _, cmd := range []string{"deplacer", "ramener", "restaurer", "nettoyer", "degeler", "droits", "inconnue"} {
+		require.ErrorContains(t, fermeEnProduction(cmd, "prod", "production"), "fermé en production", cmd)
+		require.Error(t, fermeEnProduction(cmd, "", "Production"), cmd)
+		require.NoError(t, fermeEnProduction(cmd, "staging", "staging"), cmd)
+	}
+	require.NoError(t, fermeEnProduction("comparer", "prod", "production"))
+	t.Setenv("DEPLOY_ENV", "prod")
+	require.ErrorContains(t, executer([]string{"ramener", "ws", "/app/data/a"}), "fermé en production", "la porte est bien sur le chemin de la commande")
+}
