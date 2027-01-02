@@ -13,4 +13,4 @@ l'usage, pas de la visibilité du dépôt.
 - **Reste** : trois adresses de relais dans `pkg/netguard`, à passer dans `NOTIFUSE_OUTBOUND_INTERNAL_ALLOW`, réglage scellé posé AVANT de les retirer du code (sinon la
   lecture des retours s'arrête sans bruit).
 
-**Preuve** : `scripts/source/eprouver.sh` reconstruit les deux interfaces et les deux programmes depuis l'archive seule. `internal/veridian/codesource/codesource_test.go`.
+**Preuve** : `scripts/e2e/code-source.py` clique le lien en préproduction et compare l'archive reçue ; `scripts/source/eprouver.sh` reconstruit les deux interfaces et les deux programmes depuis l'archive seule. `internal/veridian/codesource/codesource_test.go`.
