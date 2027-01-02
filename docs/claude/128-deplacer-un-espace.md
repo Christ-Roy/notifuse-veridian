@@ -226,3 +226,12 @@ GRANT SET ON PARAMETER session_replication_role TO notifuse_deplace;
 ```
 Puis `sharedschema.GrantAppRole(ctx, proprietaire, "notifuse_deplace")`, après la transformation (la table de gel doit
 exister pour recevoir sa lecture). Le propriétaire de la base dédiée peut `ALTER DATABASE` (gel, dégel).
+
+## Une session qu'on ne peut pas couper (02/01/2027)
+
+Le propriétaire n'a pas le droit de couper le nettoyage automatique de PostgreSQL (il passe chaque minute) ni une session de superutilisateur (sonde
+du cluster). Le renommage abandonnait à la première : 2 échecs sur 10 avec un nettoyage chaque seconde, 0 sur 20 depuis.
+
+- **Retour** : il attend `DelaiRenommage` (30 s), puis abandonne. L'espace reste dans la partagée, le gel est levé, un second passage aboutit.
+- **Gel d'une base dédiée** : strict. Une session qu'on ne peut pas couper pourrait écrire : refus, et la base est rouverte.
+- Critère : `usesysid IS NOT NULL`. Pas `backend_type`, que PostgreSQL cache pour les sessions des autres.

@@ -171,18 +171,35 @@ func existeBase(ctx context.Context, cluster *sql.DB, nom string) (bool, error) 
 	return ok, err
 }
 
-// renommerBase : coupe les sessions de l'ancien nom (ALTER DATABASE RENAME exige zéro connexion), puis renomme.
-// Réessaie tant que des connexions reviennent. Le gel de la base (un réglage attaché à la base) suit le nom.
+// DelaiRenommage : attente maximale d'une base encore utilisée par une session qu'on n'a pas le droit de couper. L'espace est gelé pendant ce
+// temps : au-delà, le retour abandonne, l'espace reste servi là où il est. Variable seulement pour que l'essai puisse la raccourcir.
+var DelaiRenommage = 30 * time.Second
+
+// droitRefuse : PostgreSQL refuse de couper cette session (42501) : celle d'un superutilisateur, ou un processus du serveur.
+func droitRefuse(err error) bool {
+	var pe *pq.Error
+	return errors.As(err, &pe) && pe.Code == "42501"
+}
+
+// renommerBase : coupe les sessions de l'ancien nom (ALTER DATABASE RENAME exige zéro connexion), puis renomme. Réessaie tant que des connexions
+// restent ou reviennent, DelaiRenommage au plus. Le gel de la base (un réglage attaché à la base) suit le nom.
+//
+// Le propriétaire ne peut couper ni le nettoyage automatique de PostgreSQL (il passe chaque minute), ni la sonde de mesure du cluster : l'outil
+// abandonnait à la première (02/01/2027). Le nettoyage n'est plus visé (le renommage l'écarte lui-même) ; une session refusée est attendue.
+// « usesysid IS NOT NULL » : une session de quelqu'un. Pas backend_type, que PostgreSQL cache pour les sessions des autres : elles seraient sautées.
 func renommerBase(ctx context.Context, cluster *sql.DB, de, vers string) error {
-	var err error
-	for i := 0; i < 20; i++ {
-		if _, terr := cluster.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, de); terr != nil {
-			return terr
+	limite := time.Now().Add(DelaiRenommage)
+	for {
+		if _, err := cluster.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+			WHERE datname = $1 AND pid <> pg_backend_pid() AND usesysid IS NOT NULL`, de); err != nil && !droitRefuse(err) {
+			return err
 		}
-		_, err = cluster.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(de)+` RENAME TO `+pq.QuoteIdentifier(vers))
+		_, err := cluster.ExecContext(ctx, `ALTER DATABASE `+pq.QuoteIdentifier(de)+` RENAME TO `+pq.QuoteIdentifier(vers))
 		if err == nil {
 			return nil
+		}
+		if time.Now().After(limite) {
+			return fmt.Errorf("renommage de %s abandonné après %s : %w", de, DelaiRenommage, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -190,7 +207,6 @@ func renommerBase(ctx context.Context, cluster *sql.DB, de, vers string) error {
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return fmt.Errorf("renommage de %s : %w", de, err)
 }
 
 // tenirBail : prolonge le bail pendant le retour. Perdu = annule le travail (ctx) et lève le drapeau.

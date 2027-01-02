@@ -402,8 +402,9 @@ func tenterGel(ctx context.Context, admin *sql.DB, nom string) (func() error, er
 		fermer()
 		return nil, err
 	}
+	// Toutes les sessions de quelqu'un : une seule qu'on ne peut pas couper arrête le gel. Le nettoyage automatique (usesysid nul) n'écrit rien du client.
 	if _, err := conn.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-		WHERE datname = current_database() AND pid NOT IN ($1, $2)`, pidVerrou, pidAlter); err != nil {
+		WHERE datname = current_database() AND usesysid IS NOT NULL AND pid NOT IN ($1, $2)`, pidVerrou, pidAlter); err != nil {
 		fermer()
 		return nil, fmt.Errorf("fin des sessions : %w", err)
 	}
@@ -520,7 +521,7 @@ func degelerUnefois(ctx context.Context, admin *sql.DB, nom string) error {
 		return err
 	}
 	if _, err := c.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-		WHERE datname = current_database() AND pid NOT IN ($1, $2)`, pidVerrou, pidDegel); err != nil {
+		WHERE datname = current_database() AND usesysid IS NOT NULL AND pid NOT IN ($1, $2)`, pidVerrou, pidDegel); err != nil {
 		fermer()
 		return fmt.Errorf("dégel : fin des sessions : %w", err)
 	}
