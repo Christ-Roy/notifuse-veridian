@@ -48,6 +48,9 @@ func (s *veridianService) hubMemberOrCreate(ctx context.Context, hubUserID, emai
 	if email == "" {
 		return nil, ErrUserNotInApp
 	}
+	if err := s.freeDeletedAddress(ctx, hubUserID, email, proven); err != nil {
+		return nil, err
+	}
 	holder, err := s.userService.GetUserByEmail(ctx, email)
 	if err != nil {
 		var notFound *domain.ErrUserNotFound
@@ -71,6 +74,23 @@ func (s *veridianService) hubMemberOrCreate(ctx context.Context, hubUserID, emai
 		return nil, fmt.Errorf("create member user: %w", err)
 	}
 	return user, nil
+}
+
+// ConfigureFreeAddress branche la réinscription après une suppression au Hub (hubusers.FreeDeletedAddress). Câblage : veridian_wiring.go.
+func (s *veridianService) ConfigureFreeAddress(free func(ctx context.Context, hubUserID, email string) error) {
+	s.freeAddress = free
+}
+
+// freeDeletedAddress : avant de chercher qui porte l'adresse, le compte supprimé au Hub la rend. Seulement si le Hub atteste l'adresse : sinon n'importe
+// qui prendrait celle d'un compte supprimé.
+func (s *veridianService) freeDeletedAddress(ctx context.Context, hubUserID, email string, proven bool) error {
+	if s.freeAddress == nil || !proven || hubUserID == "" || email == "" {
+		return nil
+	}
+	if err := s.freeAddress(ctx, hubUserID, email); err != nil {
+		return fmt.Errorf("free the address of a deleted account: %w", err)
+	}
+	return nil
 }
 
 // hubOwner : le propriétaire visé par provision ou attach-owner, nil s'il faut le créer. Le Hub donne le hub_user_id ; un script d'opérateur

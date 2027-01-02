@@ -175,6 +175,8 @@ type veridianService struct {
 	hubTenantStore domain.HubTenantStore
 	// accountGate : vrai si le Hub a supprime ce compte (users.hub_deleted_at, V71). Nil = pas de garde.
 	accountGate func(ctx context.Context, userID string) (deleted bool, err error)
+	// freeAddress : un compte supprime au Hub rend son adresse a la nouvelle personne (fiche 89). Nil = l'adresse reste prise.
+	freeAddress func(ctx context.Context, hubUserID, email string) error
 	// mailAccess : acces de boite (IMAP, SMTP), coupes au retrait de leur auteur (fiche 91). Nil = non cable.
 	mailAccess MailAccessCutter
 	// iaFils : fils de « Mon IA » rangés dans l'app, supprimes avec leur organisation ou leur membre (fiche 99). Nil = non cable.
@@ -466,6 +468,9 @@ func (s *veridianService) Provision(ctx context.Context, input domain.ProvisionI
 	}
 
 	// 1. S'assurer que l'owner user existe.
+	if err := s.freeDeletedAddress(ctx, hubUserIDFromProvision(input), input.OwnerEmail, input.EmailProven); err != nil {
+		return nil, err
+	}
 	owner, err := s.hubOwner(ctx, hubUserIDFromProvision(input), input.OwnerEmail)
 	if err != nil {
 		return nil, err

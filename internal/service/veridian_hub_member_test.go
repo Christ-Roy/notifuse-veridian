@@ -274,3 +274,48 @@ func TestMagicLinkMember(t *testing.T) {
 	_, err = svc.magicLinkMember(ctx, "ws-2", idBob, "")
 	require.ErrorIs(t, err, assert.AnError)
 }
+
+// Réinscription après une suppression au Hub : Bob est supprimé, une personne neuve prouve la même adresse. Elle reçoit une fiche à elle ; celle de Bob
+// garde son identité et ses espaces. Sans preuve, ou si Bob vit encore, le refus reste.
+func TestHubMember_AddressOfADeletedAccount_GoesToTheNewPerson(t *testing.T) {
+	ctx := context.Background()
+	in := domain.SyncMemberInput{TenantID: "ws-1", HubUserID: idNobody, UserEmail: oldMail, EmailProven: true, Role: domain.SyncMemberRoleMember}
+	svc, _, w := newHubWorld(t)
+	deleted := false
+	svc.ConfigureFreeAddress(func(_ context.Context, hubUserID, email string) error {
+		assert.Equal(t, idNobody, hubUserID)
+		if deleted && email == oldMail {
+			w.users["u-bob"].Email = "supprime"
+		}
+		return nil
+	})
+	_, err := svc.SyncMember(ctx, in)
+	assert.ErrorIs(t, err, ErrHubUserIDConflict, "compte vivant : jamais cédé")
+
+	deleted = true
+	in.EmailProven = false
+	_, err = svc.SyncMember(ctx, in)
+	assert.ErrorIs(t, err, ErrHubUserIDConflict, "adresse non attestée")
+	assert.Equal(t, oldMail, w.users["u-bob"].Email)
+
+	in.EmailProven = true
+	out, err := svc.SyncMember(ctx, in)
+	require.NoError(t, err)
+	assert.NotEqual(t, "u-bob", out.AppUserID)
+	assert.Equal(t, idNobody, hubUserIDOf(w.users[out.AppUserID]))
+	assert.Equal(t, oldMail, w.users[out.AppUserID].Email)
+	assert.Equal(t, idBob, hubUserIDOf(w.users["u-bob"]))
+	assert.Equal(t, "member", w.members["u-bob"])
+}
+
+func TestFreeDeletedAddress_ErreurRemonte(t *testing.T) {
+	svc, m, _ := newHubWorld(t)
+	m.planRepo.EXPECT().Get(gomock.Any(), "neuf").Return(nil, sql.ErrNoRows).AnyTimes()
+	m.workspaceRepo.EXPECT().GetByID(gomock.Any(), "neuf").Return(nil, sql.ErrNoRows).AnyTimes()
+	m.workspace.EXPECT().GetWorkspace(gomock.Any(), "neuf").Return(nil, sql.ErrNoRows).AnyTimes()
+	require.NoError(t, svc.freeDeletedAddress(context.Background(), idNobody, oldMail, true), "non branché : rien ne change")
+	svc.ConfigureFreeAddress(func(context.Context, string, string) error { return sql.ErrConnDone })
+	require.ErrorIs(t, svc.freeDeletedAddress(context.Background(), idNobody, oldMail, true), sql.ErrConnDone)
+	_, err := svc.Provision(context.Background(), domain.ProvisionInput{TenantID: "neuf", OwnerEmail: oldMail, OwnerHubUserID: idNobody, EmailProven: true})
+	require.ErrorIs(t, err, sql.ErrConnDone, "l'ouverture d'un espace passe par la même porte")
+}
