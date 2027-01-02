@@ -70,11 +70,15 @@ type Pool struct {
 	db   *sql.DB
 	idle atomic.Int64
 
-	// Équité (fiche 119) : la PREMIÈRE connexion d'un espace est toujours accordée ; la SECONDE ne l'est que s'il reste plus de
-	// deuxiemeReserve(max) places libres. Un client seul garde toute sa vitesse ; douze gros espaces ne prennent pas tout.
-	mu      sync.Mutex
-	tient   map[string]int // connexions tenues par espace
-	maxOpen int
+	// Équité (fiche 119) : la PREMIÈRE connexion d'un espace est toujours accordée ; une SUIVANTE ne l'est que s'il reste plus de
+	// deuxiemeReserve(max) places, et si moins de deuxiemeReserve(max) suivantes sont déjà tenues, tous espaces confondus. Un client seul
+	// garde toute sa vitesse ; douze gros espaces ne prennent pas tout, quel que soit l'ordre d'arrivée. Les places sont comptées ICI, à
+	// l'accord : sql.DB.Stats() ne voit une connexion qu'une fois ouverte, et laissait passer une rafale (02/01/2027).
+	mu        sync.Mutex
+	tient     map[string]int // places accordées par espace
+	accordees int            // somme de tient
+	suivantes int            // places accordées au-delà de la première de chaque espace
+	maxOpen   int
 }
 
 // deuxiemeReserve : places gardées libres avant qu'un espace prenne sa seconde connexion. Variable pour la contre-épreuve.
@@ -459,12 +463,12 @@ func (p *Pool) place(ctx context.Context, ws string) error {
 			}
 			// Premier emprunt, ou double que l'essai a marqué comme voulu : la pile est tenue, la place comptée.
 			detecteur.tenu(ws)
-			p.tient[ws] = n + 1
+			p.accorder(ws)
 			p.mu.Unlock()
 			return nil
 		}
-		if n == 0 || !reserveActive.Load() || p.maxOpen-p.db.Stats().InUse > deuxiemeReserve(p.maxOpen) {
-			p.tient[ws] = n + 1
+		if n == 0 || !reserveActive.Load() || p.suivantePermise() {
+			p.accorder(ws)
 			p.mu.Unlock()
 			return nil
 		}
@@ -477,6 +481,21 @@ func (p *Pool) place(ctx context.Context, ws string) error {
 	}
 }
 
+// accorder compte une place de plus pour l'espace. Verrou tenu par l'appelant.
+func (p *Pool) accorder(ws string) {
+	if p.tient[ws] > 0 {
+		p.suivantes++
+	}
+	p.tient[ws]++
+	p.accordees++
+}
+
+// suivantePermise : une connexion au-delà de la première peut-elle être accordée maintenant ? Verrou tenu par l'appelant.
+func (p *Pool) suivantePermise() bool {
+	r := deuxiemeReserve(p.maxOpen)
+	return p.accordees < p.maxOpen-r && p.suivantes < max(r, 1) // toujours une possible : un très petit pool ne se bloque pas
+}
+
 // libere rend la place d'un espace.
 func (p *Pool) libere(ws string) {
 	p.mu.Lock()
@@ -484,11 +503,16 @@ func (p *Pool) libere(ws string) {
 	if detecteur.on() {
 		detecteur.rendu(ws)
 	}
-	if p.tient[ws] <= 1 {
-		delete(p.tient, ws)
+	switch n := p.tient[ws]; {
+	case n == 0:
 		return
+	case n == 1:
+		delete(p.tient, ws)
+	default:
+		p.tient[ws] = n - 1
+		p.suivantes--
 	}
-	p.tient[ws]--
+	p.accordees--
 }
 
 // --- Détecteur de doubles emprunts (fiche 119, point 1). ESSAI SEULEMENT : éteint par défaut, jamais en production.

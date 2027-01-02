@@ -179,7 +179,7 @@ Essais PostgreSQL réels (`tests-pg.sh`), un gros espace contre un petit. Voir `
 | Requête de 8 s chez le gros, le petit lit | attend 8 s (contre-épreuve) | attend < 4 s, requête coupée (`VERIDIAN_REQUETE_TROP_LONGUE`) | `statement_timeout` 30 s posé à chaque session physique |
 | Verrou ACCESS EXCLUSIVE tenu ailleurs | attente muette | erreur `VERIDIAN_VERROU_TROP_LONG` au bout de 1 s | `lock_timeout` 10 s ; propriétaire 3 s |
 | Lecture du même espace pendant sa transaction (pool à 1) | bloque | `ErrPoolExhausted` au délai | rien à corriger dans le pool : la file n'emprunte plus |
-| Douze gros espaces à deux requêtes, le petit lit | attend une requête des gros (contre-épreuve sans réserve) | < 2 s | 2e connexion d'un espace seulement si plus de `max/4` places libres |
+| Douze gros espaces à deux requêtes, le petit lit | attend une requête des gros (contre-épreuve sans réserve) | < 2 s | 2e connexion d'un espace seulement si plus de `max/4` places restent, et `max/4` secondes au plus en tout (comptées à l'accord, 02/01/2027) |
 | Verrou de l'arbre des dossiers, deux espaces | s'attendent (clé = genre) | ne s'attendent pas | clé par espace (base dédiée : nom de la base) |
 
 Non prouvé : le verrou de brouillon (`draftai`, clé par espace, essai à écrire) ; le processeur de segments sur PostgreSQL réel (prouvé seulement par ses essais unitaires).

@@ -573,6 +573,56 @@ func voisinsGros(t *testing.T, on bool, reserve func(int) int) time.Duration {
 	return attente
 }
 
+// La règle seule, dans le PIRE ordre : chaque gros espace demande sa seconde place avant que le suivant ait eu sa première. Avant le 02/01/2027
+// les secondes prenaient tout, et le test ci-dessous rougissait selon la charge de la machine. Aucune horloge ici.
+func TestReserve_DansLePireOrdre(t *testing.T) {
+	ActiverReserve(true)
+	t.Cleanup(func() { ActiverReserve(false) })
+	_, _, p := fauxPool(t, &faux{})
+	p.maxOpen = 20
+	presse, stop := context.WithCancel(context.Background())
+	stop() // une place refusée rend la main tout de suite
+	var secondes []string
+	for i := 0; i < 12; i++ {
+		ws := "gros" + strconv.Itoa(i)
+		require.NoError(t, p.place(context.Background(), ws), "la première est toujours accordée")
+		if p.place(presse, ws) == nil {
+			secondes = append(secondes, ws)
+		}
+	}
+	require.Len(t, secondes, 5, "un quart du pool au plus pour les secondes")
+	require.Less(t, p.accordees, 20, "il reste une place pour le petit")
+	// 17 places tenues : une seconde n'est redonnée que sous 15 (20 moins la réserve). Trois rendues, une seule redonnée.
+	p.libere(secondes[0])
+	require.Error(t, p.place(presse, "gros11"), "16 tenues : la réserve n'est pas entamée")
+	p.libere(secondes[1])
+	p.libere(secondes[2])
+	require.NoError(t, p.place(presse, "gros11"))
+	require.Error(t, p.place(presse, "gros10"))
+	p.libere("gros11")
+	// Les comptes reviennent à zéro.
+	for _, ws := range secondes[3:] {
+		p.libere(ws)
+	}
+	for i := 0; i < 12; i++ {
+		p.libere("gros" + strconv.Itoa(i))
+	}
+	p.libere("inconnu")
+	require.Equal(t, [3]int{}, [3]int{p.accordees, p.suivantes, len(p.tient)})
+}
+
+// Un client seul n'est pas bridé à une connexion, même dans un très petit pool.
+func TestReserve_ClientSeul(t *testing.T) {
+	ActiverReserve(true)
+	t.Cleanup(func() { ActiverReserve(false) })
+	_, _, p := fauxPool(t, &faux{})
+	p.maxOpen = 2
+	presse, stop := context.WithCancel(context.Background())
+	stop()
+	require.NoError(t, p.place(presse, "seul"))
+	require.NoError(t, p.place(presse, "seul"))
+}
+
 func TestVoisins_ReserveLesPlacesDuPetit(t *testing.T) {
 	attente := voisinsGros(t, true, func(max int) int { return max / 4 })
 	require.Less(t, attente, 2*time.Second, "le petit attend %s derrière les gros", attente)
