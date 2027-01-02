@@ -125,10 +125,11 @@ def main():
     time.sleep(65)  # chaque copie garde l'état d'un espace 60 s au plus
     apres = vue(j)
     case(apres == avant, "restauré, il rend ses contacts et ses listes, par clé", f"{len(avant['contacts'])} avant, {len(apres['contacts'])} après")
-    # Un espace né ou modifié par une autre app pendant l'épreuve se nomme : il se vérifie, il ne se devine pas.
-    fin = voisins()
-    bouge = {"partis ou avant": sorted(set(autres) - set(fin)), "arrivés ou après": sorted(set(fin) - set(autres))}
-    case(fin == autres, "aucun autre espace n'a bougé", f"{len(autres)} comparés" if fin == autres else bouge)
+    # Le Hub joue ses propres essais en production : un espace NÉ pendant l'épreuve se note, il n'a pas pu être abîmé. Un départ ou un changement compte.
+    avant_, apres_ = ({x.split("|")[0]: x for x in v} for v in (autres, voisins()))
+    nes = sorted(set(apres_) - set(avant_))
+    ecarts = {w: (avant_[w], apres_.get(w, "disparu")) for w in avant_ if apres_.get(w) != avant_[w]}
+    case(not ecarts, "aucun autre espace n'a bougé", ecarts or f"{len(avant_)} comparés" + (f", nés entre-temps : {nes}" if nes else ""))
     for e in essais:
         bon(api(j, "POST", "/api/contacts.delete", {"workspace_id": WS, "email": e}), "retrait d'un contact d'essai")
     bon(api(j, "POST", "/api/lists.delete", {"workspace_id": WS, "id": liste}), "retrait de la liste d'essai")
