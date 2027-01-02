@@ -14,4 +14,4 @@ routes répondent 402, aucune donnée n'est touchée. Réponse : `{"status":"suc
 **Effacer pour de bon** : `tenants:purge` seulement, motif obligatoire, `PURGE` à confirmer, refusé avant l'échéance. Aucune purge n'est automatique
 (CONTRAT-HUB §5.8). C'est aussi le chemin d'une demande légale d'effacement. Il retire toute base laissée par un passage en base partagée (fiche 128).
 
-**Preuve** : `scripts/e2e/suppression-reversible.py` (base partagée et base dédiée, contenu comparé par clé).
+**Preuve** : `scripts/e2e/suppression-reversible.py` (base partagée et base dédiée, contenu comparé par clé). En production, sur un espace d'essai : `suppression-prod.py`.
