@@ -36,6 +36,13 @@ provisionné ne sont jamais freinés. C'est la seule limite d'envoi liée au gra
   exemplaires, ce que cette copie émettait était perdu. Après tout ajout de nœud, éprouver l'adresse depuis CHAQUE copie.
 - **Piège** : la route du Hub répond 200 à un événement qu'elle ne connaît pas. Son traitement doit être en ligne AVANT le premier réglage posé.
 
+## « Lancer » : `POST /api/hub/emailProfiles.activer`
+
+`internal/veridian/activerboite`, signature du Hub. `{ hub_tenant_id, hub_user_id, integration_id }` rend commerciale la boîte que la personne a vue, et
+elle seule ; pose du lundi au vendredi, 9 h à 18 h, si ni la boîte ni l'espace n'ont d'heures. Réponse : `adresse`, `usage`, `fenetre`,
+`limite_jour` (null : aucune), `deja_active`. Refus : 404 `tenant_not_found`, `profil_inconnu` · 403 `not_an_admin` · 409 `profil_non_verifie`,
+`profil_en_pause`, `profil_transactionnel` · 423 `workspace_suspended`. Aucun mail ne part d'ici. Jamais de boîte commerciale d'office (21/12/2026).
+
 ## Épreuves
 
 `internal/veridian/seqcap/store_pg_test.go` (PostgreSQL réel) : 40 envois simultanés, 4 déjà partis, 26 places et pas une de plus ; même message, une
