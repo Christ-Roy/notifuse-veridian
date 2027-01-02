@@ -13533,6 +13533,10 @@ msgstr ""
 msgid "source {0} not found"
 msgstr "fonte {0} não encontrada"
 
+#: src/components/veridian_brand_footer.tsx
+msgid "Source code"
+msgstr ""
+
 #: src/components/email_builder/ui/BackgroundInput.tsx
 msgid "Space"
 msgstr "Espaço"

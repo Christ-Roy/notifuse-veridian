@@ -114,7 +114,7 @@ func (o *Organisation) Validate() error {
 const hubAutoName = "'s Workspace"
 
 // displayName : le nom montré dans l'app, seulement s'il a été CHOISI (nom_affiche). `nom` est le nom du compte au Hub : cocher Mail ne doit pas
-// remplacer « Green Beam Craft » par « arnaud's Workspace ».
+// remplacer « le nom choisi par le client » par « arnaud's Workspace ».
 func (o *Organisation) displayName() string {
 	if strings.HasSuffix(strings.ReplaceAll(o.Brand.DisplayName, "\u2019", "'"), hubAutoName) {
 		return ""

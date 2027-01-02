@@ -53,7 +53,7 @@ type veridianIMAPClient interface {
 	// FetchUIDs rapatrie (enveloppe + corps borné) les seuls UID demandés, triés par
 	// UID croissant. 23/12/2026 : le poller filtre les UID déjà vus AVANT de les
 	// rapatrier ; avant, il téléchargeait 500 corps de 7 jours à chaque cycle puis
-	// filtrait, et la boîte Gmail de sirpe épuisait ses 60 s à chaque fois.
+	// filtrait, et la boîte Gmail d'un client épuisait ses 60 s à chaque fois.
 	FetchUIDs(ctx context.Context, uids []uint32) ([]*domain.VeridianIMAPMessage, error)
 	// Close ferme proprement la session (logout best-effort + close socket).
 	Close() error

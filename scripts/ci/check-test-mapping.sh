@@ -194,6 +194,13 @@ count_new_tests() {
     | grep -cE '^\+\s*func\s+Test[A-Z][a-zA-Z0-9_]*\s*\(' || true
 }
 
+# Go : toute la différence tient en commentaires sur leur propre ligne (`// …`, jamais `//go:`). Aucun comportement à éprouver, le binaire est le même.
+commentaires_seuls() {
+  case "$1" in *.go) ;; *) return 1 ;; esac
+  local d; d=$(diff_for "$1" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ')
+  [ -n "$d" ] && ! grep -qvE '^[+-][[:space:]]*//([^g]|$|g[^o]|go[^:])' <<< "$d"
+}
+
 # ─── Boucle principale ───────────────────────────────────────────────────────
 FAILED=0
 WARNINGS=0
@@ -223,6 +230,11 @@ for f in $CHANGED; do
   # commit s'il y a résolu un conflit) reste sous discipline mapping stricte.
   if ! is_veridian_file "$f" && is_file_upstream_only "$f"; then
     echo "${BLUE}↷ $f bypass upstream (fichier touché uniquement par des commits Notifuse)${NC}"
+    continue
+  fi
+
+  if commentaires_seuls "$f"; then
+    echo "${BLUE}↷ $f commentaires seuls${NC}"
     continue
   fi
 

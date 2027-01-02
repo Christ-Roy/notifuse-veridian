@@ -89,7 +89,7 @@ func veridianResolveJitterPct(workspace *domain.Workspace, provider *domain.Emai
 		pct = veridianDefaultJitterPct
 	}
 	// Une valeur > 1 ne peut pas être une fraction (le plafond est 0.9) : c'est un pourcentage écrit à la main
-	// (CLI, API brute). 02/12/2026, animalsd = 20 : lu comme fraction puis clampé à 0.9, il ouvrait des écarts
+	// (CLI, API brute). 02/12/2026, un espace client = 20 : lu comme fraction puis clampé à 0.9, il ouvrait des écarts
 	// de 0.1 × l'intervalle. On lit donc 20 comme 20 %.
 	if pct > 1 {
 		pct /= 100

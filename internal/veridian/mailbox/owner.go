@@ -11,7 +11,7 @@ import (
 
 // Rangement par adresse (fiche 84). La boîte d'un profil se définit par l'adresse qui a REÇU le mail : la boîte IMAP
 // d'où il a été lu (Gmail commun à plusieurs profils) ou l'envoi qu'il cite (relance partie d'un autre profil) ne
-// désignent pas le bon profil. Mesuré le 23/11/2026 sur greenbeamcraft : 24 réponses sur 159 rangées ailleurs.
+// désignent pas le bon profil. Mesuré le 23/11/2026 sur un espace client : 24 réponses sur 159 rangées ailleurs.
 
 // Owners : adresse d'expéditeur (minuscules) -> profils d'envoi qui la portent.
 type Owners map[string][]string

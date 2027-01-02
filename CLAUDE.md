@@ -97,7 +97,7 @@ une brique neuve = une fiche + une ligne d'index.
 **Sécurité & API**
 - `10` redaction exhaustive des credentials workspace API
 - `76` export opérateur SMTP/IMAP
-- `77` couverture CLI embarquée (route `/api/*` = commande, MANIFEST), distribution
+- `77` couverture CLI embarquée, distribution · `140` **code source offert (AGPL)**
 - `111` **CLI, API et doc alignées** : garde, `docs/API.md` généré, `appliquer`
 - `44` rate-limit global de l'API (OWASP API4:2023)
 - `113` **sceaux serveur** : planificateur signé, liens de suivi scellés
@@ -127,7 +127,7 @@ une brique neuve = une fiche + une ligne d'index.
 - `79` CLI utilisateur à parité : qui peut quoi
 
 **Base de données workspace**
-- `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
+- `39`-`40` DROP DATABASE WITH (FORCE), GC, record-first
 - `119` **base partagée** (RLS) · `128` ramener un espace
 - `120` **contrat KumoMTA**
 - `121` **achat des domaines d'envoi** (`scripts/domaines-envoi/`)

@@ -1560,12 +1560,15 @@ func TestVeridianService_DefaultSafetyClientPrefixes_ContainsCriticalEntries(t *
 	}
 
 	for _, r := range required {
-		assert.GreaterOrEqual(t, have[r], 1,
-			"prefix %q manquant dans defaultSafetyClientPrefixes (tenant risque d'être wipé)", r)
+		assert.True(t, have[r] == 1 || clientProtege(r) && clientProtege(r+"42"),
+			"prefix %q manquant dans defaultSafetyClientPrefixes ou prefixesClientsProteges (tenant risque d'être wipé)", r)
 	}
 
 	for p, count := range have {
 		assert.Equal(t, 1, count, "prefix %q est dupliqué (count=%d)", p, count)
+	}
+	for _, libre := range []string{"", "lyo", "tst12", "e2e9", "xlyon", "canary"} { // début incomplet, ailleurs que au début, témoins : pas un client
+		assert.False(t, clientProtege(libre), libre)
 	}
 }
 

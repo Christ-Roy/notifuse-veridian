@@ -77,6 +77,11 @@ Makefile
 !internal/http/agentskill/SKILL.md
 !internal/http/agentskill/AGENTS.md
 
+# --- Exception : ce que l'archive « Code source » emporte (fiche 140) ---
+!LICENCE.md
+!NOTICE.md
+!scripts/source/LISEZMOI.md
+
 # --- Divers IDE / OS ---
 .vscode
 .idea

@@ -13,7 +13,7 @@ import (
 )
 
 // ProspectionLabels : le nom des champs que la prospection Veridian remplit à l'import (27/11/2026). Sans eux, la fiche d'un
-// contact affichait « Custom String 1 à 5 » et « Custom Number 1 » : Robert, depuis la boîte d'Ilum Photos, ne pouvait pas lire
+// contact affichait « Custom String 1 à 5 » et « Custom Number 1 » : Robert, depuis la boîte d'un client, ne pouvait pas lire
 // la fiche d'un prospect. C'est le contrat que lisent déjà le stock par classe (policy/stock.go : custom_string_2 = priorité,
 // custom_number_1 = score) et l'activation (store.go : le meilleur score d'abord), et celui des exports (skill email-marketing).
 var ProspectionLabels = map[string]string{

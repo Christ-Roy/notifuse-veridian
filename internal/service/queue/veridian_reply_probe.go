@@ -13,7 +13,7 @@ import (
 //
 // La garde finale relit déjà « a répondu » avant l'appel au fournisseur, mais une réponse arrivée dans la boîte n'est
 // connue qu'à la relève suivante (toutes les 2 min). Relevé du 09/12 au 23/12 : 3 relances parties chez 3 prospects
-// qui venaient de répondre (nkierikillian, animalsd), dans les minutes entre l'arrivée de la réponse et sa détection.
+// qui venaient de répondre (deux espaces), dans les minutes entre l'arrivée de la réponse et sa détection.
 // Avant chaque RELANCE, la garde fait donc relever tout de suite les boîtes de l'espace (sauf celles relevées il y a
 // moins de veridianReplyProbeMaxAge), puis relit l'état de réponse. Les consommateurs IMAP sont synchrones : une
 // réponse vue pendant cette relève est enregistrée avant la relecture.

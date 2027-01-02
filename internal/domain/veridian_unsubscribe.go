@@ -38,7 +38,7 @@ func VeridianSuppressUnsubscribe(contact *Contact, broadcast *Broadcast, workspa
 // un email de SÉQUENCE (automation). Même règle que les broadcasts (décision
 // Robert 2026-06-14) : en contexte cold, ni header ni lien. Le chemin automation
 // posait l'en-tête sans condition : Gmail rangeait les mails de prospection en
-// Promotions (mesuré le 29/11/2026, workspace guilhemjacquet). Un envoi
+// Promotions (mesuré le 29/11/2026, un espace client). Un envoi
 // transactionnel garde le comportement upstream.
 func VeridianAutomationListUnsubscribeURL(url string, transactional bool, contact *Contact, workspace *Workspace) string {
 	if url == "" {

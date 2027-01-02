@@ -55,6 +55,18 @@ describe('VeridianBrandFooter', () => {
     })
   })
 
+  it('offers the source code only when the server serves it', async () => {
+    const mode = { mode: 'veridian-managed' as const, signin_url: '/console/signin' }
+    vi.mocked(veridianApi.getMode).mockResolvedValue({ ...mode, source_url: '/code-source.tar.gz' })
+    const { unmount } = renderFooter()
+    expect(await screen.findByRole('link', { name: 'Source code' })).toHaveAttribute('href', '/code-source.tar.gz')
+    unmount()
+    vi.mocked(veridianApi.getMode).mockResolvedValue({ ...mode, source_url: '' })
+    renderFooter()
+    await screen.findByRole('link', { name: /Manage subscription/i })
+    expect(screen.queryByRole('link', { name: 'Source code' })).toBeNull()
+  })
+
   it('falls back to default hub URL when not provided', async () => {
     vi.mocked(veridianApi.getMode).mockResolvedValue({
       mode: 'veridian-managed',

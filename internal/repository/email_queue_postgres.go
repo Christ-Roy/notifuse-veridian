@@ -230,12 +230,12 @@ func (r *EmailQueueRepository) WithIntegrationQueueIdle(ctx context.Context, wor
 //
 // Veridian fork (25/12/2026, fiche 119, étape 1) : la requête classait TOUTES les entrées échues de l'espace, avec un
 // EXISTS sur message_history pour chacune, à chaque tour et chaque seconde. Mesuré en prod : 13 190 entrées échues
-// chez greenbeamcraft, 48 000 lignes lues par seconde pour en envoyer quelques-unes. Le classement ne porte plus que sur
+// chez un espace client, 48 000 lignes lues par seconde pour en envoyer quelques-unes. Le classement ne porte plus que sur
 // un VIVIER borné, pris par les index : pour CHAQUE séquence (source_id), ses $2 plus anciennes échéances et ses $2
 // neuves (index V100 idx_email_queue_source_due / _new), pour qu'une grosse séquence n'affame pas les jeunes (fiche 58) ;
 // puis les échecs à retenter et les « processing » bloqués, $2 chacun. Les séquences se listent en sautant d'une à la
 // suivante dans l'index (une entrée lue par séquence) : un SELECT DISTINCT relisait la table entière à chaque tour
-// (mesuré en prod le 25/12 : 59 parcours complets par minute chez greenbeamcraft). Les lignes du vivier et du choix se
+// (mesuré en prod le 25/12 : 59 parcours complets par minute chez un espace client). Les lignes du vivier et du choix se
 // relisent par leur clé (id = ANY(ARRAY(...))) : une jointure laissait le planificateur, trompé par la CTE récursive,
 // reparcourir la file entière deux fois. Le
 // prédicat d'échéance et le classement équitable sont inchangés ; seule la taille de l'ensemble classé est bornée.

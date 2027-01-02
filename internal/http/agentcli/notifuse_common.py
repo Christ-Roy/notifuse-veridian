@@ -3041,7 +3041,7 @@ def _profile_admin_call(a, route, extra=None):
 
 
 def cmd_profiles_set_usage(a):
-    # 02/12/2026 (incident animalsd) : jamais de déplacement silencieux. Le serveur refuse et nomme le profil
+    # 02/12/2026 (incident client) : jamais de déplacement silencieux. Le serveur refuse et nomme le profil
     # qui tient le rôle, ou la pause ; ces drapeaux sont les confirmations explicites.
     extra = {"usage": a.usage}
     if a.remplacer_transactionnel:

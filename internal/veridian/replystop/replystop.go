@@ -3,7 +3,7 @@
 //
 // Pourquoi : la détection de réponse travaille au passage du mail dans le relèveur IMAP, qui ne regarde qu'une fenêtre. Une réponse
 // rangée autrement (boîte reconnectée après une panne, reprise d'historique) s'affichait sans rien arrêter : deux personnes de
-// greenbeamcraft avaient répondu en novembre, l'une était encore dans sa séquence fin décembre.
+// un espace client avaient répondu en novembre, l'une était encore dans sa séquence fin décembre.
 //
 // À chaque tour, le dû se recalcule depuis la base : une réponse humaine rangée, arrivée après notre premier envoi de prospection à
 // cette personne, et sans signal « a répondu ». Rien n'est mis en file, donc rien ne se perd. Le signal est celui du relèveur

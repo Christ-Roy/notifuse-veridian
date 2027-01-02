@@ -243,7 +243,7 @@ func veridianNormalizeText(raw string) string {
 // qui s'ouvre sur « Céline Gaetan » puis « Bonjour, » a exactement la même
 // signature textuelle que l'incident. Sans discriminant, le garde-fou refuserait
 // des campagnes clientes saines (constaté à l'audit prod du 2026-08-24 : 5
-// gabarits du workspace `celinegaetan` auraient été bloqués à tort).
+// gabarits du workspace `un espace client` auraient été bloqués à tort).
 //
 // Le discriminant, c'est l'ORIGINE : sur le chemin « texte dérivé du HTML », on
 // ne refuse un envoi que si la ligne suspecte provient effectivement d'un nœud

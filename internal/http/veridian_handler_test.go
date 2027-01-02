@@ -962,6 +962,7 @@ func TestVeridianHandleMode_VeridianManaged(t *testing.T) {
 	require.Equal(t, "veridian-managed", got["mode"])
 	require.Equal(t, "/console/signin", got["signin_url"])
 	require.Equal(t, "https://app.veridian.site", got["hub_url"])
+	require.Equal(t, "", got["source_url"], "aucun lien « Code source » tant que l'archive n'est pas servie")
 }
 
 func TestVeridianHandleMode_SelfHosted(t *testing.T) {

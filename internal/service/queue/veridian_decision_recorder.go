@@ -31,7 +31,7 @@ const (
 	veridianDecisionSampleEvery = 200
 	veridianDecisionDetailMax   = 160
 	// Un changement de raison n'est écrit qu'une heure au moins après la ligne précédente de l'entrée (25/12, mesuré
-	// en prod : guilhemjacquet écrivait 391 770 lignes en 24 h, 61 par entrée, parce que la raison alternait à chaque
+	// en prod : un espace client écrivait 391 770 lignes en 24 h, 61 par entrée, parce que la raison alternait à chaque
 	// examen). La raison courante reste toujours sur l'entrée : queue.explain la montre sans le journal.
 	veridianDecisionMinGap = time.Hour
 )

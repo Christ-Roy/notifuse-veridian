@@ -121,7 +121,7 @@ func (w *EmailQueueWorker) veridianSendingWindowVerdict(workspace *domain.Worksp
 		delay = veridianSendingWindowMaxRetryDelay
 	} else {
 		// 25/12/2026 (fiche 119) : les entrées d'une fenêtre fermée ne se réveillent plus toutes à la même seconde de
-		// l'ouverture (14 000 échues d'un coup à 07:00 chez greenbeamcraft) : chacune garde un décalage stable, tiré de
+		// l'ouverture (14 000 échues d'un coup à 07:00 chez un espace client) : chacune garde un décalage stable, tiré de
 		// son identifiant, dans les premières minutes de la fenêtre.
 		delay += veridianWindowOpeningSpread(entry.ID)
 	}

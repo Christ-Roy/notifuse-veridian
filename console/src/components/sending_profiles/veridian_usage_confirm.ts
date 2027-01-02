@@ -1,4 +1,4 @@
-// Changement d'usage d'un profil avec confirmation explicite (incident 02/12/2026, espace animalsd).
+// Changement d'usage d'un profil avec confirmation explicite (incident 02/12/2026, chez un client).
 // Le serveur refuse de déplacer le rôle transactionnel d'un autre profil, ou de lever une pause, sans
 // confirmation. Ici : on demande à l'opérateur, puis on rejoue avec la confirmation. Le serveur reste
 // l'autorité : si la réponse n'est pas une demande de confirmation, son erreur remonte telle quelle.

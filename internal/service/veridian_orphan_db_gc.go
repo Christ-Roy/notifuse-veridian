@@ -86,8 +86,8 @@ func (s *veridianService) VeridianGCOrphanWorkspaceDBs(ctx context.Context, inpu
 		return nil, err
 	}
 
-	safety := input.SafetyPrefixes
-	if len(safety) == 0 {
+	safety, parDefaut := input.SafetyPrefixes, len(input.SafetyPrefixes) == 0
+	if parDefaut {
 		safety = defaultSafetyClientPrefixes
 	}
 
@@ -108,7 +108,7 @@ func (s *veridianService) VeridianGCOrphanWorkspaceDBs(ctx context.Context, inpu
 		// Dériver le workspaceID (best-effort, underscores conservés) pour le
 		// matching de safety. On matche le préfixe DE SAFETY sur l'ID dérivé.
 		wsID := veridianTrimDBPrefix(prefix, dbName)
-		if veridianHasAnySafetyPrefix(wsID, safety) {
+		if veridianHasAnySafetyPrefix(wsID, safety) || parDefaut && clientProtege(wsID) {
 			resp.SkippedSafety = append(resp.SkippedSafety, dbName)
 			continue
 		}

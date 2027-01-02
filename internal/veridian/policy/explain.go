@@ -160,7 +160,7 @@ func observedText(o Observed, asOf string) string {
 	}
 	where := "Mesuré sur ce workspace"
 	if o.Basis == "catalog" {
-		where = "Mesure du catalogue au " + asOf + " (workspace animalsd)"
+		where = "Mesure du catalogue au " + asOf + " (un espace réel)"
 	}
 	return fmt.Sprintf("%s : %s sur %d envois (%s), %s.", where, plural(o.RepliedHuman, "réponse humaine", "réponses humaines"), o.Sent,
 		fmtPct(float64(o.RepliedHuman)/float64(o.Sent)), plural(o.Bounced, "rebond", "rebonds"))

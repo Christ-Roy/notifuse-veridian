@@ -66,6 +66,7 @@ composants:
       # Liste commune des adresses mortes (fiche 124) : empreintes SHA-256 des deux jetons d'ODH, jamais les jetons.
       VERIDIAN_ADRESSES_MORTES_LECTURE_SHA256: 92768cec6241163a162266e73a40688e3e282d7e58db55fcc45844e926b727f5
       VERIDIAN_ADRESSES_MORTES_PIEGES_SHA256: 82a6820de4b92df14c7c3ae3afec0f69e6004d3aec49b0d0333b865436d1b201
+      VERIDIAN_CODE_SOURCE: "on"   # Archive et lien « Code source » (fiche 140) ; production : après l'avis de Robert
       VERIDIAN_ACTIVITE_ENABLED: false   # Éteint tant que le Hub ne sert pas /api/evenements/notifuse/lot (fiche 98)
       VERIDIAN_ACCOUNT_GATE_SINCE: "2026-11-25T16:15:00Z"
       VERIDIAN_PROVISION_REQUIRE_HUB_PERSON: 1

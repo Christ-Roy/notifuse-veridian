@@ -55,7 +55,7 @@ const (
 	// et par boîte, pour qu'un backlog massif (premier branchement sur une boîte
 	// pleine) tienne dans imapPerBoxFetchTimeout. Les plus anciens passent d'abord,
 	// le reste est rattrapé aux cycles suivants (les UID traités sont marqués vus).
-	// 23/12/2026 : 500 corps de 7 jours dépassaient les 60 s sur la boîte Gmail de sirpe.
+	// 23/12/2026 : 500 corps de 7 jours dépassaient les 60 s sur la boîte Gmail d'un client.
 	maxIMAPMessagesPerPoll = 100
 	// maxIMAPSearchUIDs borne la liste d'UID comparée à la base (les plus récents).
 	maxIMAPSearchUIDs = 5000
@@ -391,7 +391,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		uids = uids[len(uids)-maxIMAPSearchUIDs:]
 	}
 
-	// Budget propre pour la base (23/12/2026, sirpe à 14:23:53Z : « query seen uids: context deadline exceeded » même
+	// Budget propre pour la base (23/12/2026, un client à 14:23:53Z : « query seen uids: context deadline exceeded » même
 	// après le correctif) : une connexion ou une recherche IMAP lente ne doit pas laisser la requête sans délai.
 	filterCtx, cancelFilter := context.WithTimeout(parentCtx, imapFilterUnseenTimeout)
 	unseen, err := s.uidSeenRepo.FilterUnseen(filterCtx, workspaceID, integrationID, folder, uidValidity, uids)

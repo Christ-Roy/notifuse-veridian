@@ -84,6 +84,11 @@ RUN go build \
 # === Veridian patch === outil de déplacement d'un espace (fiche 128), lancé à la main par scripts/base-partagee/espace.py
 RUN go build -ldflags="-s -w" -o /tmp/espace ./cmd/espace
 
+# === Veridian patch === le code source de CETTE version, offert aux utilisateurs (AGPL, article 13 ; fiche 140)
+FROM alpine:3.25 AS source-archive
+COPY . /src
+RUN sh /src/scripts/source/archive.sh /src /source/code-source.tar.gz
+
 # Stage 4: Create the runtime container (Alpine for smaller image)
 # === Veridian patch === bump 3.19 → 3.21 : alpine 3.19 EOL depuis 2025-11-01,
 # Trivy bloque via Constitution CI §13 (exit-on-eol).
@@ -120,6 +125,8 @@ RUN mkdir -p /app/console/dist /app/notification_center/dist /app/data
 # Copy the binary from the builder stage
 COPY --from=backend-builder /tmp/server /app/server
 COPY --from=backend-builder /tmp/espace /app/espace
+
+COPY --from=source-archive /source/ /app/source/
 
 # Copy the built console files
 COPY --from=console-frontend-builder /build/console/dist/ /app/console/dist/

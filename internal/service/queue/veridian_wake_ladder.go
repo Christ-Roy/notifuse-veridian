@@ -12,7 +12,7 @@ import (
 // Échelle de réveils (25/12/2026, mesure de capacité de l'infra) : une entrée qui attend son tour de DÉBIT (débit de
 // la classe du destinataire, étalement du profil) était replanifiée à l'arrivée du prochain jeton. Toutes les entrées
 // de la même attente se réveillaient donc ensemble, alors qu'une seule pouvait partir : mesuré en prod le 25/12,
-// guilhemjacquet (3 322 entrées en attente de débit) faisait 127 des 210 transactions par seconde des bases d'espace,
+// un espace client (3 322 entrées en attente de débit) faisait 127 des 210 transactions par seconde des bases d'espace,
 // 2,5 millions de reports cumulés, environ 1 100 par entrée.
 //
 // Chaque entrée bloquée reçoit désormais le créneau SUIVANT de son attente (profil, porte, classe) : le premier au

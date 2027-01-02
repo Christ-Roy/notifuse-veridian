@@ -82,7 +82,7 @@ type VeridianSetUsageRequest struct {
 	WorkspaceID   string `json:"workspace_id"`
 	IntegrationID string `json:"integration_id"`
 	Usage         string `json:"usage"`
-	// Confirmations explicites (2/12/2026, incident animalsd) : sans elles, set-usage
+	// Confirmations explicites (2/12/2026, incident un espace client) : sans elles, set-usage
 	// refuse plutôt que de déplacer un rôle tenu par un autre profil ou de lever une pause.
 	ReplaceTransactional bool `json:"replace_transactional,omitempty"`
 	ReplaceDefault       bool `json:"replace_default,omitempty"`

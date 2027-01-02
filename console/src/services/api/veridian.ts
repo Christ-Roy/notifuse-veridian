@@ -6,6 +6,7 @@ export interface VeridianModeResponse {
   mode: VeridianMode
   signin_url: string
   hub_url?: string
+  source_url?: string
 }
 
 export const veridianApi = {

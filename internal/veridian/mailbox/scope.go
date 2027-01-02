@@ -86,7 +86,7 @@ WHERE m.direction = 'in' AND m.mailbox_integration_id = $1 AND m.handled_at IS N
 // PurgePersonalSQL : la meme purge pour la boite d'une PERSONNE, qui ne perd aucune reponse possible (28/12/2026). Reste en plus :
 // toute reponse ou tout rebond, meme relie par le seul expediteur ; et tout mail dont l'expediteur, son domaine ou l'objet
 // « Re: » designent un de nos envois (prospectsql.RuleSQL, sans la branche des identites, qui prend une publicite pour une
-// reponse). Mesure chez arnaudcapitaine07 : 920 messages retires par l'autre, dont 19 vraies reponses.
+// reponse). Mesure chez un espace client : 920 messages retires par l'autre, dont 19 vraies reponses.
 var PurgePersonalSQL = PurgeOutOfScopeSQL + `
   AND m.kind = 'other'
   AND NOT ` + prospectsql.RuleSQL("m.contact_email", "m.subject", "(m.link IS NOT NULL)", "(m.to_addrs || m.cc_addrs)", "'{}'::text[]")

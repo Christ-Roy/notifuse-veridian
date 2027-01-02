@@ -12,7 +12,7 @@ import (
 // Pause d'un hébergeur destinataire, par ses MX (24/12/2026, fiche 116).
 //
 // Cas : l'hébergeur espagnol de mx.serviciodecorreo.es et mx.buzondecorreo.com ne répondait plus à l'IP du relais
-// d'ilumphotos (13 mails bloqués jusqu'à 3 jours dans la file du relais), alors qu'il répondait à nos autres machines.
+// d'un espace client (13 mails bloqués jusqu'à 3 jours dans la file du relais), alors qu'il répondait à nos autres machines.
 // Continuer d'envoyer remplit la file du relais et finit en rebonds. La pause REPORTE l'envoi commercial (séquence,
 // campagne) vers un destinataire dont un MX finit par un suffixe en pause : rien n'est supprimé, aucun contact ne
 // sort de sa séquence, l'envoi repart seul quand la pause est levée. Le transactionnel n'est jamais retenu.

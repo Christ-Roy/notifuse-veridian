@@ -14,7 +14,7 @@
 //  5. son objet commence par une marque de réponse et il est adressé à une de nos adresses (domaine Veridian) ;
 //  6. il est adressé à une identité commerciale (adresse d'envoi d'un profil commercial, tous espaces confondus) : une
 //     réponse à cette adresse répond à un de nos envois, même quand l'envoi a été fait depuis un autre espace (fiche 105,
-//     mesure du 02/12 : réponses « Gravure laser » dans robertbrunon, envois dans greenbeamcraft).
+//     mesure du 02/12 : réponses « Gravure laser » dans notre espace de prospection, envois dans un espace client).
 //
 // Le reste est « hors prospection » : rien n'est supprimé, tout reste lisible derrière un filtre.
 package prospectsql
@@ -126,7 +126,7 @@ var Reclassement = append(append([]string{}, Functions...), `UPDATE veridian_mai
 
 // adressePersonnelle : l'identité d'envoi `a` est le Gmail (ou équivalent) d'une personne. Tout son courrier y arrive : une publicité
 // adressée à elle n'est pas une réponse de prospect. Il faut alors une marque de réponse dans l'objet (28/12/2026 : 744 publicités
-// affichées comme réponses chez arnaudcapitaine07, 6 610 chez nkierikillian). Nos propres domaines figurent dans la liste des
+// affichées comme réponses chez un espace client, 6 610 chez un espace client). Nos propres domaines figurent dans la liste des
 // messageries pour une autre raison (deux collègues n'y sont pas des collègues) : ils ne comptent pas ici.
 const adressePersonnelle = `(veridian_webmail_domain(split_part(lower(a), '@', 2)) AND NOT veridian_own_domain(split_part(lower(a), '@', 2)))`
 

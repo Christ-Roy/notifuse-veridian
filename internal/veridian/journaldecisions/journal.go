@@ -2,7 +2,7 @@
 //
 // Pourquoi : la table veridian_send_decisions (V62) se purgeait par DELETE. Un DELETE ne rend pas la place au disque,
 // et la purge (500 lignes toutes les 1 000 insertions du processus) ne suivait pas : mesuré le 25/12 sur pg-saas,
-// 7,3 Go pour trois espaces (animalsd 1,85 million de lignes, guilhemjacquet 1,27 million, greenbeamcraft 0,93),
+// 7,3 Go pour trois espaces (un espace client 1,85 million de lignes, un espace client 1,27 million, un espace client 0,93),
 // présents deux fois (deux exemplaires de la grappe). Ici une semaine est une partition : la conservation retire
 // une semaine entière d'un coup (DROP TABLE de la partition), la place revient au disque.
 //

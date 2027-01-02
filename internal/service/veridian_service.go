@@ -42,6 +42,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -1162,19 +1163,9 @@ func (s *veridianService) UsageSummary(ctx context.Context, tenantID string) (*d
 // defaultSafetyClientPrefixes : prefixes de tenants qui ne sont JAMAIS effaces
 // par WipeTestTenants, meme avec un wildcard. Defense en profondeur si le
 // HUB_API_SECRET fuit ou si un test a un prefix trop large.
-// Ces prefixes correspondent aux clients reels + tenants internes Veridian.
+// Ces prefixes sont ceux de nos tenants internes ; ceux des clients reels suivent, en empreintes.
 // Cf. todo/2026-05-20-e2e-cleanup-discipline-canary-safety.md
 var defaultSafetyClientPrefixes = []string{
-	// Clients réels (prod + staging)
-	"apicalinfo",
-	"robinix",
-	"lyon",
-	"loyer",
-	"veridiansite",
-	"antjacquet",
-	"darysisowath",
-	"guilhemjacquet",
-	"ismailelmouaddab",
 	// === Veridian patch 2026-05-20 === Canary witness tenants (long-lived)
 	// canaryfree, canarypro, canaryenterprise — baseline tenants utilisés
 	// avant chaque promote prod pour détecter régressions schéma/migration.
@@ -1184,7 +1175,30 @@ var defaultSafetyClientPrefixes = []string{
 	"robertstagingtest",
 	"brunon5robert",
 	"rbrunon",
-	"truy",
+}
+
+// prefixesClientsProteges : les débuts d'identifiant des espaces clients, en SHA-256 (ce code est publié, les noms de nos clients ne le sont pas).
+var prefixesClientsProteges = map[string]bool{
+	"307a5f213476eaf003a78fea1e8700c48a2982df6452870ed58376cf1a637c45": true,
+	"f19be46e4a6c47d9a41966746348fc063407a76af993f232fe788f299040144d": true,
+	"f56206ec0f42e0474400bc38e96d4d0afb5a41fd462de98ef4ba4475445b02c8": true,
+	"82617f0bed3972c49eae80e0c3288f58f47ece7c84a1b09fd778555df03fccb7": true,
+	"ad94d5968bd5212369ddad2a991da2b70a13298a13fba526d331fffc411c964c": true,
+	"de9f259e84fefbfbcf8e38da0862e1c5b4c52d8c3108aad6e4a2edee34d875ac": true,
+	"c6facde187765aa05fc06c331cf446a82137b949e2e8b2409fdff8b8f96f79ff": true,
+	"87d67fdbbfcf5f0af3732fe4e586fc15f805ee436c9888895b98cd111d6727ab": true,
+	"694072ffe8efa3383b783634252b6b013739bcb678d945c26baae431eb49ea80": true,
+	"a8c2ace8c85f5396baf1caa50666d121364ea8246d080f10d2fef30a38147713": true,
+}
+
+// clientProtege : l'identifiant commence-t-il par un de ces débuts ?
+func clientProtege(id string) bool {
+	for i := 1; i <= len(id); i++ {
+		if prefixesClientsProteges[fmt.Sprintf("%x", sha256.Sum256([]byte(id[:i])))] {
+			return true
+		}
+	}
+	return false
 }
 
 // WipeTestTenants supprime DEFINITIVEMENT (hard delete) les tenants matchant
@@ -1350,8 +1364,8 @@ func (s *veridianService) WipeTestTenants(ctx context.Context, input domain.Wipe
 	}
 
 	// Determine safety prefixes
-	safetyPrefixes := input.SafetyClientPrefixes
-	if len(safetyPrefixes) == 0 {
+	safetyPrefixes, parDefaut := input.SafetyClientPrefixes, len(input.SafetyClientPrefixes) == 0
+	if parDefaut {
 		safetyPrefixes = defaultSafetyClientPrefixes
 	}
 
@@ -1370,7 +1384,7 @@ func (s *veridianService) WipeTestTenants(ctx context.Context, input domain.Wipe
 
 	for _, tid := range candidates {
 		// Safety check
-		isSafe := false
+		isSafe := parDefaut && clientProtege(tid)
 		for _, sp := range safetyPrefixes {
 			if strings.HasPrefix(tid, sp) {
 				isSafe = true

@@ -27,6 +27,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/http/middleware"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/veridian/codesource"
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
@@ -1288,6 +1289,7 @@ func (h *VeridianHandler) handleMode(hubSecret string) http.HandlerFunc {
 				"mode":       "veridian-managed",
 				"signin_url": "/console/signin",
 				"hub_url":    "https://app.veridian.site",
+				"source_url": codesource.Lien(), // AGPL, article 13 (fiche 140) ; vide : éteint
 			})
 			return
 		}

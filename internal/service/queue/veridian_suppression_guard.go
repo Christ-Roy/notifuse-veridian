@@ -11,7 +11,7 @@ import (
 // La garde finale ne lisait que le statut du contact dans la liste de l'envoi. Or un rebond dur n'est
 // reporté que sur la ligne de liste du message rebondi (déclencheur de message_history), et une
 // séquence sans liste passait sans contrôle. Relevé en décembre : 9 relances parties vers des adresses
-// déjà en rebond dur (animalsd, greenbeamcraft, guilhemjacquet, nkierikillian). Le lecteur branché ici
+// déjà en rebond dur (quatre espaces). Le lecteur branché ici
 // (internal/veridian/suppression) dit si l'adresse a un rebond dur ou une plainte connus dans l'espace,
 // toutes listes et tous envois confondus.
 

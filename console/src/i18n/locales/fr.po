@@ -13533,6 +13533,10 @@ msgstr "Provenance"
 msgid "source {0} not found"
 msgstr "source {0} introuvable"
 
+#: src/components/veridian_brand_footer.tsx
+msgid "Source code"
+msgstr "Code source"
+
 #: src/components/email_builder/ui/BackgroundInput.tsx
 msgid "Space"
 msgstr "Espace"

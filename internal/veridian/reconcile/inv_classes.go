@@ -125,7 +125,7 @@ func judgeClasses(rows []classRow) []Finding {
 		}
 		// Une valeur qui n'a pas la forme d'une classe (« rénovation et dépannage : réseau d'artisans à Lyon ») dit que
 		// l'espace se sert de custom_string_5 pour autre chose : ce n'est pas un écart, et la réparation la refuserait
-		// (même motif, actions.go). 29/11/2026 : 278 réparations refusées par heure sur celinegaetan et guilhemjacquet.
+		// (même motif, actions.go). 29/11/2026 : 278 réparations refusées par heure sur un espace client et un espace client.
 		if !classTagPattern.MatchString(r.Tag) {
 			continue
 		}

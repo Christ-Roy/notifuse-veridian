@@ -61,6 +61,14 @@ export function VeridianBrandFooter() {
       >
         {t`Manage subscription`}
       </a>
+      {data.source_url && (
+        <>
+          <span style={{ margin: '0 6px' }}>—</span>
+          <a href={data.source_url} style={{ color: '#4b5563', textDecoration: 'underline' }}>
+            {t`Source code`}
+          </a>
+        </>
+      )}
     </div>
   )
 }
