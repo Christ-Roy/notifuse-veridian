@@ -60,6 +60,8 @@ describe('VeridianBrandFooter', () => {
     vi.mocked(veridianApi.getMode).mockResolvedValue({ ...mode, source_url: '/code-source.tar.gz' })
     const { unmount } = renderFooter()
     expect(await screen.findByRole('link', { name: 'Source code' })).toHaveAttribute('href', '/code-source.tar.gz')
+    expect(document.body.textContent).not.toMatch(/[—–]/)
+    expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute('style', expect.stringContaining('nowrap'))
     unmount()
     vi.mocked(veridianApi.getMode).mockResolvedValue({ ...mode, source_url: '' })
     renderFooter()

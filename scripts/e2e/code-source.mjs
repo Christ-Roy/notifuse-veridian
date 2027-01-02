@@ -24,6 +24,7 @@ try {
     await page.waitForTimeout(800)
     await lien.scrollIntoViewIfNeeded()
     dire(await lien.isVisible(), `${nom} : le lien « Code source » est au pied de la page`)
+    dire((await lien.evaluate((e) => e.getClientRects().length)) === 1, `${nom} : le lien tient sur une ligne`)
     const large = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     dire(large <= 1, `${nom} : rien ne déborde (${large} px)`)
     console.log(`CAPTURE code-source-${nom} ${(await page.screenshot()).toString('base64')}`)

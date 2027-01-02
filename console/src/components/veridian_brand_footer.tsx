@@ -52,19 +52,19 @@ export function VeridianBrandFooter() {
       }}
     >
       {t`Powered by Veridian`}
-      <span style={{ margin: '0 6px' }}>—</span>
+      <span style={{ margin: '0 6px' }}>·</span>
       <a
         href={hubUrl}
         target="_blank"
         rel="noreferrer"
-        style={{ color: '#4b5563', textDecoration: 'underline' }}
+        style={{ color: '#4b5563', textDecoration: 'underline', whiteSpace: 'nowrap' }}
       >
         {t`Manage subscription`}
       </a>
       {data.source_url && (
         <>
-          <span style={{ margin: '0 6px' }}>—</span>
-          <a href={data.source_url} style={{ color: '#4b5563', textDecoration: 'underline' }}>
+          <span style={{ margin: '0 6px' }}>·</span>
+          <a href={data.source_url} style={{ color: '#4b5563', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
             {t`Source code`}
           </a>
         </>
