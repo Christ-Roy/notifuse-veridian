@@ -26,6 +26,9 @@ dépôt). Correctif : `messageHistorySelectFieldsWithVeridian` (COALESCE) + `sca
 Réglage du workspace `veridian_thread_followups` (booléen, absent ou faux = comportement
 upstream). Posé avec `settings:set <ws> veridian_thread_followups true`.
 
+**Un espace neuf naît avec le réglage allumé** (02/01/2027, `internal/veridian/birth`, appelé par `Provision`). Trouvé par le premier envoi réel de
+bout en bout dans un espace neuf : le réglage se posait à la main, aucun inscrit ne l'avait. Les espaces nés avant ne changent pas tout seuls.
+
 Le worker (`processEntry`) appelle `veridianApplyThreading` après le rendu au dépilage et le choix
 du profil, pour toute entrée d'automation :
 

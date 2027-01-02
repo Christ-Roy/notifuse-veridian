@@ -22,6 +22,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
 	"github.com/Notifuse/notifuse/internal/veridian/activite"
+	"github.com/Notifuse/notifuse/internal/veridian/birth"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
@@ -691,6 +692,12 @@ func (a *App) veridianInitHandlers() error {
 			}
 			return err
 		})
+	}
+	// Espace neuf : les relances partent dans le fil du premier mail (fiche 65).
+	if born, ok := a.veridianService.(interface {
+		ConfigureBirthDefaults(func(ctx context.Context, workspaceID string) error)
+	}); ok && a.db != nil {
+		born.ConfigureBirthDefaults(func(ctx context.Context, workspaceID string) error { return birth.Defaults(ctx, a.db, workspaceID) })
 	}
 	// Accès de boîte (IMAP, SMTP) d'un membre retiré ou gelé : fermés, connexions ouvertes comprises (fiche 91).
 	if cut, ok := a.veridianService.(interface {

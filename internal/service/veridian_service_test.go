@@ -182,6 +182,14 @@ func TestVeridianService_Provision_NewTenant(t *testing.T) {
 	// Webhook emit
 	m.emitter.EXPECT().Emit(ctx, domain.EventTenantProvisioned, "ws-new", gomock.Any()).Times(1)
 
+	// Réglages de naissance : posés une fois, sur cet espace (veridian_birth.go).
+	var nes []string
+	svc.ConfigureBirthDefaults(func(_ context.Context, id string) error {
+		nes = append(nes, id)
+		return errors.New("base occupée") // un échec ne défait pas l'inscription
+	})
+	defer func() { assert.Equal(t, []string{"ws-new"}, nes) }()
+
 	// Cleanup session : 3 (lookup idempotence + ops workspace + tenant ctx pour
 	// retirer root via RemoveUserFromWorkspace).
 	m.userRepo.EXPECT().DeleteSession(gomock.Any(), gomock.Any()).Return(nil).Times(3)
