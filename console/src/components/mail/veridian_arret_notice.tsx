@@ -32,7 +32,7 @@ export const VeridianArretNotice: React.FC<Props> = ({ workspaceId, email, timez
         data-testid="arret-error"
         message={t`Could not check whether automatic sending to this person is stopped.`}
         action={
-          <Button size="small" onClick={() => void q.refetch()}>
+          <Button size="small" aria-label={t`Retry the automatic sending check`} onClick={() => void q.refetch()}>
             {t`Retry`}
           </Button>
         }

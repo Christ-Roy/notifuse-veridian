@@ -54,5 +54,7 @@ describe('VeridianArretNotice', () => {
     svc.arret.mockRejectedValue(new ApiError('panne', 500))
     rendre()
     expect(await screen.findByTestId('arret-error')).toBeInTheDocument()
+    // Son propre libellé : la fiche porte d'autres boutons « Réessayer », un lecteur d'écran doit les distinguer.
+    expect(screen.getByRole('button', { name: 'Retry the automatic sending check' })).toBeInTheDocument()
   })
 })

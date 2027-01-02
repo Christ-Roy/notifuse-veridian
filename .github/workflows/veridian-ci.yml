@@ -265,6 +265,7 @@ jobs:
           failed=$(jq -r '.numFailedTests // 0' "$f")
           suites=$(jq -r '.numTotalTestSuites // 0' "$f")
           echo "suites=$suites total=$total passed=$passed failed=$failed"
+          jq -r '.testResults[] | .name as $n | .assertionResults[] | select(.status == "failed") | "::error::\($n | sub(".*/console/"; "")) : \(.fullName) : \((.failureMessages[0] // "") | split("\n")[0])"' "$f"
           if [ "$total" -lt 1 ] || [ "$suites" -lt 1 ]; then
             echo "::error::vitest n'a collecté AUCUN test ($suites suites, $total cas). Le job serait vert sans rien avoir mesuré — c'est un échec, pas un succès."
             exit 2

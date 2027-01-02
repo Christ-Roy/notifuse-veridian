@@ -11869,6 +11869,10 @@ msgstr "Réessayer"
 msgid "Retry possible from {0}"
 msgstr "Nouvel essai possible à partir du {0}"
 
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "Retry the automatic sending check"
+msgstr "Réessayer la vérification des envois automatiques"
+
 #: src/components/mail/veridian_opposition_notice.tsx
 msgid "Retry the opt-out status"
 msgstr "Réessayer le statut d’opposition"

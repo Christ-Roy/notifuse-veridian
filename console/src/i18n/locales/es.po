@@ -11869,6 +11869,10 @@ msgstr ""
 msgid "Retry possible from {0}"
 msgstr ""
 
+#: src/components/mail/veridian_arret_notice.tsx
+msgid "Retry the automatic sending check"
+msgstr ""
+
 #: src/components/mail/veridian_opposition_notice.tsx
 msgid "Retry the opt-out status"
 msgstr ""
