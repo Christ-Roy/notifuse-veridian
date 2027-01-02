@@ -35,6 +35,23 @@ type veridianForceDropper interface {
 	VeridianForceDropDatabase(ctx context.Context, workspaceID string, log logger.Logger) error
 }
 
+// veridianLeftBasesDropper : capacité de retirer les bases qu'un espace passé par la base partagée laisse derrière lui (fiche 128).
+type veridianLeftBasesDropper interface {
+	VeridianDropLeftBases(ctx context.Context, workspaceID string) error
+}
+
+// dropLeftBases : effacement définitif seulement. Un échec remonte : la purge se rejoue, un client effacé ne garde pas de données chez nous.
+func (s *veridianService) dropLeftBases(ctx context.Context, workspaceID string) error {
+	d, ok := s.workspaceRepo.(veridianLeftBasesDropper)
+	if !ok || s.dbPrefix == "" {
+		return nil
+	}
+	if err := d.VeridianDropLeftBases(ctx, workspaceID); err != nil {
+		return fmt.Errorf("drop left databases: %w", err)
+	}
+	return nil
+}
+
 // veridianDBExistenceChecker : capacité (optionnelle) de vérifier si la base
 // physique d'un workspace est encore dans pg_database. Sert au wipe à confirmer
 // qu'un DROP FORCE de rattrapage a bien supprimé la base quand le DROP upstream a

@@ -916,6 +916,10 @@ func (s *veridianService) SoftDelete(ctx context.Context, input domain.SoftDelet
 		if input.Reason != "" {
 			payload["reason"] = input.Reason
 		}
+		if input.Origin != "" {
+			payload["origin"] = input.Origin
+			payload["hub_user_id"] = input.HubUserID
+		}
 		s.emitter.Emit(ctx, domain.EventTenantSoftDeleted, input.TenantID, payload)
 		// back-compat : continuer a emettre tenant.deleted pour les consommateurs
 		// Hub legacy qui ne connaissent pas encore tenant.soft_deleted. Payload
@@ -1527,6 +1531,10 @@ func (s *veridianService) wipeOneTenant(ctx, rootCtx context.Context, tid string
 		default:
 			return fmt.Errorf("delete workspace: %w", deleteWorkspaceErr)
 		}
+	}
+
+	if err := s.dropLeftBases(ctx, tid); err != nil {
+		return err
 	}
 
 	// 3. HardDelete → DELETE veridian_plan row.

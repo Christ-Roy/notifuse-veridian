@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -9,8 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/config"
+	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/domain"
+	veridianmig "github.com/Notifuse/notifuse/internal/migrations/veridian"
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
+	"github.com/Notifuse/notifuse/internal/veridian/testpg"
 )
 
 // placement : un dépôt d'espaces qui sait dire où vit un espace. Toute autre méthode appelée fait paniquer le test.
@@ -118,4 +122,51 @@ func TestVeridianIsShared(t *testing.T) {
 	oui, err = r.VeridianIsShared(context.Background(), "a")
 	require.NoError(t, err)
 	require.False(t, oui)
+}
+
+func TestVeridianLeftBases(t *testing.T) {
+	all := []string{"notifuse_system", "notifuse_partagee", "notifuse_ws_a_b", "notifuse_ws_a_b2", "notifuse_ws_a", "notifuse_archive_a_b_202701020500",
+		"notifuse_archive_a_b_202701020500_2", "notifuse_archive_a_b2_202701020500", "notifuse_archive_a_202701020500", "notifuse_archive_a_b_divers"}
+	require.Equal(t, []string{"notifuse_ws_a_b", "notifuse_archive_a_b_202701020500", "notifuse_archive_a_b_202701020500_2"}, veridianLeftBases(all, "notifuse", "a-b"))
+	require.Equal(t, []string{"notifuse_ws_a", "notifuse_archive_a_202701020500"}, veridianLeftBases(all, "notifuse", "a"))
+	require.Empty(t, veridianLeftBases(all, "notifuse", "inconnu"))
+}
+
+// Vraie base : un espace ramené puis supprimé ne laisse ni sa base, ni son archive ; le voisin garde les siennes.
+func TestVeridianDelete_EspaceRamene_VraieBase(t *testing.T) {
+	ctx := context.Background()
+	basePartagee(t, "")
+	db := testpg.System(t, func(db *sql.DB) error {
+		if err := database.InitializeDatabase(db, ""); err != nil {
+			return err
+		}
+		_, err := veridianmig.Default.ApplySystem(ctx, db)
+		return err
+	})
+	siennes := []string{"notifuse_ws_ramenedel", "notifuse_archive_ramenedel_202701020500"}
+	voisin := "notifuse_ws_ramenedel2"
+	for _, n := range append(siennes, voisin) {
+		_, err := db.Exec(`CREATE DATABASE ` + n)
+		require.NoError(t, err)
+		t.Cleanup(func() { _, _ = db.Exec(`DROP DATABASE IF EXISTS ` + n + ` WITH (FORCE)`) })
+	}
+	_, err := db.Exec(`INSERT INTO workspaces (id,name,created_at,updated_at) VALUES ('ramenedel','r',NOW(),NOW())`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO veridian_espace_residu (workspace_id, lignes) VALUES ('ramenedel', 3)`)
+	require.NoError(t, err)
+	g := &gestionnairePartage{mockConnectionManager: newMockConnectionManager(db)}
+	r := NewWorkspaceRepository(db, &config.DatabaseConfig{Prefix: "notifuse"}, "secret", g)
+	require.NoError(t, r.Delete(ctx, "ramenedel"))
+	existe := func(n string) bool {
+		var oui bool
+		require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, n).Scan(&oui))
+		return oui
+	}
+	for _, n := range siennes {
+		require.False(t, existe(n), n)
+	}
+	require.True(t, existe(voisin), "le voisin au nom proche garde sa base")
+	var etat string
+	require.NoError(t, db.QueryRow(`SELECT etat FROM veridian_espace_partage WHERE workspace_id = 'ramenedel'`).Scan(&etat))
+	require.Equal(t, "efface", etat, "ses lignes partagées restent marquées pour le balayage")
 }

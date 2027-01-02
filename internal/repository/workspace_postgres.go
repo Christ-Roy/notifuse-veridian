@@ -257,6 +257,9 @@ func (r *workspaceRepository) Delete(ctx context.Context, id string) error {
 	if err := r.DeleteDatabase(ctx, id); err != nil {
 		return err
 	}
+	if err := r.VeridianDropLeftBases(ctx, id); err != nil { // === Veridian patch (fiche 128) ===
+		return err
+	}
 
 	// Delete all user_workspaces entries for this workspace
 	deleteUserWorkspacesQuery := `DELETE FROM user_workspaces WHERE workspace_id = $1`

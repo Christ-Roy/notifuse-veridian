@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Ramener un espace de la base partagée vers une base à lui, pour de vrai, en PRÉPRODUCTION (fiche 128), par la même commande qu'en production.
 
-Deux espaces naissent dans la base partagée, avec des contacts, une liste et un modèle. L'un est ramené. Ce qui est jugé : ce que l'API montre avant
+Trois espaces aux noms voisins (x, x2, x3) naissent dans la base partagée, avec des contacts, une liste et un modèle. Le premier est ramené, nettoyé,
+supprimé au sens du Hub puis RESTAURÉ : il retrouve ses données. Le troisième est ramené puis effacé pour de bon sans nettoyage : rien ne reste. Ce qui est jugé : ce que l'API montre avant
 et après (par clé, pas en nombre), qu'il s'écrit et se relit chez lui, que plus une ligne de lui ne reste dans la base partagée, que le voisin n'a pas
 bougé, et que sa suppression retire sa base. Aucun mail. Sortie : 0 tient, 1 une case est fausse, 2 non abouti.
 Usage : python3 scripts/e2e/retour-espace.py [--contacts 400]"""
@@ -24,7 +25,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--contacts", type=int, default=400)
 a = ap.parse_args()
 STAMP = str(int(time.time()))[-7:]
-PARTANT, VOISIN = f"tst{STAMP}p", f"tst{STAMP}v"
+PARTANT, VOISIN, EFFACE = f"tst{STAMP}", f"tst{STAMP}2", f"tst{STAMP}3"  # x, x2, x3 : un début de nom ne doit jamais suffire
 CLES, faux = {}, []
 
 
@@ -88,10 +89,51 @@ def vue(ws):
 
 
 def lignes_partagees(ws):
-    q = f"""SELECT coalesce(sum(n), 0) FROM (SELECT (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM public.%I WHERE workspace_id = %L', c.relname, '{ws}'),
-        false, true, '')))[1]::text::bigint AS n FROM pg_class c JOIN pg_attribute t ON t.attrelid = c.oid AND t.attname = 'workspace_id' AND NOT t.attisdropped
-        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p') AND NOT c.relispartition) x"""
-    return int(admin("notifuse_partagee", q))
+    return sum(n for n, _ in empreinte(ws).values())
+
+
+def empreinte(ws):
+    """{table: (lignes, somme de contrôle du contenu)} de l'espace dans la base partagée, toutes tables, aucune exception."""
+    tables = admin("notifuse_partagee", """SELECT c.relname FROM pg_class c JOIN pg_attribute t ON t.attrelid = c.oid AND t.attname = 'workspace_id' AND NOT t.attisdropped
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p') AND NOT c.relispartition ORDER BY 1""").split()
+    q = " UNION ALL ".join(f"""SELECT '{t}', count(*), coalesce(md5(string_agg(md5(x::text), '' ORDER BY md5(x::text))), '') FROM public."{t}" x WHERE workspace_id = '{ws}'""" for t in tables)
+    return {c[0]: (int(c[1]), c[2]) for c in (ligne.split("|") for ligne in admin("notifuse_partagee", q).splitlines())}
+
+
+def ecarts(avant, apres):
+    return {t: f"{avant[t][0]} -> {apres[t][0]} ligne(s)" + (", contenu changé" if avant[t][0] == apres[t][0] else "") for t in avant if avant[t] != apres.get(t)}
+
+
+def hub(route, corps):
+    """Un appel du Hub, signé comme les siens (jeton de service, sinon HMAC)."""
+    import jeton_admin_hub
+    import jeton_service
+    from hub_session import HUB_STAGING, CompteTest
+    for nom in ("CLIENT_ID", "CLIENT_SECRET"):
+        v = os.environ.get(f"NOTIFUSE_E2E_{nom}") or jeton_admin_hub._lire(f"NOTIFUSE_E2E_STAGING_{nom}", jeton_admin_hub.CREDS)
+        if v:
+            os.environ[f"NOTIFUSE_E2E_{nom}"] = v
+    c = CompteTest.__new__(CompteTest)
+    c.hub, c._mail, c._secret_mail, c._jwt_service, c._ids_service = HUB_STAGING, API, os.environ.get("HUB_API_SECRET_STAGING", ""), None, jeton_service.identifiants()
+    return c._signe(route, "POST", route, corps)
+
+
+def effacer(*espaces):
+    """Effacement définitif, le même code que la purge du Hub à l'échéance (Purge appelle WipeTestTenants)."""
+    return subprocess.run(["notifuse-admin", "--env", "staging", "wipe", "--ids", ",".join(espaces)], capture_output=True, text=True, timeout=300)
+
+
+def calme(ws):
+    """Attend que l'app ait fini son propre travail sur cet espace (file de calcul des segments) : deux empreintes égales à 20 s d'écart."""
+    vu = empreinte(ws)
+    for _ in range(30):
+        time.sleep(20)
+        neuf = empreinte(ws)
+        if neuf == vu:
+            return vu
+        print(f"    {ws}, sans aucun geste de notre part : {ecarts(vu, neuf)}", flush=True)
+        vu = neuf
+    raise NonAbouti(f"{ws} ne se stabilise pas : rien ne peut être jugé")
 
 
 def base(ws):
@@ -99,7 +141,7 @@ def base(ws):
 
 
 def jouer():
-    for ws in (PARTANT, VOISIN):
+    for ws in (PARTANT, VOISIN, EFFACE):
         owner = f"{ws}@e2e.veridian.site"
         r = json.loads(cli("provision", ws, "--email", owner, "--owner-hub-user-id", str(uuid.uuid5(uuid.NAMESPACE_URL, owner))))
         CLES[ws] = r.get("api_key") or (r.get("data") or {}).get("api_key")
@@ -113,7 +155,10 @@ def jouer():
     absents = [j for j in range(a.contacts) if f"p{j}@exemple.fr" not in avant["contacts"]]
     if absents:  # un espace neuf porte déjà un contact à lui : on cherche les nôtres par clé, on ne compte pas
         raise NonAbouti(f"{len(absents)} contacts importés introuvables")
-    lignes, lignes_voisin = lignes_partagees(PARTANT), lignes_partagees(VOISIN)
+    # Chacun au repos d'abord : sans cela, le travail de l'app passe pour un effet du retour (02/01/2027, 401 lignes de calcul de segments).
+    calme(PARTANT)
+    empreinte_voisin = calme(VOISIN)
+    lignes = lignes_partagees(PARTANT)
 
     code, dit = espace("droits", "-")
     if code:
@@ -133,7 +178,32 @@ def jouer():
     code, dit = espace("nettoyer", PARTANT)
     case(code == 0 and lignes_partagees(PARTANT) == 0, "ses anciennes lignes sont retirées", dit)
     case(vue(PARTANT)["contacts"] == {**avant["contacts"], "apres@exemple.fr": "Après"}, "il lit toujours ses contacts, et le nouveau")
-    case(vue(VOISIN) == voisin and lignes_partagees(VOISIN) == lignes_voisin, "le voisin n'a pas bougé", f"{lignes_voisin} lignes")
+    case(vue(VOISIN) == voisin, "le voisin : l'API montre la même chose, par clé", f"{len(voisin['contacts'])} contacts")
+    bouge = ecarts(empreinte_voisin, empreinte(VOISIN))
+    case(not bouge, "le voisin : pas une ligne changée, table par table", bouge or f"{sum(n for n, _ in empreinte_voisin.values())} lignes dans {sum(1 for n, _ in empreinte_voisin.values() if n)} tables")
+
+    # Supprimé au Hub, puis restauré (fiche 81) : la suppression marque, elle n'efface rien ; la restauration rend tout.
+    attendu = vue(PARTANT)
+    hub(f"/api/tenants/{PARTANT}/soft-delete", {"reason": "épreuve du retour d'un espace"})
+    time.sleep(100)  # plus long qu'un passage du balayage
+    case(base(PARTANT), "supprimé au Hub : sa base est toujours là")
+    hub(f"/api/tenants/{PARTANT}/restore", {"reason": "épreuve du retour d'un espace"})
+    time.sleep(5)
+    case(vue(PARTANT) == attendu, "restauré : il retrouve ses données, par clé", f"{len(attendu['contacts'])} contacts")
+
+    # Ramené, pas nettoyé, puis effacé pour de bon : ni base, ni lignes partagées ; les deux noms voisins ne bougent pas.
+    empreinte_voisin = calme(VOISIN)
+    code, dit = espace("ramener", EFFACE)
+    case(code == 0, "le troisième est ramené", dit)
+    p = effacer(EFFACE)
+    fin = time.monotonic() + 600
+    while time.monotonic() < fin and (base(EFFACE) or lignes_partagees(EFFACE)):
+        time.sleep(15)
+    case(not base(EFFACE) and not lignes_partagees(EFFACE), "ramené puis effacé : ni base ni ligne ne restent", (p.stdout + p.stderr)[-200:] if base(EFFACE) else "")
+    case(vue(PARTANT) == attendu and base(PARTANT), "x garde sa base et ses données quand x3 s'efface")
+    bouge = ecarts(empreinte_voisin, empreinte(VOISIN))
+    case(vue(VOISIN) == voisin and not bouge, "x2 n'a pas bougé non plus", bouge or "")
+
     role = admin("postgres", "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'notifuse_deplace'")
     case(role == "f", "le rôle de déplacement est refermé")
 
@@ -143,11 +213,11 @@ def main():
     try:
         jouer()
     finally:
-        subprocess.run(["notifuse-admin", "--env", "staging", "wipe", "--ids", f"{PARTANT},{VOISIN}"], capture_output=True, text=True, timeout=300)
+        effacer(PARTANT, VOISIN, EFFACE)
     fin = time.monotonic() + 600
     while time.monotonic() < fin and (base(PARTANT) or lignes_partagees(VOISIN)):
         time.sleep(15)
-    case(not base(PARTANT) and not lignes_partagees(PARTANT) and not lignes_partagees(VOISIN), "les deux disparaissent sans reste")
+    case(not any(base(w) or lignes_partagees(w) for w in (PARTANT, VOISIN, EFFACE)), "les trois disparaissent sans reste")
     return 1 if faux else 0
 
 

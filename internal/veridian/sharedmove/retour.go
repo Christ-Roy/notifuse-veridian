@@ -451,7 +451,16 @@ func copier(ctx context.Context, r Retour, temp string) (int64, error) {
 	}); err != nil {
 		return 0, fmt.Errorf("déclencheurs : %w", err)
 	}
+	// La marque se pose en dernier, sur la base comparée clé par clé : elle suit la base au renommage, et une base refaite ne la porte pas.
+	if _, err := r.Cluster.ExecContext(ctx, `COMMENT ON DATABASE `+pq.QuoteIdentifier(temp)+` IS `+pq.QuoteLiteral(marqueRetour(r.Ws, lignes))); err != nil {
+		return 0, fmt.Errorf("marque de la copie vérifiée : %w", err)
+	}
 	return lignes, nil
+}
+
+// marqueRetour : ce que porte la base d'un espace ramené, et que le nettoyage exige.
+func marqueRetour(ws string, lignes int64) string {
+	return fmt.Sprintf("retour verifie %s %d", ws, lignes)
 }
 
 // verifierCopie : export de la partagée, restauration dans dst, clés étrangères, comparaison par clé. Une seule connexion
@@ -766,7 +775,8 @@ func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string, nouvelle
 	if bail > 0 || retour > 0 {
 		return errors.New("nettoyage refusé : un déplacement ou un retour tient cet espace")
 	}
-	// La nouvelle copie doit répondre et avoir AU MOINS les lignes basculées : sans elle, on efface la seule copie.
+	// La nouvelle copie doit répondre, ne pas être vide, et être CELLE qui a été comparée clé par clé avant la bascule (sa marque). Pas un nombre de
+	// lignes : l'espace vit depuis, une file se vide, un contact se supprime (02/01/2027 : 400 lignes de calcul de segments bloquaient le nettoyage).
 	if nouvelle == nil {
 		return errors.New("nettoyage refusé : la nouvelle copie n'est pas donnée")
 	}
@@ -777,8 +787,15 @@ func NettoyerResidu(ctx context.Context, sys, admin *sql.DB, ws string, nouvelle
 	if err != nil {
 		return fmt.Errorf("nettoyage refusé : la nouvelle copie ne se lit pas : %w", err)
 	}
-	if total == 0 || total < lignes {
-		return fmt.Errorf("nettoyage refusé : la nouvelle copie a %d ligne(s), %d au moins attendues (basculement)", total, lignes)
+	if total == 0 {
+		return errors.New("nettoyage refusé : la nouvelle copie est vide")
+	}
+	var marque string
+	if err := nouvelle.QueryRowContext(ctx, `SELECT COALESCE(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = current_database()`).Scan(&marque); err != nil {
+		return fmt.Errorf("nettoyage refusé : marque de la nouvelle copie illisible : %w", err)
+	}
+	if marque != marqueRetour(ws, lignes) {
+		return errors.New("nettoyage refusé : cette base n'est pas la copie vérifiée au retour (marque absente ou d'un autre retour)")
 	}
 	if err := LeverGelShared(ctx, admin, ws); err != nil {
 		return err

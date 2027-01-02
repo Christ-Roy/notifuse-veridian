@@ -3,6 +3,9 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/Notifuse/notifuse/internal/veridian/sharedspace"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
@@ -38,6 +41,52 @@ func (r *workspaceRepository) veridianSharedErase(ctx context.Context, workspace
 		_ = r.connectionManager.CloseWorkspaceConnection(workspaceID)
 	}
 	return done, err
+}
+
+// VeridianDropLeftBases retire TOUTE base qu'un espace supprimé laisse derrière lui. Un espace déplacé garde son ancienne base en secours, un espace
+// ramené a la sienne ET des lignes partagées : DeleteDatabase, qui s'arrête à la base partagée, les laissait (02/01/2027, vu en préproduction).
+// Appelé par l'effacement DÉFINITIF seul : la purge du Hub, refusée avant l'échéance des 30 jours, et Delete. Jamais par la suppression du Hub, qui
+// marque l'espace et se restaure, ni par l'échec d'une création : une base d'avant n'y est pas à nous. Désignation par l'identifiant exact.
+func (r *workspaceRepository) VeridianDropLeftBases(ctx context.Context, workspaceID string) error {
+	if !pkgDatabase.VeridianSharedEnabled() {
+		return nil
+	}
+	rows, err := r.systemDB.QueryContext(ctx, `SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname`)
+	if err != nil {
+		return fmt.Errorf("bases laissées par %s : %w", workspaceID, err)
+	}
+	var all []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		all = append(all, n)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_ = rows.Close()
+	for _, name := range veridianLeftBases(all, r.dbConfig.Prefix, workspaceID) {
+		if err := veridianForceDropByDBName(ctx, r.systemDB, name, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// veridianLeftBases : la base de cet espace et ses archives de retour (sharedmove.NomArchive, horodatées à la minute), et aucune autre.
+func veridianLeftBases(all []string, prefix, workspaceID string) []string {
+	safe := strings.ReplaceAll(workspaceID, "-", "_")
+	archive := regexp.MustCompile(`^notifuse_archive_` + regexp.QuoteMeta(safe) + `_[0-9]{12}(_[0-9]+)?$`)
+	var out []string
+	for _, n := range all {
+		if n == prefix+"_ws_"+safe || archive.MatchString(n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // VeridianIsShared dit si l'espace vit dans la base partagée.

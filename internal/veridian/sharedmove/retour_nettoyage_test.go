@@ -55,7 +55,7 @@ func TestEffacementPartielRefuseEspaceBascule(t *testing.T) {
 	require.Equal(t, int64(1), compteDansPartagee(t, m, ws), "rien n'est effacé d'un espace basculé")
 }
 
-// Exigence 1 : NettoyerResidu exige la nouvelle copie : qui ne répond pas, qui est vide ou qui a moins de lignes, refuse.
+// Exigence 1 : NettoyerResidu exige la copie vérifiée au retour : vide, ou pleine mais une autre, refuse. La vie de l'espace depuis (lignes en moins) passe.
 // Complète, il efface les lignes partagées, le gel et le résidu.
 func TestNettoyerResiduExigeLaNouvelleCopie(t *testing.T) {
 	ctx := context.Background()
@@ -74,7 +74,22 @@ func TestNettoyerResiduExigeLaNouvelleCopie(t *testing.T) {
 	require.Equal(t, int64(1), compteDansPartagee(t, m, ws), "refus : la partagée reste intacte")
 	require.True(t, residuPresent(t, m, ws))
 
-	require.NoError(t, NettoyerResidu(ctx, m.sys, m.admin, ws, ouvrirBase(t, canon)), "la nouvelle copie complète : nettoyage")
+	_, err = vide.Exec(`INSERT INTO contacts (email) VALUES ('a@x.test'), ('b@x.test'), ('c@x.test')`)
+	require.NoError(t, err)
+	require.ErrorContains(t, NettoyerResidu(ctx, m.sys, m.admin, ws, vide), "marque", "une base pleine qui n'est pas la copie vérifiée refuse")
+	require.Equal(t, int64(1), compteDansPartagee(t, m, ws), "refus : la partagée reste intacte")
+
+	// L'espace vit : son client supprime des données après la bascule, il reste moins de lignes qu'au retour.
+	neuve := ouvrirBase(t, canon)
+	avant, err := comptesToutes(ctx, neuve)
+	require.NoError(t, err)
+	_, err = neuve.Exec(`DELETE FROM veridian_mail_message`)
+	require.NoError(t, err)
+	apres, err := comptesToutes(ctx, neuve)
+	require.NoError(t, err)
+	require.Less(t, apres, avant)
+	require.Positive(t, apres)
+	require.NoError(t, NettoyerResidu(ctx, m.sys, m.admin, ws, neuve), "la copie vérifiée : nettoyage")
 	require.Zero(t, compteDansPartagee(t, m, ws), "le nettoyage retire les lignes partagées")
 	require.False(t, gelPose(t, m, ws), "et le gel")
 	require.False(t, residuPresent(t, m, ws), "et le résidu")

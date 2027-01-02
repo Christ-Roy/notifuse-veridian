@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
@@ -299,5 +300,74 @@ func TestPruneOrphanedOwners(t *testing.T) {
 		svc, m := newVeridianService(t)
 		m.workspaceRepo.EXPECT().GetUserWorkspaces(gomock.Any(), "u1").Return(nil, errors.New("db down")).Times(1)
 		svc.pruneOrphanedOwners(ctx, "ws-gone", []*domain.UserWorkspaceWithEmail{member("u1", "a@x.test", domain.UserTypeUser)})
+	})
+}
+
+// leftBasesRepo : un dépôt qui sait retirer les bases laissées (fiche 128).
+type leftBasesRepo struct {
+	*workspaceRepoWithDropCapability
+	err error
+}
+
+func (l *leftBasesRepo) VeridianDropLeftBases(context.Context, string) error {
+	l.callOrder = append(l.callOrder, "left")
+	return l.err
+}
+
+// L'effacement définitif retire les bases laissées, après tout le reste ; un échec remonte et garde la ligne de plan, donc la purge se rejoue.
+// La suppression du Hub et sa restauration n'y touchent jamais.
+func TestVeridianDropLeftBases_EffacementDefinitifSeul(t *testing.T) {
+	ctx := context.Background()
+	monter := func(t *testing.T) (*veridianService, *veridianServiceMocks, *leftBasesRepo) {
+		svc, m := newVeridianService(t)
+		r := &leftBasesRepo{workspaceRepoWithDropCapability: &workspaceRepoWithDropCapability{MockWorkspaceRepository: m.workspaceRepo}}
+		svc.workspaceRepo = r
+		svc.ConfigureWorkspaceDBCleanup("notifuse")
+		return svc, m, r
+	}
+	for _, c := range []struct {
+		nom   string
+		err   error
+		wiped []string
+	}{{"effacé", nil, []string{"tstramene"}}, {"échec : la ligne de plan reste", errors.New("base injoignable"), nil}} {
+		t.Run(c.nom, func(t *testing.T) {
+			svc, m, r := monter(t)
+			r.err = c.err
+			root := &domain.User{ID: "root-id", Email: "root@veridian.site", Type: domain.UserTypeUser}
+			m.userRepo.EXPECT().GetUserByEmail(gomock.Any(), "root@veridian.site").Return(root, nil).AnyTimes()
+			m.userRepo.EXPECT().CreateSession(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+			m.userRepo.EXPECT().DeleteSession(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+			m.workspaceRepo.EXPECT().GetWorkspaceUsersWithEmail(ctx, "tstramene").Return([]*domain.UserWorkspaceWithEmail{}, nil)
+			m.workspace.EXPECT().DeleteWorkspace(gomock.Any(), "tstramene").Return(nil)
+			if c.err == nil {
+				m.planRepo.EXPECT().HardDelete(ctx, "tstramene").Return(nil)
+			}
+			m.emitter.EXPECT().Emit(gomock.Any(), domain.EventTenantDeleted, "tstramene", gomock.Any()).AnyTimes()
+			resp, err := svc.WipeTestTenants(ctx, domain.WipeTestTenantsInput{TenantIDs: []string{"tstramene"}})
+			require.NoError(t, err)
+			require.ElementsMatch(t, c.wiped, resp.Wiped)
+			require.Equal(t, []string{"record", "drop", "left"}, r.callOrder)
+		})
+	}
+	t.Run("supprimé puis restauré par le Hub : aucune base touchée", func(t *testing.T) {
+		svc, m, r := monter(t)
+		quand := time.Now().Add(-time.Hour)
+		m.planRepo.EXPECT().SoftDelete(ctx, "ramene", "test").Return(nil)
+		m.planRepo.EXPECT().Get(ctx, "ramene").Return(&domain.VeridianPlan{WorkspaceID: "ramene", DeletedAt: &quand}, nil).AnyTimes()
+		m.planRepo.EXPECT().Restore(ctx, "ramene", "test").Return(nil)
+		m.emitter.EXPECT().Emit(gomock.Any(), gomock.Any(), "ramene", gomock.Any()).AnyTimes()
+		_, err := svc.SoftDelete(ctx, domain.SoftDeleteInput{TenantID: "ramene", Reason: "test"})
+		require.NoError(t, err)
+		_, err = svc.Restore(ctx, domain.RestoreInput{TenantID: "ramene", Reason: "test"})
+		require.NoError(t, err)
+		require.Empty(t, r.callOrder)
+	})
+	t.Run("purge avant l'échéance : refusée, aucune base touchée", func(t *testing.T) {
+		svc, m, r := monter(t)
+		quand, plusTard := time.Now(), time.Now().Add(24*time.Hour)
+		m.planRepo.EXPECT().Get(ctx, "ramene").Return(&domain.VeridianPlan{WorkspaceID: "ramene", DeletedAt: &quand, PurgeEligibleAt: &plusTard}, nil)
+		_, err := svc.Purge(ctx, domain.PurgeInput{TenantID: "ramene", Reason: "test", Confirm: "PURGE"})
+		require.ErrorIs(t, err, ErrPurgeNotEligible)
+		require.Empty(t, r.callOrder)
 	})
 }

@@ -70,7 +70,9 @@ le seul banc.
      même minute en a déjà une) et reste gelée. Elle n'est jamais supprimée par l'outil.
 5. Nettoyer la partagée (obligatoire avant tout nouvel aller) :
    `espace nettoyer <espace>`. Il retire le gel partagé puis les lignes copiées, puis le résidu. Il refuse si l'espace
-   est placé, ou tenu par un bail ou un retour. Sans résidu, il ne fait rien.
+   est placé, ou tenu par un bail ou un retour. Sans résidu, il ne fait rien. Il exige la copie comparée clé par clé au retour :
+   elle porte une marque (`COMMENT ON DATABASE … 'retour verifie <espace> <lignes>'`) qui suit le renommage ; une base refaite ou
+   restaurée par `pg_dump` ne l'a pas, et le nettoyage refuse. Jamais un décompte de lignes : l'espace vit depuis (une file se vide).
 6. Vérifier : `SELECT COUNT(*) FROM veridian_espace_gel WHERE workspace_id = '<espace>';` → `0` ;
    `SELECT COUNT(*) FROM veridian_espace_residu WHERE workspace_id = '<espace>';` → `0`.
 7. Archive : après vérification côté client, supprimer le fichier d'export et, à part, décider de l'archive
@@ -163,6 +165,7 @@ Verdict des essais, lot `lotV9` (commit `bb2c3aead`) : `sharedmove` 63 verts, 0 
 61 verts, 1 saut ; les essais d'effacement après ramener (3) passent, et l'essai « ramené puis supprimé » est ROUGE sur le commit
 d'avant correctif (`90ecdb293` : `known` faux, l'espace n'entre pas au balayage).
 
+- **Retour en préproduction, avec les comptes de la production (02/01/2027)** : ramené en 8 s, mêmes contacts, listes et modèles par clé, rôle refermé.
 - **Retour** : `ramener` prouvé par essais d'outil tué à chaque étape, COMMIT ambigu, aller-retour-aller, voisin qui écrit
   pendant le retour, bail perdu. Un bail trop court sous machine lente refuse la bascule (voulu), il ne la fait jamais passer.
 - **Effacement d'un espace ramené puis supprimé** : prouvé. `sharedspace.Erase` pose la marque si un résidu existe ; le gel
