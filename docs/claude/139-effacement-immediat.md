@@ -23,7 +23,8 @@ Refus 409, rien n'est écrit : `espace_partage` (un autre membre vivant, gelé c
 
 La page publique le promet. Avant d'effacer pour `compte_efface`, oppositions, désinscriptions (valables pour toute la société) et plaintes sont copiées
 en empreintes dans `veridian_refus_societe` (V119) ; si la copie échoue, rien ne s'efface. Ni rebond, ni simple réponse, ni compte d'essai.
-- **La société** se reconnaît à l'adresse de ses personnes et boîtes, et à leur domaine, messageries grand public et nos domaines exclus. **Limite admise
+- **La société** se reconnaît à ce qui est prouvé : l'adresse de son propriétaire (par le Hub), celle d'une boîte d'envoi que Google ou Microsoft a
+  authentifiée, et leur domaine. Jamais un expéditeur seulement déclaré, ni une boîte louée. Messageries grand public et nos domaines exclus. **Limite admise
   (Hub, 02/01/2027)** : revenue avec une autre adresse grand public et sans domaine à elle, elle n'est pas reconnue.
 - **Rendus** à son espace par le chef toutes les 5 minutes, et par « Lancer » avant d'activer la boîte. Un refus levé par une personne ne revient pas.
 

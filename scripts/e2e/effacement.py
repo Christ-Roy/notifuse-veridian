@@ -29,15 +29,20 @@ case, api, reussi, NonAbouti = sr.case, sr.api, sr.reussi, sr.NonAbouti
 
 
 def signal(compte, ws, cause, effacement):
-    """(statut, corps) du DELETE signé comme le Hub ; un refus est un résultat."""
-    brut, route = json.dumps({"cause": cause, "effacement": effacement, "hub_user_id": compte.hub_user_id}), f"/api/tenants/{ws}"
+    """(statut, corps) du DELETE signé comme le Hub."""
+    return api_signee(compte, "DELETE", f"/api/tenants/{ws}", {"cause": cause, "effacement": effacement, "hub_user_id": compte.hub_user_id})
+
+
+def api_signee(compte, methode, route, corps):
+    """(statut, corps) d'un appel signé comme le Hub ; un refus est un résultat."""
+    brut = json.dumps(corps)
     if getattr(compte, "_ids_service", None) and compte._jwt_service:
         entetes = {"Authorization": f"Bearer {compte._jwt_service}"}
     else:
         sys.path.insert(0, os.path.join(ICI, "..", "..", "internal", "http", "agentcli"))
         from notifuse_common import hmac_headers
-        entetes = hmac_headers(compte._secret_mail, brut, "DELETE", route)
-    req = urllib.request.Request(compte._mail + route, data=brut.encode(), method="DELETE", headers={"Content-Type": "application/json", "User-Agent": UA, **entetes})
+        entetes = hmac_headers(compte._secret_mail, brut, methode, route)
+    req = urllib.request.Request(compte._mail + route, data=brut.encode(), method=methode, headers={"Content-Type": "application/json", "User-Agent": UA, **entetes})
     try:
         with urllib.request.urlopen(req, timeout=150) as r:
             return r.status, json.loads(r.read() or b"{}")
@@ -48,7 +53,7 @@ def signal(compte, ws, cause, effacement):
         except ValueError:
             return e.code, {"error": t[:120]}
     except (urllib.error.URLError, TimeoutError) as e:
-        raise NonAbouti(f"signal : {e}")
+        raise NonAbouti(f"{methode} {route} : {e}")
 
 
 def lire(base, q):

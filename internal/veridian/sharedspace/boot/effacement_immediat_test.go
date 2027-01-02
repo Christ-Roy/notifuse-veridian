@@ -175,10 +175,13 @@ func TestRefus_SurviventAuCompte(t *testing.T) {
 	require.NoError(t, err)
 
 	// Sa boîte d'envoi porte un domaine qui n'est pas à nous : sans la règle sur la cause, ses refus d'essai passeraient pour ceux d'une société.
+	maintenant := time.Now().UTC()
 	essai, err := m.espace.GetByID(ctx, "essai1")
 	require.NoError(t, err)
 	essai.Integrations = append(essai.Integrations, domain.Integration{ID: "b", Name: "b", Type: domain.IntegrationTypeEmail,
-		EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{{ID: "s", Email: "essai@boite.example", Name: "e"}}}})
+		EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, VeridianTransportVerifiedAt: &maintenant, RateLimitPerMinute: 1,
+			SMTP:    &domain.SMTPSettings{Host: "smtp.office365.com", Port: 587, UseTLS: true, Username: "essai@boite.example", Password: "x"},
+			Senders: []domain.EmailSender{{ID: "s", Email: "essai@boite.example", Name: "e"}}}})
 	require.NoError(t, m.espace.Update(ctx, essai))
 	efface("essai1", effacement.CompteEpreuve, hubEssai)
 	require.Zero(t, un(t, m.sys, `SELECT count(*) FROM veridian_refus_societe`), "un compte d'essai ne laisse rien")
@@ -190,6 +193,9 @@ func TestRefus_SurviventAuCompte(t *testing.T) {
 	personne("apres1", "anne@societe.example")
 	m.naitre(t, "autre1")
 	personne("autre1", "paul@ailleurs.example")
+	personne("autre1", "anne2@societe.example") // invitée chez une autre société : elle n'y apporte pas les refus de la sienne
+	_, err = m.sys.Exec(`UPDATE user_workspaces SET role = 'member' WHERE user_id = (SELECT id FROM users WHERE email = 'anne2@societe.example')`)
+	require.NoError(t, err)
 	r := &refussociete.Rendeur{Systeme: m.sys, Espaces: m.espace, Maison: []string{"racine@exemple.fr"}, Log: logger.NewLoggerWithLevel("error")}
 	require.NoError(t, r.Passer(ctx))
 	require.True(t, oppose("apres1", "opposee@p.example"))

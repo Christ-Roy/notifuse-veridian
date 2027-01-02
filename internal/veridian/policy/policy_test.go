@@ -133,6 +133,7 @@ func TestBuildObserved_MesureDuCatalogueSiLeWorkspaceNaPasEnvoye(t *testing.T) {
 	o := BuildObserved(g, cat, nil)
 	assert.Equal(t, "catalog", o.Basis)
 	assert.Equal(t, g.Observed.Sent, o.Sent)
+	assert.Contains(t, observedText(o, "2026-10-29"), "(un espace réel)", "la mesure d'un client ne porte jamais son nom chez un autre")
 	o = BuildObserved(g, cat, &domain.VeridianObservedEngagement{})
 	assert.Equal(t, "catalog", o.Basis, "workspace à zéro envoi : catalogue")
 	o = BuildObserved(g, cat, &domain.VeridianObservedEngagement{Sent: 10, RepliedHuman: 5})

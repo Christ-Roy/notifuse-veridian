@@ -2,6 +2,7 @@ package refussociete_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -9,11 +10,14 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/refussociete"
 )
 
+var verifiee = time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+
 func espaceAvec(adresses ...string) *domain.Workspace {
 	w := &domain.Workspace{ID: "ws"}
 	for _, a := range adresses {
 		w.Integrations = append(w.Integrations, domain.Integration{ID: a, Type: domain.IntegrationTypeEmail,
-			EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: a}}}})
+			EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, VeridianTransportVerifiedAt: &verifiee,
+				SMTP: &domain.SMTPSettings{Host: "smtp.office365.com", Username: a}, Senders: []domain.EmailSender{{Email: a}}}})
 	}
 	return w
 }
@@ -43,4 +47,22 @@ func TestCles(t *testing.T) {
 	require.Len(t, gmail, 1, "messagerie grand public : l'adresse seule")
 	require.Zero(t, commune(gmail, refussociete.Cles(nil, []string{"b@gmail.com"}, maison)))
 	require.Empty(t, refussociete.Cles(espaceAvec("bot@agence-veridian.fr", "x@test.veridian.site"), []string{"racine@maison.example", "sans-arobase", "@x", "y@"}, maison))
+}
+
+// Un expéditeur seulement déclaré ne désigne personne : ni l'adresse, ni le domaine d'une autre société.
+func TestCles_UneBoiteSeDeclareMaisNeSeCroitPas(t *testing.T) {
+	require.Len(t, refussociete.Cles(espaceAvec("contact@societe.example"), nil, nil), 2, "témoin : authentifiée, elle compte")
+	for nom, change := range map[string]func(*domain.EmailProvider){
+		"jamais vérifiée":             func(p *domain.EmailProvider) { p.VeridianTransportVerifiedAt = nil },
+		"son propre serveur":          func(p *domain.EmailProvider) { p.SMTP.Host = "smtp.attaquant.example" },
+		"un nom qui ressemble":        func(p *domain.EmailProvider) { p.SMTP.Host = "smtp.office365.com.attaquant.example" },
+		"un hébergeur ordinaire":      func(p *domain.EmailProvider) { p.SMTP.Host = "ssl0.ovh.net" },
+		"un autre compte authentifié": func(p *domain.EmailProvider) { p.SMTP.Username = "moi@attaquant.example" },
+		"sans serveur":                func(p *domain.EmailProvider) { p.SMTP = nil },
+		"un envoi qui n'est pas SMTP": func(p *domain.EmailProvider) { p.Kind = domain.EmailProviderKindSES },
+	} {
+		w := espaceAvec("contact@societe.example")
+		change(&w.Integrations[0].EmailProvider)
+		require.Empty(t, refussociete.Cles(w, nil, nil), nom)
+	}
 }

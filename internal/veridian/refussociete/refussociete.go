@@ -45,10 +45,8 @@ func Cles(espace *domain.Workspace, personnes, maison []string) []string {
 		ajouter(p, true)
 	}
 	if espace != nil {
-		for _, in := range espace.Integrations {
-			for _, s := range in.EmailProvider.Senders {
-				ajouter(s.Email, true)
-			}
+		for i := range espace.Integrations {
+			ajouter(adresseProuvee(&espace.Integrations[i].EmailProvider), true)
 		}
 	}
 	out := make([]string, 0, len(vues))
@@ -57,6 +55,26 @@ func Cles(espace *domain.Workspace, personnes, maison []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Serveurs qui n'authentifient une adresse que si son domaine a été prouvé chez eux. Un hébergeur ordinaire n'y est pas : on peut y créer une boîte sur
+// un domaine qui n'est pas à soi.
+var domainesVerifies = map[string]bool{"smtp.gmail.com": true, domain.VeridianHubGmailHost: true, "smtp.office365.com": true, "smtp-mail.outlook.com": true}
+
+// adresseProuvee rend l'adresse de la boîte d'envoi quand son fournisseur l'a authentifiée, rien sinon : un expéditeur se déclare librement, et une
+// société ne se reconnaît pas à ce que quelqu'un déclare. L'adresse d'une personne, elle, est prouvée par le Hub.
+func adresseProuvee(p *domain.EmailProvider) string {
+	if p.Kind != domain.EmailProviderKindSMTP || p.SMTP == nil || p.VeridianTransportVerifiedAt == nil ||
+		!domainesVerifies[strings.TrimSuffix(strings.ToLower(strings.TrimSpace(p.SMTP.Host)), ".")] {
+		return ""
+	}
+	compte := strings.TrimSpace(p.SMTP.Username)
+	for _, s := range p.Senders {
+		if strings.EqualFold(strings.TrimSpace(s.Email), compte) {
+			return compte
+		}
+	}
+	return ""
 }
 
 func empreinte(s string) string {
@@ -82,12 +100,11 @@ func partage(d string) bool {
 	return false
 }
 
-// personnes : les humains membres de l'espace, gelés compris.
+// personnes : les propriétaires de l'espace, gelés compris (le gel garde l'appartenance). Un membre invité (un prestataire, une agence) n'y apporte pas les refus de sa propre société.
 func personnes(ctx context.Context, systeme *sql.DB, ws string) ([]string, error) {
 	var out []string
-	err := systeme.QueryRowContext(ctx, `SELECT COALESCE(array_agg(u.email ORDER BY u.email), '{}') FROM users u WHERE u.type = 'user' AND u.id::text IN (
-		SELECT user_id::text FROM user_workspaces WHERE workspace_id = $1
-		UNION SELECT user_id::text FROM veridian_frozen_members WHERE workspace_id = $1)`, ws).Scan(pq.Array(&out))
+	err := systeme.QueryRowContext(ctx, `SELECT COALESCE(array_agg(u.email ORDER BY u.email), '{}') FROM users u JOIN user_workspaces m ON m.user_id = u.id
+		WHERE u.type = 'user' AND m.workspace_id = $1 AND m.role = 'owner'`, ws).Scan(pq.Array(&out))
 	return out, err
 }
 

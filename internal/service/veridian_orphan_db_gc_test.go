@@ -60,6 +60,20 @@ func TestVeridianGCOrphanWorkspaceDBs_DropsNonSafetyOrphans(t *testing.T) {
 	assert.Empty(t, resp.Errors)
 }
 
+// Les clients sont protégés par l'empreinte du début de leur identifiant : le client et ses espaces dérivés restent, un nom qui le contient ailleurs part.
+func TestVeridianGCOrphanWorkspaceDBs_NeverDropsAClient(t *testing.T) {
+	const empreinte = "efcbae5da0cd6d981a0db19659d66d73c85b70de41e6c1932e3ed1f245d237b0" // « clientdessai »
+	prefixesClientsProteges[empreinte] = true
+	t.Cleanup(func() { delete(prefixesClientsProteges, empreinte) })
+	require.Len(t, prefixesClientsProteges, 11, "aucun client ne sort de la liste par mégarde")
+	repo := &fakeOrphanGCRepo{prefix: "notifuse", orphans: []string{"notifuse_ws_clientdessai", "notifuse_ws_clientdessai42", "notifuse_ws_xclientdessai"}}
+	s := &veridianService{workspaceRepo: repo}
+	resp, err := s.VeridianGCOrphanWorkspaceDBs(context.Background(), VeridianOrphanDBGCInput{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"notifuse_ws_clientdessai", "notifuse_ws_clientdessai42"}, resp.SkippedSafety)
+	assert.Equal(t, []string{"notifuse_ws_xclientdessai"}, repo.dropped)
+}
+
 func TestVeridianGCOrphanWorkspaceDBs_NeverDropsCanary(t *testing.T) {
 	repo := &fakeOrphanGCRepo{
 		prefix:  "notifuse",
