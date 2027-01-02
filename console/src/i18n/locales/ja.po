@@ -16569,6 +16569,10 @@ msgstr "ワークスペース設定が正常に更新されました"
 msgid "Workspace settings, used by every mailbox without its own."
 msgstr ""
 
+#: src/components/send_queue/veridian_queue_labels.ts
+msgid "Workspace suspended"
+msgstr ""
+
 #: src/pages/AcceptInvitationPage.tsx
 msgid "Workspace:"
 msgstr "ワークスペース:"

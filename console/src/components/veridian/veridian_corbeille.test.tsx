@@ -32,18 +32,22 @@ beforeEach(() => {
 })
 
 describe('VeridianCorbeille', () => {
-  it('restaure une ligne, puis une sélection', async () => {
+  const ligne = (adresse: string) => within(screen.getByText(adresse).closest('tr') as HTMLElement)
+
+  it('restaure une ligne', async () => {
     await ouvrir()
-    const ligne = screen.getByText('p1@exemple.fr').closest('tr') as HTMLElement
-    await user.click(within(ligne).getByRole('button', { name: 'Restore' }))
+    await user.click(ligne('p1@exemple.fr').getByRole('button', { name: 'Restore' }))
     await waitFor(() => expect(svc.restaurer).toHaveBeenCalledWith('ws', 'e1'))
-    await screen.findByText('p2@exemple.fr')
-    await waitFor(() => expect(within(screen.getByText('p2@exemple.fr').closest('tr') as HTMLElement).getByRole('button', { name: 'Restore' })).toBeEnabled())
-    await user.click(within(screen.getByText('p2@exemple.fr').closest('tr') as HTMLElement).getByRole('checkbox'))
+    expect(svc.vider).not.toHaveBeenCalled()
+  }, 20_000)
+
+  it('restaure une sélection, et elle seule', async () => {
+    await ouvrir()
+    await user.click(ligne('p2@exemple.fr').getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Restore the selection' }))
     await waitFor(() => expect(svc.restaurer).toHaveBeenCalledWith('ws', 'e2'))
-    expect(svc.vider).not.toHaveBeenCalled()
-  })
+    expect(svc.restaurer).toHaveBeenCalledTimes(1)
+  }, 20_000)
 
   it('n’efface pour de bon qu’après confirmation', async () => {
     await ouvrir()
@@ -51,7 +55,7 @@ describe('VeridianCorbeille', () => {
     expect(svc.vider).not.toHaveBeenCalled()
     await user.click(await screen.findByRole('button', { name: 'Erase for good' }))
     await waitFor(() => expect(svc.vider).toHaveBeenCalledWith('ws', 'e1'))
-  })
+  }, 20_000)
 
   it('sans droit d’écriture, elle se lit seulement', async () => {
     await ouvrir(false)

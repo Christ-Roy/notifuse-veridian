@@ -54,6 +54,8 @@ const (
 	// 01/01/2027 (fiche 134) : la relance attend que la boîte où arrivent les réponses au J0 soit relue (refus depuis plus d'une
 	// heure, puis rattrapage des réponses). Aucun essai usé, aucun changement d'expéditeur. Éteint par défaut.
 	VeridianReasonReplyBoxUnreadable = "reply_box_unreadable"
+	// 02/01/2027 (fiche 138) : espace suspendu, tout envoi attend la reprise. Aucun essai usé.
+	VeridianReasonWorkspaceSuspended = "workspace_suspended"
 )
 
 // VeridianIsVerificationReason : le code appartient-il à la porte de vérification (fiche 117) ?
@@ -88,7 +90,7 @@ var VeridianQueueReasons = []string{
 	VeridianReasonDeferredLegacy, VeridianReasonInFlight,
 	VeridianReasonRelayBlocklisted, VeridianReasonRelayUnverified, VeridianReasonPacing, VeridianReasonMXPaused,
 	VeridianReasonVerificationMissing, VeridianReasonVerificationStale, VeridianReasonVerificationRefused,
-	VeridianReasonVerificationUnavailable, VeridianReasonMailboxAuthRefused,
+	VeridianReasonVerificationUnavailable, VeridianReasonMailboxAuthRefused, VeridianReasonWorkspaceSuspended,
 }
 
 // Issues d'une décision.

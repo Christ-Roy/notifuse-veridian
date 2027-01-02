@@ -46,6 +46,8 @@ export function useQueueLabels() {
         return t`Safety check, retrying`
       case 'automation_paused':
         return t`Automation paused`
+      case 'workspace_suspended':
+        return t`Workspace suspended`
       case 'send_error':
         return t`Send error`
       case 'deferred_legacy':

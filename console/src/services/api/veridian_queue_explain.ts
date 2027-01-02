@@ -26,6 +26,7 @@ export const QUEUE_REASON_CODES = [
   'render_failed',
   'guard_retry',
   'automation_paused',
+  'workspace_suspended',
   'send_error',
   'deferred_legacy',
   // 27/11/2026 : le profil vient d'envoyer, ses envois commerciaux sont étalés sur sa fenêtre (queue/veridian_pacing.go)

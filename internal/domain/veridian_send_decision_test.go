@@ -46,24 +46,25 @@ func TestVeridianValidOutcome(t *testing.T) {
 // Les codes sont un contrat stable (stockés en base, lus par le CLI et la console).
 func TestVeridianReasonCodes_StableValues(t *testing.T) {
 	want := map[string]string{
-		VeridianReasonNotExamined:      "not_examined",
-		VeridianReasonWindowClosed:     "window_closed",
-		VeridianReasonCapacity:         "capacity",
-		VeridianReasonClassRate:        "class_rate",
-		VeridianReasonReputationStop:   "reputation_stopped",
-		VeridianReasonExcludedClass:    "excluded_class",
-		VeridianReasonProfilePaused:    "profile_paused",
-		VeridianReasonNoProfile:        "no_profile_in_pool",
-		VeridianReasonCircuitOpen:      "circuit_open",
-		VeridianReasonAnchorWait:       "anchor_wait",
-		VeridianReasonQuotaDenied:      "quota_denied",
-		VeridianReasonRenderFailed:     "render_failed",
-		VeridianReasonGuardRetry:       "guard_retry",
-		VeridianReasonAutomationPaused: "automation_paused",
-		VeridianReasonSendError:        "send_error",
-		VeridianReasonDeferredLegacy:   "deferred_legacy",
-		VeridianReasonInFlight:         "in_flight",
-		VeridianReasonOrphanParked:     "orphan_parked",
+		VeridianReasonNotExamined:        "not_examined",
+		VeridianReasonWindowClosed:       "window_closed",
+		VeridianReasonCapacity:           "capacity",
+		VeridianReasonClassRate:          "class_rate",
+		VeridianReasonReputationStop:     "reputation_stopped",
+		VeridianReasonExcludedClass:      "excluded_class",
+		VeridianReasonProfilePaused:      "profile_paused",
+		VeridianReasonNoProfile:          "no_profile_in_pool",
+		VeridianReasonCircuitOpen:        "circuit_open",
+		VeridianReasonAnchorWait:         "anchor_wait",
+		VeridianReasonQuotaDenied:        "quota_denied",
+		VeridianReasonRenderFailed:       "render_failed",
+		VeridianReasonGuardRetry:         "guard_retry",
+		VeridianReasonAutomationPaused:   "automation_paused",
+		VeridianReasonSendError:          "send_error",
+		VeridianReasonDeferredLegacy:     "deferred_legacy",
+		VeridianReasonInFlight:           "in_flight",
+		VeridianReasonWorkspaceSuspended: "workspace_suspended",
+		VeridianReasonOrphanParked:       "orphan_parked",
 	}
 	for got, exp := range want {
 		assert.Equal(t, exp, got)
@@ -88,11 +89,11 @@ func TestVeridianQueueReasons_UniqueAndComplete(t *testing.T) {
 		VeridianReasonGuardRetry, VeridianReasonAutomationPaused, VeridianReasonSendError,
 		VeridianReasonDeferredLegacy, VeridianReasonInFlight, VeridianReasonPacing, VeridianReasonMXPaused,
 		VeridianReasonVerificationMissing, VeridianReasonVerificationStale, VeridianReasonVerificationRefused,
-		VeridianReasonVerificationUnavailable, VeridianReasonMailboxAuthRefused,
+		VeridianReasonVerificationUnavailable, VeridianReasonMailboxAuthRefused, VeridianReasonWorkspaceSuspended,
 	} {
 		assert.True(t, seen[r], "manque %s", r)
 	}
-	assert.Len(t, VeridianQueueReasons, 26)
+	assert.Len(t, VeridianQueueReasons, 27)
 }
 
 func TestVeridianIsVerificationReason(t *testing.T) {

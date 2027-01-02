@@ -72,6 +72,10 @@ func (w *EmailQueueWorker) sendPipeline() SendPipeline {
 func (p *veridianSendPipeline) Pre(sc *SendContext) bool {
 	w, workspace, entry := p.w, sc.Workspace, sc.Entry
 
+	// Veridian fork (02/01/2027, fiche 138) : espace suspendu, rien ne part, service compris. Avant toute autre porte.
+	if !w.veridianSuspensionGate(workspace, entry) {
+		return false
+	}
 	// Veridian fork (lot 4, 08/10/2026) : un mail transactionnel de sequence part par
 	// le seul profil transactionnel reserve, sans aucune porte commerciale. Sans
 	// profil reserve, l'entree suit le chemin commercial ci-dessous, comme avant.

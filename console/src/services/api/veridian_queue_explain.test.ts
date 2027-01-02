@@ -76,6 +76,7 @@ describe('queueExplainService', () => {
         'render_failed',
         'guard_retry',
         'automation_paused',
+        'workspace_suspended',
         'send_error',
         'deferred_legacy',
         'pacing',
